@@ -1,0 +1,22 @@
+services:
+  sca-studio:
+    build: .
+    image: sca-studio:local
+    container_name: sca-studio
+    restart: unless-stopped
+    user: "1001:1001"
+    env_file:
+      - .env
+    volumes:
+      - ./data:/data
+      - ./cases:/cases:ro
+      - ./models:/models:ro
+    ports:
+      - "127.0.0.1:3080:3000"
+      - "127.0.0.1:1455:1456"
+    networks:
+      - proxy_net
+
+networks:
+  proxy_net:
+    external: true
