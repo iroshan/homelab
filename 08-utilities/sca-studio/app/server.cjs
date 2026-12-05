@@ -1644,6 +1644,7 @@ var import_node_net = __toESM(require("node:net"), 1);
 var import_node_path6 = __toESM(require("node:path"), 1);
 var import_node_fs4 = __toESM(require("node:fs"), 1);
 var import_node_crypto6 = __toESM(require("node:crypto"), 1);
+var import_ws = require("ws");
 
 // chatgpt-devkit/packages/local/src/index.ts
 var import_node_crypto3 = require("node:crypto");
@@ -6244,8 +6245,8 @@ function normalizeX509CredentialOptions(options) {
     }
   };
 }
-function overridesOrdinaryAuthentication({ apiKey: apiKey2, adminAPIKey }) {
-  return apiKey2 !== null && apiKey2 !== void 0 || adminAPIKey !== null && adminAPIKey !== void 0;
+function overridesOrdinaryAuthentication({ apiKey, adminAPIKey }) {
+  return apiKey !== null && apiKey !== void 0 || adminAPIKey !== null && adminAPIKey !== void 0;
 }
 function prepareProviderClone(inherited, overrides) {
   const inheritedProvider = inherited.provider;
@@ -22812,11 +22813,11 @@ Webhooks.EventTypes = EventTypes;
 
 // chatgpt-devkit/node_modules/openai/internal/realtime-credentials.mjs
 async function resolveRealtimeAPIKey(client2) {
-  let apiKey2;
+  let apiKey;
   const isProvider = await client2._callApiKey((resolved) => {
-    apiKey2 = resolved;
+    apiKey = resolved;
   });
-  return { apiKey: apiKey2 === void 0 ? client2.apiKey : apiKey2, isProvider };
+  return { apiKey: apiKey === void 0 ? client2.apiKey : apiKey, isProvider };
 }
 
 // chatgpt-devkit/node_modules/openai/internal/provider.mjs
@@ -22915,7 +22916,7 @@ var OpenAI = class {
     clientOptions = normalizedOptions;
     const residencyBaseURL = resolveDataResidency(clientOptions);
     const provider = clientOptions.provider;
-    const { baseURL = provider ? null : readEnv("OPENAI_BASE_URL"), dataResidency: _dataResidency, [inheritedDataResidencySelection]: inheritedResidencySelection = false, apiKey: apiKey2 = provider ? null : readEnv("OPENAI_API_KEY") ?? null, adminAPIKey = provider ? null : readEnv("OPENAI_ADMIN_KEY") ?? null, organization = provider ? null : readEnv("OPENAI_ORG_ID") ?? null, project = provider ? null : readEnv("OPENAI_PROJECT_ID") ?? null, webhookSecret = readEnv("OPENAI_WEBHOOK_SECRET") ?? null, workloadIdentity, x509Transport, credential: _credential, ...opts } = clientOptions;
+    const { baseURL = provider ? null : readEnv("OPENAI_BASE_URL"), dataResidency: _dataResidency, [inheritedDataResidencySelection]: inheritedResidencySelection = false, apiKey = provider ? null : readEnv("OPENAI_API_KEY") ?? null, adminAPIKey = provider ? null : readEnv("OPENAI_ADMIN_KEY") ?? null, organization = provider ? null : readEnv("OPENAI_ORG_ID") ?? null, project = provider ? null : readEnv("OPENAI_PROJECT_ID") ?? null, webhookSecret = readEnv("OPENAI_WEBHOOK_SECRET") ?? null, workloadIdentity, x509Transport, credential: _credential, ...opts } = clientOptions;
     if (provider) {
       const conflictingOptions = ["apiKey", "adminAPIKey", "workloadIdentity", "x509Transport", "baseURL", "dataResidency"].filter((key) => (key === "workloadIdentity" ? workloadIdentity : clientOptions[key]) != null);
       if (conflictingOptions.length) {
@@ -22927,7 +22928,7 @@ var OpenAI = class {
     const usesX509Identity = x509Identity !== void 0;
     const providerRuntime = provider ? configureProvider(provider) : void 0;
     const options = {
-      apiKey: apiKey2,
+      apiKey,
       adminAPIKey,
       organization,
       project,
@@ -22954,10 +22955,10 @@ var OpenAI = class {
         throw new OpenAIError("X.509 workload identity does not support overridden fetch dispatch hooks.");
       }
     }
-    if (apiKey2 && workloadIdentity) {
+    if (apiKey && workloadIdentity) {
       throw new OpenAIError("The `apiKey` and `workloadIdentity` options are mutually exclusive");
     }
-    if (!providerRuntime && !apiKey2 && !adminAPIKey && !workloadIdentity) {
+    if (!providerRuntime && !apiKey && !adminAPIKey && !workloadIdentity) {
       throw new OpenAIError("Missing credentials. Please pass an `apiKey`, `workloadIdentity`, `adminAPIKey`, or set the `OPENAI_API_KEY` or `OPENAI_ADMIN_KEY` environment variable.");
     }
     if (!options.dangerouslyAllowBrowser && isRunningInBrowserOrBrowserWorker()) {
@@ -22998,7 +22999,7 @@ var OpenAI = class {
     } else if (identity.legacy) {
       this._workloadIdentityAuth = new WorkloadIdentityAuth(identity.legacy, this.fetch);
     }
-    this.apiKey = typeof apiKey2 === "string" ? apiKey2 : null;
+    this.apiKey = typeof apiKey === "string" ? apiKey : null;
     this.adminAPIKey = adminAPIKey;
     this.organization = organization;
     this.project = project;
@@ -23122,11 +23123,11 @@ var OpenAI = class {
       }) : await authentication.getToken();
       return buildHeaders([{ Authorization: `Bearer ${token}` }]);
     }
-    const { apiKey: apiKey2 } = await resolveRealtimeAPIKey(this);
-    if (apiKey2 == null) {
+    const { apiKey } = await resolveRealtimeAPIKey(this);
+    if (apiKey == null) {
       return void 0;
     }
-    return buildHeaders([{ Authorization: `Bearer ${apiKey2}` }]);
+    return buildHeaders([{ Authorization: `Bearer ${apiKey}` }]);
   }
   async adminAPIKeyAuth(opts) {
     if (this.adminAPIKey == null) {
@@ -23163,14 +23164,14 @@ var OpenAI = class {
       capture?.(this.apiKey);
       return false;
     }
-    const apiKey2 = this._options.apiKey;
-    if (typeof apiKey2 !== "function") {
+    const apiKey = this._options.apiKey;
+    if (typeof apiKey !== "function") {
       capture?.(this.apiKey);
       return false;
     }
     let token;
     try {
-      token = await apiKey2();
+      token = await apiKey();
     } catch (err) {
       if (err instanceof OpenAIError)
         throw err;
@@ -25997,8 +25998,6 @@ var port = Number(process.env.STUDIO_PORT || 3e3);
 var host = process.env.STUDIO_HOST || "0.0.0.0";
 var oauthPort = Number(process.env.STUDIO_OAUTH_PORT || 1455);
 var oauthRelayPort = Number(process.env.STUDIO_OAUTH_RELAY_PORT || 1456);
-var apiKey = (process.env.OPENAI_API_KEY || "").trim();
-var authMode = apiKey ? "api-key" : "chatgpt";
 var appVersion = (() => {
   try {
     return JSON.parse(import_node_fs4.default.readFileSync(import_node_path6.default.join(here, "package.json"), "utf8")).version || "0.5.1";
@@ -26007,12 +26006,18 @@ var appVersion = (() => {
   }
 })();
 var journal = import_node_path6.default.join(data, "practice.json");
+var connDir = import_node_path6.default.join(data, "connection");
+var keysEncPath = import_node_path6.default.join(connDir, "api-keys.enc");
 var recordings = new ConsultRecordings(import_node_path6.default.join(data, "Consultations"), here);
 var speech = Object.fromEntries(["listen", "speak", "caption"].map((m) => [m, new SpeechWorker(m, import_node_path6.default.join(here, "speech.py"))]));
 var bank;
 var protocol;
 var client = null;
 var modelList = [];
+var openaiModels = [];
+var geminiModels = [];
+var openaiRealtimeModels = [];
+var geminiLiveModels = [];
 var activeCall = null;
 var poll;
 var account = null;
@@ -26022,6 +26027,7 @@ var startupNotice = "";
 var firstVoice = null;
 var pendingAuth = null;
 var sseClients = /* @__PURE__ */ new Set();
+var liveGeminiSockets = /* @__PURE__ */ new Set();
 var db = { sessions: [], current: null, model: "", creditCheck: false };
 var current = () => db.sessions.find((s) => s.id === db.current);
 function broadcast(event, payload) {
@@ -26078,6 +26084,39 @@ function makeKeyfileEncryption(dir) {
     }
   };
 }
+var keyCrypto = makeKeyfileEncryption(connDir);
+function loadStoredKeys() {
+  try {
+    if (!import_node_fs4.default.existsSync(keysEncPath)) return {};
+    const parsed = JSON.parse(keyCrypto.decrypt(import_node_fs4.default.readFileSync(keysEncPath)));
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+function saveStoredKeys(obj) {
+  import_node_fs4.default.mkdirSync(connDir, { recursive: true, mode: 448 });
+  const enc = keyCrypto.encrypt(JSON.stringify(obj));
+  const tmp = keysEncPath + ".tmp";
+  import_node_fs4.default.writeFileSync(tmp, enc, { mode: 384 });
+  import_node_fs4.default.renameSync(tmp, keysEncPath);
+}
+function getApiKeys() {
+  const stored = loadStoredKeys();
+  const openai = (stored.openaiApiKey || "").trim() || (process.env.OPENAI_API_KEY || "").trim();
+  const gemini = (stored.geminiApiKey || "").trim() || (process.env.GEMINI_API_KEY || "").trim();
+  return {
+    openai,
+    gemini,
+    openaiSource: (stored.openaiApiKey || "").trim() ? "saved" : (process.env.OPENAI_API_KEY || "").trim() ? "env" : "none",
+    geminiSource: (stored.geminiApiKey || "").trim() ? "saved" : (process.env.GEMINI_API_KEY || "").trim() ? "env" : "none"
+  };
+}
+function maskKey(k) {
+  if (!k) return "";
+  if (k.length <= 10) return "\u2022\u2022\u2022\u2022";
+  return k.slice(0, 5) + "\u2026" + k.slice(-4);
+}
 function writeAtomic() {
   import_node_fs4.default.mkdirSync(data, { recursive: true });
   const payload = JSON.stringify(db);
@@ -26112,11 +26151,21 @@ function voiceEvent(s, event, ms, meta) {
   s.voiceEvents.push(entry);
   if (s.voiceEvents.length > 500) s.voiceEvents.shift();
 }
+function closeLiveGemini() {
+  for (const ws of liveGeminiSockets) {
+    try {
+      ws.close();
+    } catch {
+    }
+  }
+  liveGeminiSockets.clear();
+}
 function check(s) {
   if (!s) return;
   if (expire(s)) {
     firstVoice = null;
     activeCall?.abort();
+    closeLiveGemini();
     save(true);
     broadcast("expired", { id: s.id });
     return;
@@ -26127,6 +26176,54 @@ function check(s) {
     s.liveHeartbeat = lastHeartbeat;
     save(false);
   }
+}
+var DEFAULT_OPENAI_REALTIME = ["gpt-realtime-2.1-mini", "gpt-realtime-2.1", "gpt-realtime", "gpt-4o-realtime-preview"];
+var DEFAULT_GEMINI_LIVE = ["gemini-3.8-live", "gemini-3.1-flash-live-preview", "gemini-2.5-flash-native-audio-preview-12-2025"];
+var DEFAULT_OPENAI_TEXT = ["gpt-5.4-mini", "gpt-5.4", "gpt-5-mini", "gpt-5", "gpt-4.1-mini", "gpt-4.1", "gpt-4o-mini", "gpt-4o"];
+var DEFAULT_GEMINI_TEXT = ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-3-pro-preview", "gemini-3-flash-preview"];
+function voiceEngine() {
+  return ["local", "openai-realtime", "gemini-live"].includes(db.voiceEngine) ? db.voiceEngine : "local";
+}
+function activeTextProvider() {
+  const keys = getApiKeys();
+  const pref = db.textProvider || "auto";
+  if (pref === "openai" && keys.openai) return "openai";
+  if (pref === "gemini" && keys.gemini) return "gemini";
+  if (pref === "chatgpt" && account?.sharing) return "chatgpt";
+  if (account?.sharing) return "chatgpt";
+  if (keys.openai) return "openai";
+  if (keys.gemini) return "gemini";
+  return "chatgpt";
+}
+function activeDebriefProvider() {
+  const keys = getApiKeys();
+  const pref = db.debriefProvider || "auto";
+  if (pref === "openai" && keys.openai) return "openai";
+  if (pref === "gemini" && keys.gemini) return "gemini";
+  if (pref === "chatgpt" && account?.sharing) return "chatgpt";
+  const eng = voiceEngine();
+  if (eng === "openai-realtime" && keys.openai) return "openai";
+  if (eng === "gemini-live" && keys.gemini) return "gemini";
+  if (keys.openai) return "openai";
+  if (keys.gemini) return "gemini";
+  return "chatgpt";
+}
+function canStartStation() {
+  const keys = getApiKeys();
+  const eng = voiceEngine();
+  if (eng === "openai-realtime") return !!keys.openai;
+  if (eng === "gemini-live") return !!keys.gemini;
+  const tp = activeTextProvider();
+  if (tp === "openai") return !!keys.openai;
+  if (tp === "gemini") return !!keys.gemini;
+  return !!(account?.sharing && db.creditCheck && modelList.some((m) => m.slug === db.model));
+}
+function canGenerateDebrief() {
+  const keys = getApiKeys();
+  const dp = activeDebriefProvider();
+  if (dp === "openai") return !!keys.openai;
+  if (dp === "gemini") return !!keys.gemini;
+  return !!(account?.sharing && db.creditCheck && modelList.some((m) => m.slug === db.model));
 }
 function visible(s) {
   if (!s) return null;
@@ -26152,6 +26249,7 @@ function visible(s) {
     started: s.started,
     appVersion: s.appVersion || null,
     recogniser: s.recogniser || null,
+    voiceEngine: s.voiceEngine || voiceEngine(),
     protectPlayback: typeof s.protectPlayback === "boolean" ? s.protectPlayback : null,
     recordAudio: s.recordAudio === true,
     audioIncomplete: !!s.audioIncomplete,
@@ -26174,14 +26272,19 @@ function state2() {
   check(s);
   const notice = startupNotice;
   startupNotice = "";
+  const keys = getApiKeys();
   const doneFiles = new Set(db.sessions.filter((x) => x.stage === "ended").map((x) => x.file));
   const safetyFiles = new Set(db.sessions.filter((x) => x.stage === "ended" && x.report?.safetyId).map((x) => x.file));
   const stationMode = db.stationMode === "telephone" ? "telephone" : "remote";
   const mapItem = (c) => ({ number: c.number, file: c.file, title: c.title, modality: c.modality, done: doneFiles.has(c.file), safety: safetyFiles.has(c.file) });
   const allCatalog = bank.filter((c) => c.playable).map(mapItem);
+  const eng = voiceEngine();
+  const tp = activeTextProvider();
+  const dp = activeDebriefProvider();
+  const effectiveModels = tp === "openai" ? openaiModels : tp === "gemini" ? geminiModels : modelList;
+  const ready = canStartStation();
   return {
     appVersion,
-    authMode,
     bank: bank.length,
     telephone: bank.filter((c) => c.telephone).length,
     video: bank.filter((c) => c.video).length,
@@ -26191,10 +26294,30 @@ function state2() {
     catalog: stationMode === "telephone" ? allCatalog.filter((c) => c.modality === "telephone") : allCatalog,
     session: account?.status,
     connected: !!account?.sharing,
-    models: modelList,
-    model: db.model,
+    canBegin: ready,
+    canDebrief: canGenerateDebrief(),
+    voiceEngine: eng,
+    textProvider: db.textProvider || "auto",
+    activeTextProvider: tp,
+    debriefProvider: db.debriefProvider || "auto",
+    activeDebriefProvider: dp,
+    realtimeModel: db.realtimeModel || openaiRealtimeModels[0] || DEFAULT_OPENAI_REALTIME[0],
+    geminiLiveModel: db.geminiLiveModel || geminiLiveModels[0] || DEFAULT_GEMINI_LIVE[0],
+    debriefModel: db.debriefModel || "",
+    openaiRealtimeModels: openaiRealtimeModels.length ? openaiRealtimeModels : DEFAULT_OPENAI_REALTIME,
+    geminiLiveModels: geminiLiveModels.length ? geminiLiveModels : DEFAULT_GEMINI_LIVE,
+    openaiTextModels: openaiModels.map((m) => m.slug),
+    geminiTextModels: geminiModels.map((m) => m.slug),
+    hasOpenAIKey: !!keys.openai,
+    hasGeminiKey: !!keys.gemini,
+    openaiKeyHint: maskKey(keys.openai),
+    geminiKeyHint: maskKey(keys.gemini),
+    openaiKeySource: keys.openaiSource,
+    geminiKeySource: keys.geminiSource,
+    models: effectiveModels,
+    model: db.model || (effectiveModels[0]?.slug || ""),
     liveCaptions: db.liveCaptions !== false,
-    creditCheck: authMode === "api-key" ? true : db.creditCheck,
+    creditCheck: db.creditCheck,
     voiceChoice: db.voiceChoice || "auto",
     recogniser: db.recogniser ?? "base.en",
     protectPlayback: db.protectPlayback === true,
@@ -26203,62 +26326,171 @@ function state2() {
     history: db.sessions.filter((x) => x.stage === "ended").slice().reverse().map((x) => ({ id: x.id, number: x.number, file: x.file, modality: x.modality || (lookup(x)?.telephone ? "telephone" : "video"), created: x.created, drill: x.report?.drill, safety: !!x.report?.safetyId, bands: x.report?.bands || null, topic: x.file.replace(/_/g, " ").replace(/\.md$/, "") }))
   };
 }
-async function listApiKeyModels() {
-  const fallback = ["gpt-5.4-mini", "gpt-5.4", "gpt-4.1-mini", "gpt-4.1", "gpt-4o-mini", "gpt-4o"].map((slug) => ({ slug, title: slug }));
+async function discoverOpenAIModels(apiKey) {
+  const fallbackText = DEFAULT_OPENAI_TEXT.map((slug) => ({ slug, displayName: slug }));
+  if (!apiKey) return { text: fallbackText, realtime: [...DEFAULT_OPENAI_REALTIME] };
   try {
     const res = await fetch("https://api.openai.com/v1/models", {
       headers: { authorization: `Bearer ${apiKey}` },
-      signal: AbortSignal.timeout(15e3)
+      signal: AbortSignal.timeout(12e3)
     });
-    if (!res.ok) return fallback;
+    if (!res.ok) return { text: fallbackText, realtime: [...DEFAULT_OPENAI_REALTIME] };
     const json = await res.json();
+    const ids = (json.data || []).map((m) => m.id).filter((id) => typeof id === "string");
+    const rt = [.../* @__PURE__ */ new Set([...DEFAULT_OPENAI_REALTIME.filter((m) => ids.includes(m)), ...ids.filter((id) => /realtime/i.test(id) && !/transcribe/i.test(id)).sort().reverse()])];
     const exclude = /embed|whisper|tts|dall-e|audio|realtime|transcribe|search|moderation|sora|image|codex-mini/i;
     const include = /^(?:gpt-5|gpt-4\.1|gpt-4o|o3|o4)/i;
-    const slugs = [...new Set((json.data || []).map((m) => m.id).filter((id) => typeof id === "string" && include.test(id) && !exclude.test(id)))].sort().reverse();
-    if (!slugs.length) return fallback;
-    return slugs.slice(0, 30).map((slug) => ({ slug, title: slug }));
+    const textIds = [.../* @__PURE__ */ new Set([...DEFAULT_OPENAI_TEXT.filter((m) => ids.includes(m)), ...ids.filter((id) => include.test(id) && !exclude.test(id)).sort().reverse()])].slice(0, 30);
+    return {
+      text: (textIds.length ? textIds : DEFAULT_OPENAI_TEXT).map((slug) => ({ slug, displayName: slug })),
+      realtime: rt.length ? rt : [...DEFAULT_OPENAI_REALTIME]
+    };
   } catch {
-    return fallback;
+    return { text: fallbackText, realtime: [...DEFAULT_OPENAI_REALTIME] };
+  }
+}
+async function discoverGeminiModels(apiKey) {
+  const fallbackText = DEFAULT_GEMINI_TEXT.map((slug) => ({ slug, displayName: slug }));
+  if (!apiKey) return { text: fallbackText, live: [...DEFAULT_GEMINI_LIVE] };
+  try {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}&pageSize=100`, {
+      signal: AbortSignal.timeout(12e3)
+    });
+    if (!res.ok) return { text: fallbackText, live: [...DEFAULT_GEMINI_LIVE] };
+    const json = await res.json();
+    const items = Array.isArray(json.models) ? json.models : [];
+    const liveIds = [];
+    const textIds = [];
+    for (const m of items) {
+      const id = String(m.name || "").replace(/^models\//, "");
+      const methods = Array.isArray(m.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
+      if (!id || /embedding|imagen|veo|aqa|tts/i.test(id)) continue;
+      if (methods.includes("bidiGenerateContent") && /live|native-audio/i.test(id)) liveIds.push(id);
+      if (methods.includes("generateContent") && /^gemini-/i.test(id) && !/live|native-audio|image|robotics|computer-use/i.test(id)) textIds.push(id);
+    }
+    const orderedLive = [.../* @__PURE__ */ new Set([...DEFAULT_GEMINI_LIVE.filter((x) => liveIds.includes(x)), ...liveIds.sort().reverse()])];
+    const orderedText = [.../* @__PURE__ */ new Set([...DEFAULT_GEMINI_TEXT.filter((x) => textIds.includes(x)), ...textIds.sort().reverse()])].slice(0, 30);
+    return {
+      text: (orderedText.length ? orderedText : DEFAULT_GEMINI_TEXT).map((slug) => ({ slug, displayName: slug })),
+      live: orderedLive.length ? orderedLive : [...DEFAULT_GEMINI_LIVE]
+    };
+  } catch {
+    return { text: fallbackText, live: [...DEFAULT_GEMINI_LIVE] };
   }
 }
 async function accountState() {
-  if (authMode === "api-key") {
-    account = { status: "connected", sharing: true, identity: { name: "OpenAI API Key" } };
-    modelList = await listApiKeyModels();
-    const envDefault = (process.env.OPENAI_DEFAULT_MODEL || "").trim();
-    if (envDefault && modelList.some((m) => m.slug === envDefault) && !db.model) {
-      db.model = envDefault;
-      save(true);
-    } else if (modelList.length && !modelList.some((m) => m.slug === db.model)) {
-      db.model = (modelList.find((m) => /gpt-5\.4-mini|gpt-4\.1-mini|mini/i.test(m.slug)) || modelList[0]).slug;
-      save(true);
-    }
-    return;
-  }
-  account = await client.getSession();
-  modelList = account.sharing ? await client.listModels({ signal: AbortSignal.timeout(25e3) }) : [];
-  if (modelList.length && !modelList.some((m) => m.slug === db.model)) {
-    db.model = (modelList.find((m) => /sol|mini/i.test(m.slug)) || modelList[0]).slug;
+  const keys = getApiKeys();
+  const [cgSession, oa, gm] = await Promise.all([
+    client ? client.getSession().catch(() => ({ status: "disconnected", sharing: false })) : Promise.resolve({ status: "disconnected", sharing: false }),
+    discoverOpenAIModels(keys.openai),
+    discoverGeminiModels(keys.gemini)
+  ]);
+  account = cgSession;
+  openaiModels = oa.text;
+  openaiRealtimeModels = oa.realtime;
+  geminiModels = gm.text;
+  geminiLiveModels = gm.live;
+  modelList = account?.sharing ? await client.listModels({ signal: AbortSignal.timeout(25e3) }).catch(() => []) : [];
+  const tp = activeTextProvider();
+  const activeModels = tp === "openai" ? openaiModels : tp === "gemini" ? geminiModels : modelList;
+  if (activeModels.length && !activeModels.some((m) => m.slug === db.model)) {
+    db.model = (activeModels.find((m) => /sol|mini|flash/i.test(m.slug)) || activeModels[0]).slug;
     save(true);
   }
-}
-function logged() {
-  if (authMode === "api-key") {
-    if (!modelList.some((m) => m.slug === db.model)) throw Error("Select an available OpenAI model in Connection & audio.");
-    return;
+  if (!db.realtimeModel || !openaiRealtimeModels.includes(db.realtimeModel)) {
+    db.realtimeModel = openaiRealtimeModels[0] || DEFAULT_OPENAI_REALTIME[0];
   }
-  if (!db.creditCheck) throw Error("In Connection, check the ChatGPT usage controls and confirm your allowance setting.");
-  if (!account?.sharing || !modelList.some((m) => m.slug === db.model)) throw Error("Connect ChatGPT and select an available model in Connection.");
+  if (!db.geminiLiveModel || !geminiLiveModels.includes(db.geminiLiveModel)) {
+    db.geminiLiveModel = geminiLiveModels[0] || DEFAULT_GEMINI_LIVE[0];
+  }
 }
-async function generate(s, opts) {
-  logged();
+async function geminiGenerateText(apiKey, model, opts, signal) {
+  const contents = (Array.isArray(opts.input) ? opts.input : [{ role: "user", content: String(opts.input || "") }]).map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] }));
+  const body = {
+    contents,
+    ...opts.instructions ? { systemInstruction: { parts: [{ text: opts.instructions }] } } : {}
+  };
+  const endpoint = opts.onDelta ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}` : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(18e4)])
+  });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    const err = Error(`Gemini API error (${res.status}): ${errText.slice(0, 220)}`);
+    err.status = res.status;
+    throw err;
+  }
+  if (!opts.onDelta) {
+    const json = await res.json();
+    const parts = json.candidates?.[0]?.content?.parts || [];
+    return parts.map((p) => p.text || "").join("");
+  }
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "", full = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    const lines = buf.split("\n");
+    buf = lines.pop() || "";
+    for (const line of lines) {
+      if (!line.startsWith("data:")) continue;
+      const payload = line.slice(5).trim();
+      if (!payload || payload === "[DONE]") continue;
+      try {
+        const chunk = JSON.parse(payload);
+        const parts = chunk.candidates?.[0]?.content?.parts || [];
+        for (const p of parts) {
+          if (p.text) {
+            full += p.text;
+            opts.onDelta(p.text);
+          }
+        }
+      } catch {
+      }
+    }
+  }
+  return full;
+}
+async function generate(s, opts, { forDebrief = false } = {}) {
+  const keys = getApiKeys();
+  const prov = forDebrief ? activeDebriefProvider() : activeTextProvider();
+  let model = db.model;
+  if (forDebrief) {
+    if (db.debriefModel) model = db.debriefModel;
+    else if (prov === "openai") model = (openaiModels.find((m) => /^gpt-5(\.4)?$/i.test(m.slug)) || openaiModels.find((m) => /^gpt-4\.1$/i.test(m.slug)) || openaiModels[0])?.slug || "gpt-5.4";
+    else if (prov === "gemini") model = (geminiModels.find((m) => /pro/i.test(m.slug)) || geminiModels[0])?.slug || "gemini-2.5-pro";
+  }
+  if (prov === "openai") {
+    if (!keys.openai) throw Error("Add an OpenAI API key in Connection & audio.");
+    if (!model) model = openaiModels[0]?.slug || "gpt-5.4-mini";
+  } else if (prov === "gemini") {
+    if (!keys.gemini) throw Error("Add a Gemini API key in Connection & audio.");
+    if (!model) model = geminiModels[0]?.slug || "gemini-2.5-flash";
+  } else {
+    if (!db.creditCheck) throw Error("In Connection, check the ChatGPT usage controls and confirm your allowance setting.");
+    if (!account?.sharing || !modelList.some((m) => m.slug === model)) throw Error("Connect ChatGPT or add an OpenAI/Gemini API key in Connection & audio.");
+  }
   if (activeCall) throw Error("A request is already running.");
   const ctrl = new AbortController();
   activeCall = ctrl;
   try {
-    const response = authMode === "api-key" ? await streamResponse(apiKey, { ...opts, model: db.model }, ctrl.signal) : await client.streamResponse({ ...opts, model: db.model, signal: ctrl.signal });
+    let text;
+    if (prov === "openai") {
+      const response = await streamResponse(keys.openai, { ...opts, model }, ctrl.signal);
+      text = response.text;
+    } else if (prov === "gemini") {
+      text = await geminiGenerateText(keys.gemini, model, opts, ctrl.signal);
+    } else {
+      const response = await client.streamResponse({ ...opts, model, signal: ctrl.signal });
+      text = response.text;
+    }
     if (ctrl.signal.aborted || current()?.id !== s.id) throw Error("Station changed.");
-    return response.text;
+    return text;
   } finally {
     if (activeCall === ctrl) activeCall = null;
   }
@@ -26272,15 +26504,121 @@ function live(id) {
 function shouldPauseError(e) {
   return e.status === 429 || /usage_limit|usage_unavailable|not_eligible|reauth|access_denied|sign_in_required|sharing_not_enabled|refresh_not_ready|network_error/.test(e.code || "");
 }
+function buildRealtimeInstructions(s) {
+  const c = lookup(s);
+  const base = fluidPatientInput(c, s, protocol).instructions;
+  const isFemale = /^bf_/.test(s.voice || c.voice || "bf_emma");
+  const modLabel = (s.modality || c.modality) === "video" ? "video" : "telephone";
+  return [
+    base,
+    "",
+    "LIVE VOICE CALL ACTING RULES:",
+    `- You are speaking live on a UK NHS GP ${modLabel} consultation in natural British English (${isFemale ? "female" : "male"} caller matching your case role).`,
+    "- Speak naturally as a real patient: concise 1\u20133 sentence turns unless invited to elaborate, with genuine human tone, emotion, and natural pauses.",
+    "- Wait for the doctor to greet you first unless they have already spoken. Do NOT volunteer hidden concerns, red flags, or answers to questions the doctor has not asked.",
+    "- Never break character, never mention AI, scripts, prompts, or marking criteria."
+  ].join("\n");
+}
+function mapOpenAIVoice(kokoroVoice) {
+  switch (kokoroVoice) {
+    case "bm_george":
+      return "ash";
+    case "bm_daniel":
+      return "cedar";
+    case "bf_alice":
+      return "shimmer";
+    case "bf_emma":
+    default:
+      return "coral";
+  }
+}
+function mapGeminiVoice(kokoroVoice) {
+  switch (kokoroVoice) {
+    case "bm_george":
+      return "Charon";
+    case "bm_daniel":
+      return "Puck";
+    case "bf_alice":
+      return "Kore";
+    case "bf_emma":
+    default:
+      return "Aoede";
+  }
+}
+async function createOpenAIRealtimeSession(s) {
+  const keys = getApiKeys();
+  if (!keys.openai) throw Error("Add an OpenAI API key in Connection & audio to use OpenAI Realtime Voice.");
+  const model = db.realtimeModel || openaiRealtimeModels[0] || DEFAULT_OPENAI_REALTIME[0];
+  const voice = mapOpenAIVoice(s.voice || lookup(s).voice);
+  const instructions = buildRealtimeInstructions(s);
+  const attempts = [
+    {
+      session: {
+        type: "realtime",
+        model,
+        instructions,
+        audio: {
+          input: {
+            transcription: { model: "gpt-4o-mini-transcribe", language: "en" },
+            turn_detection: { type: "semantic_vad", eagerness: "medium", create_response: true, interrupt_response: true }
+          },
+          output: { voice }
+        }
+      }
+    },
+    {
+      session: {
+        type: "realtime",
+        model,
+        instructions,
+        audio: {
+          input: {
+            transcription: { model: "whisper-1" },
+            turn_detection: { type: "server_vad", create_response: true, interrupt_response: true }
+          },
+          output: { voice }
+        }
+      }
+    }
+  ];
+  let lastErr = "";
+  for (const payload of attempts) {
+    const res = await fetch("https://api.openai.com/v1/realtime/client_secrets", {
+      method: "POST",
+      headers: { authorization: `Bearer ${keys.openai}`, "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(2e4)
+    });
+    const text = await res.text();
+    if (res.ok) {
+      const json = JSON.parse(text);
+      const secret = json.value || json.client_secret?.value;
+      if (!secret) throw Error("OpenAI did not return a realtime client secret.");
+      return { clientSecret: secret, model, voice, expiresAt: json.expires_at || json.client_secret?.expires_at || null };
+    }
+    lastErr = `HTTP ${res.status}: ${text.slice(0, 260)}`;
+  }
+  throw Error("Could not start OpenAI Realtime session. " + lastErr);
+}
 async function handle(op, a = {}) {
   switch (op) {
     case "state":
       return state2();
-    case "connect":
-      if (authMode === "api-key") {
-        await accountState();
-        return state2();
+    case "saveKeys": {
+      const cur = loadStoredKeys();
+      if (typeof a.openaiApiKey === "string") {
+        if (a.openaiApiKey.trim()) cur.openaiApiKey = a.openaiApiKey.trim();
+        else delete cur.openaiApiKey;
       }
+      if (typeof a.geminiApiKey === "string") {
+        if (a.geminiApiKey.trim()) cur.geminiApiKey = a.geminiApiKey.trim();
+        else delete cur.geminiApiKey;
+      }
+      saveStoredKeys(cur);
+      await accountState();
+      return state2();
+    }
+    case "connect":
       try {
         await client.signIn({ reconsent: true });
         await accountState();
@@ -26298,7 +26636,6 @@ async function handle(op, a = {}) {
       await accountState();
       return state2();
     case "disconnect":
-      if (authMode === "api-key") throw Error("Using OPENAI_API_KEY from server .env \u2014 remove it to switch to ChatGPT sign-in.");
       await client.disconnect();
       db.creditCheck = false;
       save(true);
@@ -26306,14 +26643,20 @@ async function handle(op, a = {}) {
       return state2();
     case "usage":
       return { url: CHATGPT_USAGE_URL };
-    case "settings":
+    case "settings": {
       if (typeof a.liveCaptions === "boolean") {
         db.liveCaptions = a.liveCaptions;
         if (!a.liveCaptions) speech.caption.close();
-        else if (current()?.stage === "live" && !speech.caption.child) speech.caption.request({ warm: true }).catch(() => {
+        else if (current()?.stage === "live" && voiceEngine() === "local" && !speech.caption.child) speech.caption.request({ warm: true }).catch(() => {
         });
       }
-      if (a.model && modelList.some((m) => m.slug === a.model)) db.model = a.model;
+      if (["local", "openai-realtime", "gemini-live"].includes(a.voiceEngine)) db.voiceEngine = a.voiceEngine;
+      if (["auto", "chatgpt", "openai", "gemini"].includes(a.textProvider)) db.textProvider = a.textProvider;
+      if (["auto", "chatgpt", "openai", "gemini"].includes(a.debriefProvider)) db.debriefProvider = a.debriefProvider;
+      if (typeof a.realtimeModel === "string" && a.realtimeModel.trim()) db.realtimeModel = a.realtimeModel.trim();
+      if (typeof a.geminiLiveModel === "string" && a.geminiLiveModel.trim()) db.geminiLiveModel = a.geminiLiveModel.trim();
+      if (typeof a.debriefModel === "string") db.debriefModel = a.debriefModel.trim();
+      if (typeof a.model === "string" && a.model.trim()) db.model = a.model.trim();
       if (typeof a.creditCheck === "boolean") db.creditCheck = a.creditCheck;
       if (typeof a.protectPlayback === "boolean") {
         db.protectPlayback = a.protectPlayback;
@@ -26327,6 +26670,7 @@ async function handle(op, a = {}) {
       if (["auto", "bm_george", "bf_emma", "bf_alice", "bm_daniel"].includes(a.voiceChoice)) db.voiceChoice = a.voiceChoice;
       save(true);
       return state2();
+    }
     case "sheet": {
       const old = current();
       check(old);
@@ -26356,20 +26700,21 @@ async function handle(op, a = {}) {
       return state2();
     }
     case "begin": {
-      logged();
+      if (!canStartStation()) throw Error("Configure your selected voice engine / API key (or ChatGPT connection) in Connection & audio first.");
       const s = current();
       if (!s || !["brief", "paused"].includes(s.stage)) throw Error("Open a candidate brief first.");
       if (s.stage === "brief") s.durationMs = a.minutes === 14 ? 84e4 : 72e4;
       if (s.stage === "brief") s.recordAudio = a.recordAudio !== false;
       s.started ??= Date.now();
       s.appVersion = appVersion;
+      s.voiceEngine = voiceEngine();
       s.recogniser = db.recogniser ?? "base.en";
       s.protectPlayback = db.protectPlayback === true;
       if (s.stage === "brief" || !s.voice) s.voice = db.voiceChoice && db.voiceChoice !== "auto" ? db.voiceChoice : lookup(s).voice;
       s.deadline = Date.now() + (s.remaining ?? s.durationMs ?? 72e4);
       s.liveHeartbeat = Date.now();
       lastHeartbeat = s.liveHeartbeat;
-      if (db.liveCaptions !== false && !speech.caption.child) speech.caption.request({ warm: true }).catch(() => {
+      if (s.voiceEngine === "local" && db.liveCaptions !== false && !speech.caption.child) speech.caption.request({ warm: true }).catch(() => {
       });
       s.stage = "live";
       save(true);
@@ -26380,9 +26725,29 @@ async function handle(op, a = {}) {
       if (s?.id !== a.id || !["live", "paused"].includes(s?.stage)) return state2();
       firstVoice = null;
       activeCall?.abort();
+      closeLiveGemini();
       speech.speak.cancelQueued("reply");
       finish(s);
       save(true);
+      return state2();
+    }
+    case "realtimeSession": {
+      const s = live(a.id);
+      return createOpenAIRealtimeSession(s);
+    }
+    case "realtimeTurn": {
+      const s = live(a.id);
+      const role = a.role === "doctor" ? "doctor" : "patient";
+      const text = String(a.text || "").trim();
+      if (!text) return state2();
+      const last = s.turns.at(-1);
+      if (last && last.role === role && a.append === true) {
+        last.text = (last.text + " " + text).trim();
+      } else {
+        const turnId = visible(s).lastVoiceTurnId + 1;
+        s.turns.push({ role, text, source: s.voiceEngine || "realtime", turnId });
+      }
+      save(false);
       return state2();
     }
     case "skipQuestion": {
@@ -26400,7 +26765,6 @@ async function handle(op, a = {}) {
     }
     case "turn": {
       const s = live(a.id);
-      logged();
       if (activeCall || s.pending) throw Error("Finish the current reply first.");
       firstVoice = null;
       let turnId = Number.isInteger(a.turnId) && a.turnId > 0 ? a.turnId : null;
@@ -26564,7 +26928,7 @@ async function handle(op, a = {}) {
         let repair = "";
         for (let attempt = 0; attempt < 2; attempt++) {
           const prompt = { ...base, instructions: base.instructions + repair };
-          const raw = await generate(s, prompt);
+          const raw = await generate(s, prompt, { forDebrief: true });
           try {
             const checked = feedback(raw, s, record);
             if (s.report) s.previousReport = s.report;
@@ -26580,6 +26944,7 @@ async function handle(op, a = {}) {
       return state2();
     }
     case "warm":
+      if (voiceEngine() !== "local") return [true, true];
       return Promise.all([speech.listen.request({ warm: true, recogniser: db.recogniser }, "warm"), speech.speak.request({ warm: true }, "warm")]);
     case "caption": {
       const s = current();
@@ -26619,7 +26984,7 @@ var MIME = {
   ".json": "application/json; charset=utf-8",
   ".mp3": "audio/mpeg"
 };
-var STATIC_ASSETS = /* @__PURE__ */ new Set(["index.html", "studio.css", "audio.js", "ui.js", "capture.js", "recorder.js", "studio-client.js"]);
+var STATIC_ASSETS = /* @__PURE__ */ new Set(["index.html", "studio.css", "audio.js", "ui.js", "capture.js", "recorder.js", "studio-client.js", "realtime-client.js"]);
 function readBody(req, maxBytes) {
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -26676,8 +27041,99 @@ function serveAudio(req, res, sid, download) {
     import_node_fs4.default.createReadStream(mp3).pipe(res);
   }
 }
+function attachGeminiLiveProxy(server) {
+  const wss = new import_ws.WebSocketServer({ noServer: true });
+  server.on("upgrade", (req, socket, head) => {
+    const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+    if (url.pathname !== "/ws/gemini-live") {
+      socket.destroy();
+      return;
+    }
+    wss.handleUpgrade(req, socket, head, (clientWs) => {
+      const sid = url.searchParams.get("id") || "";
+      const keys = getApiKeys();
+      let s;
+      try {
+        s = live(sid);
+      } catch (e) {
+        clientWs.send(JSON.stringify({ proxyError: e.message }));
+        clientWs.close();
+        return;
+      }
+      if (!keys.gemini) {
+        clientWs.send(JSON.stringify({ proxyError: "Add a Gemini API key in Connection & audio first." }));
+        clientWs.close();
+        return;
+      }
+      const model = (db.geminiLiveModel || geminiLiveModels[0] || DEFAULT_GEMINI_LIVE[0]).replace(/^models\//, "");
+      const voice = mapGeminiVoice(s.voice || lookup(s).voice);
+      const instructions = buildRealtimeInstructions(s);
+      const upstreamUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(keys.gemini)}`;
+      const upstream = new WebSocket(upstreamUrl);
+      liveGeminiSockets.add(clientWs);
+      let setupReady = false;
+      const queued = [];
+      const cleanup = () => {
+        liveGeminiSockets.delete(clientWs);
+        try {
+          if (upstream.readyState === WebSocket.OPEN || upstream.readyState === WebSocket.CONNECTING) upstream.close();
+        } catch {
+        }
+        try {
+          if (clientWs.readyState === 1) clientWs.close();
+        } catch {
+        }
+      };
+      upstream.addEventListener("open", () => {
+        const setup = {
+          setup: {
+            model: `models/${model}`,
+            generationConfig: {
+              responseModalities: ["AUDIO"],
+              speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } }
+            },
+            systemInstruction: { parts: [{ text: instructions }] },
+            inputAudioTranscription: {},
+            outputAudioTranscription: {}
+          }
+        };
+        upstream.send(JSON.stringify(setup));
+      });
+      upstream.addEventListener("message", async (ev) => {
+        try {
+          const text = typeof ev.data === "string" ? ev.data : Buffer.from(await ev.data.arrayBuffer()).toString("utf8");
+          const parsed = JSON.parse(text);
+          if (parsed.setupComplete) {
+            setupReady = true;
+            for (const m of queued) upstream.send(m);
+            queued.length = 0;
+          }
+          if (clientWs.readyState === 1) clientWs.send(text);
+        } catch {
+        }
+      });
+      upstream.addEventListener("error", () => {
+        if (clientWs.readyState === 1) clientWs.send(JSON.stringify({ proxyError: "Gemini Live connection error. Check your Gemini API key and model selection." }));
+        cleanup();
+      });
+      upstream.addEventListener("close", (ev) => {
+        if (clientWs.readyState === 1 && ev.code !== 1e3) {
+          clientWs.send(JSON.stringify({ proxyError: `Gemini Live closed (${ev.code}${ev.reason ? ": " + ev.reason : ""}). Try another Gemini Live model in Connection & audio.` }));
+        }
+        cleanup();
+      });
+      clientWs.on("message", (raw) => {
+        const msg = typeof raw === "string" ? raw : raw.toString("utf8");
+        if (setupReady && upstream.readyState === WebSocket.OPEN) upstream.send(msg);
+        else if (queued.length < 120) queued.push(msg);
+      });
+      clientWs.on("close", cleanup);
+      clientWs.on("error", cleanup);
+    });
+  });
+}
 function startOAuthRelay() {
-  if (authMode !== "chatgpt" || !oauthRelayPort || oauthRelayPort === oauthPort) return null;
+  if (!oauthRelayPort || oauthRelayPort === oauthPort) return null;
   const relay = import_node_net.default.createServer((downstream) => {
     const upstream = import_node_net.default.connect({ host: "127.0.0.1", port: oauthPort });
     downstream.pipe(upstream);
@@ -26727,22 +27183,19 @@ async function start() {
   } else if (s) {
     check(s);
   }
-  if (authMode === "chatgpt") {
-    const connDir = import_node_path6.default.join(data, "connection");
-    client = createChatGPT({
-      appName: "SCA Studio",
-      appId: "sca-studio",
-      storageDir: connDir,
-      redirectPort: oauthPort,
-      sendHostId: true,
-      credentialEncryption: makeKeyfileEncryption(connDir),
-      openBrowser: async (url) => {
-        if (new URL(url).origin !== "https://auth.openai.com") throw Error("Unexpected sign-in destination.");
-        pendingAuth = { url, port: oauthPort };
-        broadcast("auth-url", pendingAuth);
-      }
-    });
-  }
+  client = createChatGPT({
+    appName: "SCA Studio",
+    appId: "sca-studio",
+    storageDir: connDir,
+    redirectPort: oauthPort,
+    sendHostId: true,
+    credentialEncryption: keyCrypto,
+    openBrowser: async (url) => {
+      if (new URL(url).origin !== "https://auth.openai.com") throw Error("Unexpected sign-in destination.");
+      pendingAuth = { url, port: oauthPort };
+      broadcast("auth-url", pendingAuth);
+    }
+  });
   await accountState();
   const relay = startOAuthRelay();
   const server = import_node_http2.default.createServer(async (req, res) => {
@@ -26750,8 +27203,9 @@ async function start() {
       const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
       const p = url.pathname;
       if (req.method === "GET" && p === "/health") {
+        const keys = getApiKeys();
         res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
-        res.end(JSON.stringify({ ok: true, version: appVersion, bank: bank.length, authMode, connected: !!account?.sharing }));
+        res.end(JSON.stringify({ ok: true, version: appVersion, bank: bank.length, voiceEngine: voiceEngine(), connected: !!account?.sharing, hasOpenAIKey: !!keys.openai, hasGeminiKey: !!keys.gemini }));
         return;
       }
       if (req.method === "GET" && p === "/api/events") {
@@ -26822,6 +27276,8 @@ data: ${JSON.stringify(pendingAuth)}
         if (name === "index.html") {
           let html = content.toString("utf8");
           html = html.replace('<script src="audio.js"></script>', '<script src="studio-client.js"></script><script src="audio.js"></script>');
+          html = html.replace('<script src="ui.js"></script>', '<script src="realtime-client.js"></script><script src="ui.js"></script>');
+          html = html.replace("default-src 'self';", "default-src 'self'; connect-src 'self' https://api.openai.com wss: ws:;");
           html = html.replace("media-src 'self' data:", "media-src 'self' data: blob:");
           content = Buffer.from(html, "utf8");
         }
@@ -26834,14 +27290,16 @@ data: ${JSON.stringify(pendingAuth)}
       if (!res.headersSent) res.writeHead(500, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: false, error: e.message || "Internal server error" }));
     }
   });
+  attachGeminiLiveProxy(server);
   server.requestTimeout = 3e5;
   server.listen(port, host, () => {
-    console.log(`SCA Studio Web v${appVersion} listening on http://${host}:${port} (authMode=${authMode}, bank=${bank.length})`);
+    console.log(`SCA Studio Web v${appVersion} listening on http://${host}:${port} (voiceEngine=${voiceEngine()}, bank=${bank.length})`);
   });
   poll = setInterval(() => check(current()), 400);
   const shutdown = () => {
     clearInterval(poll);
     activeCall?.abort();
+    closeLiveGemini();
     client?.cancelSignIn();
     const cur = current();
     if (cur?.stage === "live") {

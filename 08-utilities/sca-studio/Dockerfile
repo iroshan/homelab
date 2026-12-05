@@ -22,6 +22,7 @@ RUN python3 -m venv /opt/venv \
        av
 
 WORKDIR /app
+RUN npm init -y >/dev/null 2>&1 && npm install --omit=dev ws
 COPY app/ /app/
 
 RUN mkdir -p /data /cases /models && chown -R 1000:1000 /app /data

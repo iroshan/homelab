@@ -30,6 +30,22 @@ class StationRecorder {
     this.micSource = stream ? this.ctx.createMediaStreamSource(stream) : null;
     this.micSource?.connect(this.mix);
   }
+  attachRemote(stream) {
+    this.remoteSource?.disconnect();
+    this.remoteSource = stream ? this.ctx.createMediaStreamSource(stream) : null;
+    this.remoteSource?.connect(this.mix);
+  }
+  playPcm(float32, sampleRate, when) {
+    if (!this.ctx || this.ctx.state === 'closed') return null;
+    const buf = this.ctx.createBuffer(1, float32.length, sampleRate);
+    buf.getChannelData(0).set(float32);
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(this.ctx.destination);
+    src.connect(this.mix);
+    src.start(when);
+    return src;
+  }
   playback(audio) {
     const source = this.ctx.createMediaElementSource(audio);
     source.connect(this.ctx.destination);
