@@ -26819,19 +26819,19 @@ function buildForensicEpisodePrompt({
 CONCEPT \u2014 FORENSIC AUTOPSY ONLY (NO FULL PART B):
 Do NOT run an uninterrupted 10-minute full roleplay. Instead, spend the ENTIRE episode taking the trainee's real consultation apart chronologically under a microscope \u2014 turn by turn \u2014 using 8 to 12 live Patient-Cue -> Dr Orus Upgrade mini-replays so the trainee hears exact clinical, structural, and UK English fixes right at the moment they happened.
 
-EXACT 6-CHAPTER STRUCTURE (separate every chapter with [PAUSE: 1.2s]):
-1. # CHAPTER: 1 - Case Brief and Forensic Snapshot
-   - Briefly state the doctor-visible brief (no spoilers), then give the headline verdict and exact real telemetry (duration, GP talk %, pivot turn, stacked question count, safety cap) plus 1-2 genuine strengths quoted verbatim from "keepDoing" so the trainee consolidates what already works.
-2. # CHAPTER: 2 - Opening, Cues and First Impressions
-   - Dissect early turns (opening, agenda, ICE, missed emotional/practical cues) with 2-3 chronological mini-replays.
-3. # CHAPTER: 3 - History, Questioning Discipline and UK English
-   - Dissect stacked questions, wasted turns, clunky phrasing, generic empathy/fillers, and wording habits with 2-3 chronological mini-replays.
-4. # CHAPTER: 4 - Red Flags, Safety Override and Clinical Reasoning
-   - Dissect missed red flags, STOP-CLARIFY-DECIDE moments, and unasked differentials with 2-3 chronological mini-replays.
-5. # CHAPTER: 5 - Decision Hinge, Shared Plan and Closing Loop
-   - Dissect the management pivot, Plan A -> barrier adaptation, prescribing precision, and the 8-point completion audit gaps with 2-3 chronological mini-replays.
-6. # CHAPTER: 6 - Targeted UK Clinical Pearls and Next-Call Action Plan
-   - Give the exact plain-English NICE/CKS/BNF rules for the clinical gaps in this attempt, run 1-2 rapid 'What If?' stress-tests ([${patientVoiceTag}] + [DOCTOR]), and end crisply with the Top 3 next-call habits.
+EXACT 6-CHAPTER STRUCTURE (place each # CHAPTER: header on its own line WITHOUT a leading number or bullet, separated by [PAUSE: 1.2s]):
+# CHAPTER: 1 - Case Brief and Forensic Snapshot
+- Briefly state the doctor-visible brief (no spoilers), then give the headline verdict and exact real telemetry (duration, GP talk %, pivot turn, stacked question count, safety cap) plus 1-2 genuine strengths quoted verbatim from "keepDoing" so the trainee consolidates what already works.
+# CHAPTER: 2 - Opening, Cues and First Impressions
+- Dissect early turns (opening, agenda, ICE, missed emotional/practical cues) with 2-3 chronological mini-replays.
+# CHAPTER: 3 - History, Questioning Discipline and UK English
+- Dissect stacked questions, wasted turns, clunky phrasing, generic empathy/fillers, and wording habits with 2-3 chronological mini-replays.
+# CHAPTER: 4 - Red Flags, Safety Override and Clinical Reasoning
+- Dissect missed red flags, STOP-CLARIFY-DECIDE moments, and unasked differentials with 2-3 chronological mini-replays.
+# CHAPTER: 5 - Decision Hinge, Shared Plan and Closing Loop
+- Dissect the management pivot, Plan A -> barrier adaptation, prescribing precision, and the 8-point completion audit gaps with 2-3 chronological mini-replays.
+# CHAPTER: 6 - Targeted UK Clinical Pearls and Next-Call Action Plan
+- Give the exact plain-English NICE/CKS/BNF rules for the clinical gaps in this attempt, run 1-2 rapid 'What If?' stress-tests ([${patientVoiceTag}] + [DOCTOR]), and end crisply with the Top 3 next-call habits.
 
 STRICT MINI-REPLAY VOICING PATTERN (FOR EVERY MICRO-MOMENT):
 1. [HOST_1] and/or [HOST_2] set the exact turn context, quote verbatim what the trainee actually said (or omitted), and deliver the surgical critique.
@@ -26860,7 +26860,20 @@ REQUIRED METADATA PREAMBLE:
 
 REQUIRED OUTPUT FORMAT (USE EXACT DELIMITERS):
 ===AUDIO_SCRIPT_START===
-# EPISODE: ...
+# EPISODE: ${epNumStr}
+# TITLE: ...
+# ALBUM: ...
+# SERIES: SCA Casebook
+# ARTIST: SCA Masterclass
+# DOMAIN: ...
+# SETTING: ${modality}
+# MODE: forensic
+
+# CHAPTER: 1 - Case Brief and Forensic Snapshot
+[HOST_1] ...
+[PAUSE: 1.2s]
+# CHAPTER: 2 - Opening, Cues and First Impressions
+...
 ===AUDIO_SCRIPT_END===
 
 ===PRODUCER_NOTES_START===
@@ -27692,6 +27705,9 @@ function validateEpisodeScript(rawScript, { expectedGender = null, expectedTag =
   if (metaLeakHits > 4) warnings.push(`+${metaLeakHits - 4} more spoken meta-label / code hits.`);
   if (!isForensic && !chapters.some((c) => /part\s*b|consultation/i.test(c))) {
     warnings.push('No "# CHAPTER: Part B - Consultation" header found.');
+  }
+  if (isForensic && chapters.length < 3) {
+    warnings.push('Forensic episode is missing "# CHAPTER:" headers (expected 6 chapter markers).');
   }
   if (!isForensic && partCPatients.size) {
     errors.push(`Part C must use ONLY [HOST_1], [HOST_2], and [DOCTOR] \u2014 found ${[...partCPatients].join(", ")}.`);
