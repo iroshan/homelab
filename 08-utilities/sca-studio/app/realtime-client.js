@@ -84,14 +84,27 @@
       <p>Switch anytime between free local Whisper/Kokoro, instant <strong>OpenAI Realtime (WebRTC)</strong>, or <strong>Google Gemini Live</strong>. API keys are saved AES-256-GCM encrypted on the server (or via <code>.env</code>).</p>
       <label for="voiceEngine">Live consultation voice engine</label>
       <select id="voiceEngine">
-        <option value="local">Local Whisper + Kokoro on server ($0 voice)</option>
+        <option value="local">ChatGPT / Text LLM + Deepgram or Local Speech ($0 out-of-pocket)</option>
         <option value="openai-realtime">OpenAI Realtime Voice (WebRTC · ~300–600 ms phone call)</option>
         <option value="gemini-live">Google Gemini Live Voice (WebSocket · native audio)</option>
+      </select>
+      <label for="speechBackend">Speech engine (for ChatGPT stations &amp; AI Voice Tutor)</label>
+      <select id="speechBackend">
+        <option value="auto">Auto · Deepgram Nova-3 + Aura-2 UK when key set, else Local Whisper/Kokoro</option>
+        <option value="deepgram">Deepgram Nova-3 STT + Aura-2 UK TTS (~7× faster, uses credits)</option>
+        <option value="local">Local Whisper + Kokoro on server (offline)</option>
       </select>
       <label for="realtimeModel">OpenAI Realtime voice model</label>
       <select id="realtimeModel"></select>
       <label for="geminiLiveModel">Gemini Live voice model</label>
       <select id="geminiLiveModel"></select>
+      <label for="turnPatience">Live turn patience (pause tolerance while thinking)</label>
+      <select id="turnPatience">
+        <option value="relaxed">Relaxed · waits cleanly through 1.5–2 s clinical pauses (recommended)</option>
+        <option value="balanced">Balanced · standard conversational pace</option>
+        <option value="fast">Fast · quickest replies, shortest pause window</option>
+      </select>
+      <label class="check" style="margin-top:10px"><input type="checkbox" id="autoGreet" checked> Patient answers the call first (“Hello, doctor.”) on connect</label>
       <label for="debriefProvider">Examiner debrief (v3 RCGP feedback) provider</label>
       <select id="debriefProvider">
         <option value="auto">Auto (match active API key / ChatGPT)</option>
@@ -106,10 +119,13 @@
         <div class="row"><input id="openaiKeyInput" type="password" autocomplete="off" placeholder="sk-… (leave blank to keep current)"></div>
         <label for="geminiKeyInput">Google Gemini API key <span id="geminiKeyBadge" style="font-weight:400;opacity:.75"></span></label>
         <div class="row"><input id="geminiKeyInput" type="password" autocomplete="off" placeholder="AIza… (leave blank to keep current)"></div>
+        <label for="deepgramKeyInput">Deepgram API key <span id="deepgramKeyBadge" style="font-weight:400;opacity:.75"></span></label>
+        <div class="row"><input id="deepgramKeyInput" type="password" autocomplete="off" placeholder="Paste Deepgram key for fast Nova-3 STT + Aura-2 UK TTS…"></div>
         <div class="actions">
           <button type="button" id="saveKeys" class="primary">Save API keys</button>
           <button type="button" id="clearOpenAIKey" class="quiet">Clear OpenAI key</button>
           <button type="button" id="clearGeminiKey" class="quiet">Clear Gemini key</button>
+          <button type="button" id="clearDeepgramKey" class="quiet">Clear Deepgram key</button>
         </div>
         <p id="keysMsg" class="meta" aria-live="polite"></p>
       </div>
@@ -125,8 +141,11 @@
       } catch (e) { if (typeof warn === 'function') warn(e.message); }
     };
     $('voiceEngine').onchange = () => applySetting({ voiceEngine: $('voiceEngine').value });
+    $('speechBackend').onchange = () => applySetting({ speechBackend: $('speechBackend').value });
     $('realtimeModel').onchange = () => applySetting({ realtimeModel: $('realtimeModel').value });
     $('geminiLiveModel').onchange = () => applySetting({ geminiLiveModel: $('geminiLiveModel').value });
+    $('turnPatience').onchange = () => applySetting({ turnPatience: $('turnPatience').value });
+    $('autoGreet').onchange = () => applySetting({ autoGreet: $('autoGreet').checked });
     $('debriefProvider').onchange = () => applySetting({ debriefProvider: $('debriefProvider').value, debriefModel: '' });
     $('debriefModel').onchange = () => applySetting({ debriefModel: $('debriefModel').value });
 
@@ -138,12 +157,15 @@
         const payload = {};
         const oa = $('openaiKeyInput').value.trim();
         const gm = $('geminiKeyInput').value.trim();
+        const dg = $('deepgramKeyInput').value.trim();
         if (oa) payload.openaiApiKey = oa;
         if (gm) payload.geminiApiKey = gm;
-        if (!oa && !gm) { $('keysMsg').textContent = 'Paste an OpenAI or Gemini API key first.'; return; }
+        if (dg) payload.deepgramApiKey = dg;
+        if (!oa && !gm && !dg) { $('keysMsg').textContent = 'Paste an OpenAI, Gemini, or Deepgram API key first.'; return; }
         const next = await call('saveKeys', payload);
         $('openaiKeyInput').value = '';
         $('geminiKeyInput').value = '';
+        $('deepgramKeyInput').value = '';
         $('keysMsg').textContent = 'Saved encrypted on server and refreshed model list.';
         if (typeof render === 'function') render(next);
       } catch (e) {
@@ -161,6 +183,13 @@
       try {
         const next = await call('saveKeys', { geminiApiKey: '' });
         $('keysMsg').textContent = 'Cleared saved Gemini API key.';
+        if (typeof render === 'function') render(next);
+      } catch (e) { $('keysMsg').textContent = e.message; }
+    };
+    $('clearDeepgramKey').onclick = async () => {
+      try {
+        const next = await call('saveKeys', { deepgramApiKey: '' });
+        $('keysMsg').textContent = 'Cleared saved Deepgram API key.';
         if (typeof render === 'function') render(next);
       } catch (e) { $('keysMsg').textContent = e.message; }
     };
@@ -189,13 +218,16 @@
     const eng = st.voiceEngine || 'local';
     $('voiceEngine').value = eng;
     const statusMap = {
-      'local': 'Local Whisper + Kokoro',
+      'local': st.activeSpeechBackend === 'deepgram' ? 'Deepgram Nova-3 + Aura-2 UK active' : 'Local Whisper + Kokoro',
       'openai-realtime': st.hasOpenAIKey ? 'OpenAI Realtime ready' : 'Needs OpenAI API key',
       'gemini-live': st.hasGeminiKey ? 'Gemini Live ready' : 'Needs Gemini API key',
     };
     $('cloudStatus').textContent = statusMap[eng] || eng;
+    if ($('speechBackend')) $('speechBackend').value = st.speechBackend || 'auto';
     fillSelect($('realtimeModel'), st.openaiRealtimeModels || [], st.realtimeModel);
     fillSelect($('geminiLiveModel'), st.geminiLiveModels || [], st.geminiLiveModel);
+    if ($('turnPatience')) $('turnPatience').value = st.turnPatience || 'relaxed';
+    if ($('autoGreet')) $('autoGreet').checked = st.autoGreet !== false;
     $('debriefProvider').value = st.debriefProvider || 'auto';
     const dp = st.activeDebriefProvider || 'chatgpt';
     const debriefPool = dp === 'openai' ? (st.openaiTextModels || [])
@@ -204,8 +236,10 @@
     fillSelect($('debriefModel'), debriefPool, st.debriefModel || '', `Auto (${dp === 'openai' ? 'Flagship OpenAI' : dp === 'gemini' ? 'Flagship Gemini' : 'Active model'})`);
     $('openaiKeyBadge').textContent = st.hasOpenAIKey ? `· ${st.openaiKeyHint} (${st.openaiKeySource})` : '· not set';
     $('geminiKeyBadge').textContent = st.hasGeminiKey ? `· ${st.geminiKeyHint} (${st.geminiKeySource})` : '· not set';
+    $('deepgramKeyBadge').textContent = st.hasDeepgramKey ? `· ${st.deepgramKeyHint} (${st.deepgramKeySource})` : '· not set';
     $('clearOpenAIKey').hidden = st.openaiKeySource !== 'saved';
     $('clearGeminiKey').hidden = st.geminiKeySource !== 'saved';
+    $('clearDeepgramKey').hidden = st.deepgramKeySource !== 'saved';
   }
 
   async function startOpenAIRealtime(station, hooks) {
@@ -243,6 +277,14 @@
 
     dc.onopen = () => {
       hooks.setStatus(`Live call · OpenAI ${sess.model} (${sess.voice}) — just speak naturally`, 'Live · OpenAI');
+      if (sess.autoGreet) {
+        dc.send(JSON.stringify({
+          type: 'response.create',
+          response: {
+            instructions: 'Answer the ringing phone briefly as the caller with just "Hello, doctor." or "Hello?" — nothing else yet.',
+          },
+        }));
+      }
     };
     dc.onmessage = (ev) => {
       let msg;

@@ -25576,15 +25576,28 @@ function feedbackInput(c, s) {
   const transcript = s.turns.map((t, i) => ({ turn: i + 1, role: t.role, text: formatTurnText(t) }));
   const durationSec = s.started && s.ended ? Math.max(0, Math.round((s.ended - s.started) / 1e3)) : null;
   const modality = c.modality === "video" ? "Video" : "Telephone";
+  const schedule = markingSchedule(c);
   return {
-    instructions: `You are an experienced UK MRCGP SCA practice examiner coaching a GP trainee preparing for the exam. All input is fictional case and transcript data. Assess ONLY this consultation. Give high-yield, targeted, practical coaching in British English. No numerical scores or official examiner codes. Case criteria are educational and may be outdated; flag questionable criteria as unclear. Accept equivalent safe clinical approaches and respect the ${modality.toLowerCase()} modality. Distinguish elicited vs volunteered information, reported symptoms vs examination findings, offers vs completed actions, and assent vs genuine understanding. Credit later corrections. Never penalise lost/interrupted audio.
+    instructions: `You are a senior UK MRCGP SCA examiner giving thorough, structured coaching on a completed practice station. All input is fictional case and transcript data. Assess ONLY this consultation in British English. Use official RCGP band descriptors (clear_pass, borderline_pass, borderline_fail, clear_fail) rather than invented percentage marks. Case criteria are educational and may be outdated; flag questionable criteria as unclear. Accept equivalent safe clinical approaches and respect the ${modality.toLowerCase()} modality. Distinguish elicited vs volunteered information, reported symptoms vs examination findings, offers vs completed actions, and assent vs genuine understanding. Credit later corrections. Never penalise lost/interrupted audio.
 Return JSON:
 {
+  "overallBand": "clear_pass|borderline_pass|borderline_fail|clear_fail",
+  "safetyCap": "<null, or 1-2 sentences explaining the critical safety action not met that caps this station>",
   "bands": {"d1": "clear_pass|borderline_pass|borderline_fail|clear_fail", "d2": "...", "d3": "..."},
-  "findings": [{"id": <int>, "status": "met|partial|absent|unclear", "doctorTurn": <int|null>, "patientTurn": <int|null>, "outcomeTurn": <int|null>, "note": "<1-2 concise sentences>"}],
+  "domains": {
+    "d1": {
+      "concerns": ["<0-3 concise RCGP-style area-of-concern phrases e.g. 'Significance of findings not recognised', 'Insufficient data gathering'>"],
+      "doneWell": ["<1-4 specific, evidence-backed strengths observed in this domain>"],
+      "missing": ["<0-4 specific clinical or communication omissions/errors in this domain>"],
+      "improve": ["<1-3 actionable tips with natural quoted MRCGP GP phrasing to say next time>"]
+    },
+    "d2": {"concerns": [], "doneWell": [], "missing": [], "improve": []},
+    "d3": {"concerns": [], "doneWell": [], "missing": [], "improve": []}
+  },
+  "findings": [{"id": <int>, "status": "met|partial|absent|unclear", "doctorTurn": <int|null>, "patientTurn": <int|null>, "outcomeTurn": <int|null>, "note": "<1 concise sentence>"}],
   "safetyId": <int|null>,
   "iceCheck": "<1-2 sentences auditing whether Ideas, Concerns, Expectations and the patient's core practical dilemma were elicited and addressed>",
-  "pacingNote": "<1-2 sentences auditing consultation structure, time spent on history vs management/safety-netting>",
+  "pacingNote": "<1-2 sentences auditing consultation structure, time split between data gathering vs management/safety-netting>",
   "rewrites": [{"turn": <int doctor turn>, "better": "<concise natural MRCGP GP line to say instead>", "why": "<1 short sentence explaining the exam-marking gain>"}],
   "strength": "<1 specific sentence grounded in findings>",
   "opportunity": "<1 specific highest-yield change for next time>",
@@ -25592,20 +25605,25 @@ Return JSON:
   "drill": "<1 observable habit to practise on the next station>"
 }
 Rules:
-- Select 2 to 3 distinct high-value criterion IDs per domain (1 if evidence is very sparse; maximum 9 total). Prioritise safety gaps, missed red flags, unresolved dilemmas, and high-value positive behaviours.
-- Use actual integer transcript turn numbers. doctorTurn is required for met or partial. For omissions cite the nearest relevant GP plan turn or null. outcomeTurn (if non-null) must be a patient turn strictly after doctorTurn. With fewer than 3 GP turns use unclear for unobserved tasks.
-- safetyId is null unless a specific consequential safety gap (red flags, safe prescribing/dosing, urgent escalation, specific safety-netting) is supported by a selected partial or absent criterion with a GP turn.
-- Provide 1 to 3 targeted rewrites (0 if fewer than 2 GP turns) citing real GP turn numbers where sharper phrasing, clearer structure, signposting, shared decision-making, or tighter safety-netting would gain clear marks.`,
-    input: JSON.stringify({ modality, durationSec, record: c.brief, actor: c.actor, ...markingSchedule(c), transcript })
+- Assess EVERY criterion ID listed in "criteria" (all ${schedule.criteria.length} items) in "findings", each exactly once, so the trainee gets the complete checklist across all 3 domains.
+- Use actual integer transcript turn numbers. doctorTurn is required for met or partial. For absent/omissions cite the nearest relevant GP turn or null. outcomeTurn (if non-null) must be a patient turn strictly after doctorTurn. With fewer than 3 GP turns use unclear for unobserved tasks.
+- safetyId is null unless a specific consequential safety gap (missed red flags, unsafe prescribing/dosing, missed urgent/specialist referral, missing critical safety-netting) is supported by a partial or absent criterion with a GP turn. Whenever safetyId is set, also explain the essential safety action in safetyCap.
+- Provide 1 to 3 targeted rewrites (0 if fewer than 2 GP turns) citing real GP turn numbers where sharper phrasing, clearer structure, signposting, shared decision-making, or tighter safety-netting would gain clear marks.
+- Make each domain's doneWell, missing, and improve concrete, UK NICE/CKS-aligned, and directly grounded in what was said or missed.`,
+    input: JSON.stringify({ modality, durationSec, record: c.brief, actor: c.actor, ...schedule, transcript })
   };
 }
 var VALID_BANDS = /* @__PURE__ */ new Set(["clear_pass", "borderline_pass", "borderline_fail", "clear_fail"]);
 function detailedFeedback(r, s, c) {
   const { criteria } = markingSchedule(c);
   const seen = /* @__PURE__ */ new Set();
-  function prose(value) {
-    if (typeof value !== "string" || !value.trim() || value.length > 1200) throw Error("Missing or overlong feedback text.");
+  function prose(value, maxLen = 1400) {
+    if (typeof value !== "string" || !value.trim() || value.length > maxLen) throw Error("Missing or overlong feedback text.");
     return value.trim();
+  }
+  function proseList(arr, max = 6) {
+    if (!Array.isArray(arr)) return [];
+    return arr.filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim().slice(0, 550)).slice(0, max);
   }
   function reference(index, role) {
     if (index == null) return null;
@@ -25613,9 +25631,10 @@ function detailedFeedback(r, s, c) {
     if (!Number.isInteger(index) || t?.role !== role || !cleanHistoryTurn(t)) throw Error("Wrong speaker or unavailable transcript turn.");
     return index;
   }
-  const isV3 = !!(r.bands || r.rewrites || r.iceCheck || r.pacingNote);
-  const maxFindings = isV3 ? 9 : 6;
-  const maxPerDomain = isV3 ? 3 : 2;
+  const isV4 = !!(r.domains && typeof r.domains === "object");
+  const isV3 = !isV4 && !!(r.bands || r.rewrites || r.iceCheck || r.pacingNote);
+  const maxFindings = isV4 ? Math.max(criteria.length, 9) : isV3 ? 9 : 6;
+  const maxPerDomain = isV4 ? Math.max(criteria.length, 3) : isV3 ? 3 : 2;
   if (!Array.isArray(r.findings) || r.findings.length > maxFindings) throw Error(`Expected 1 to ${maxPerDomain} findings per domain.`);
   const brief = s.turns.filter((t) => t.role === "doctor").length < 3;
   const findings = r.findings.map((item) => {
@@ -25639,8 +25658,9 @@ function detailedFeedback(r, s, c) {
   if (safetyId !== null && !findings.some((k) => k.id === safetyId && k.doctorTurn && ["partial", "absent"].includes(k.status))) {
     throw Error("Safety priority needs a selected partial or absent finding with a GP turn.");
   }
-  const base = { version: isV3 ? 3 : 2, findings, safetyId, strength: prose(r.strength), opportunity: prose(r.opportunity), example: prose(r.example), drill: prose(r.drill) };
-  if (!isV3) return base;
+  const version = isV4 ? 4 : isV3 ? 3 : 2;
+  const base = { version, findings, safetyId, strength: prose(r.strength), opportunity: prose(r.opportunity), example: prose(r.example), drill: prose(r.drill) };
+  if (!isV3 && !isV4) return base;
   const bands = {};
   for (const key of ["d1", "d2", "d3"]) {
     const val = String(r.bands?.[key] || "").trim().toLowerCase();
@@ -25658,13 +25678,31 @@ function detailedFeedback(r, s, c) {
       why: prose(item.why)
     };
   });
-  return {
+  const out = {
     ...base,
     bands,
     iceCheck: prose(r.iceCheck),
     pacingNote: prose(r.pacingNote),
     rewrites
   };
+  if (!isV4) return out;
+  const overallRaw = String(r.overallBand || "").trim().toLowerCase();
+  const rank = { clear_fail: 0, borderline_fail: 1, borderline_pass: 2, clear_pass: 3 };
+  const worst = ["d1", "d2", "d3"].map((k) => bands[k]).sort((a, b) => rank[a] - rank[b])[0];
+  out.overallBand = VALID_BANDS.has(overallRaw) ? overallRaw : worst;
+  out.safetyCap = typeof r.safetyCap === "string" && r.safetyCap.trim() ? r.safetyCap.trim().slice(0, 800) : null;
+  out.domains = {};
+  for (const key of ["d1", "d2", "d3"]) {
+    const dom = r.domains?.[key];
+    if (!dom || typeof dom !== "object") throw Error("Missing structured domain coaching for " + key);
+    out.domains[key] = {
+      concerns: proseList(dom.concerns, 4),
+      doneWell: proseList(dom.doneWell, 5),
+      missing: proseList(dom.missing, 5),
+      improve: proseList(dom.improve, 4)
+    };
+  }
+  return out;
 }
 function feedback(raw, s, c) {
   const r = decode2(raw);
@@ -26019,6 +26057,9 @@ var geminiModels = [];
 var openaiRealtimeModels = [];
 var geminiLiveModels = [];
 var activeCall = null;
+var coachCall = null;
+var tutorCall = null;
+var accountReady = null;
 var poll;
 var account = null;
 var saveTimer = null;
@@ -26105,11 +26146,14 @@ function getApiKeys() {
   const stored = loadStoredKeys();
   const openai = (stored.openaiApiKey || "").trim() || (process.env.OPENAI_API_KEY || "").trim();
   const gemini = (stored.geminiApiKey || "").trim() || (process.env.GEMINI_API_KEY || "").trim();
+  const deepgram = (stored.deepgramApiKey || "").trim() || (process.env.DEEPGRAM_API_KEY || "").trim();
   return {
     openai,
     gemini,
+    deepgram,
     openaiSource: (stored.openaiApiKey || "").trim() ? "saved" : (process.env.OPENAI_API_KEY || "").trim() ? "env" : "none",
-    geminiSource: (stored.geminiApiKey || "").trim() ? "saved" : (process.env.GEMINI_API_KEY || "").trim() ? "env" : "none"
+    geminiSource: (stored.geminiApiKey || "").trim() ? "saved" : (process.env.GEMINI_API_KEY || "").trim() ? "env" : "none",
+    deepgramSource: (stored.deepgramApiKey || "").trim() ? "saved" : (process.env.DEEPGRAM_API_KEY || "").trim() ? "env" : "none"
   };
 }
 function maskKey(k) {
@@ -26177,12 +26221,102 @@ function check(s) {
     save(false);
   }
 }
+var UK_KOKORO_VOICES = ["bf_emma", "bm_george", "bm_fable", "bf_isabella", "bf_alice", "bf_lily", "bm_daniel", "bm_lewis"];
 var DEFAULT_OPENAI_REALTIME = ["gpt-realtime-2.1-mini", "gpt-realtime-2.1", "gpt-realtime", "gpt-4o-realtime-preview"];
 var DEFAULT_GEMINI_LIVE = ["gemini-3.8-live", "gemini-3.1-flash-live-preview", "gemini-2.5-flash-native-audio-preview-12-2025"];
 var DEFAULT_OPENAI_TEXT = ["gpt-5.4-mini", "gpt-5.4", "gpt-5-mini", "gpt-5", "gpt-4.1-mini", "gpt-4.1", "gpt-4o-mini", "gpt-4o"];
 var DEFAULT_GEMINI_TEXT = ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-3-pro-preview", "gemini-3-flash-preview"];
 function voiceEngine() {
   return ["local", "openai-realtime", "gemini-live"].includes(db.voiceEngine) ? db.voiceEngine : "local";
+}
+function speechBackendPref() {
+  return ["auto", "deepgram", "local"].includes(db.speechBackend) ? db.speechBackend : "auto";
+}
+function useDeepgramSpeech() {
+  const keys = getApiKeys();
+  const pref = speechBackendPref();
+  if (pref === "local") return false;
+  return !!keys.deepgram;
+}
+function mapDeepgramVoice(kokoroVoice) {
+  if (/^bm_/.test(kokoroVoice || "")) return "aura-2-draco-en";
+  return "aura-2-pandora-en";
+}
+async function deepgramListen(base64Wav, hotwords) {
+  const keys = getApiKeys();
+  if (!keys.deepgram) throw Error("Deepgram API key not configured.");
+  const buf = Buffer.from(base64Wav, "base64");
+  const params = new URLSearchParams({ model: "nova-3", language: "en-GB", smart_format: "true", punctuate: "true" });
+  if (typeof hotwords === "string" && hotwords.trim()) {
+    const terms = hotwords.split(/[,\n]+/).map((x) => x.trim()).filter((x) => x.length >= 2 && x.length <= 40).slice(0, 12);
+    for (const t of terms) params.append("keyterm", t);
+  }
+  const run = async (qs) => {
+    const res = await fetch(`https://api.deepgram.com/v1/listen?${qs.toString()}`, {
+      method: "POST",
+      headers: { Authorization: `Token ${keys.deepgram}`, "Content-Type": "audio/wav" },
+      body: buf,
+      signal: AbortSignal.timeout(25e3)
+    });
+    if (!res.ok) {
+      const errTxt = await res.text().catch(() => "");
+      const e = Error(`Deepgram STT (${res.status}): ${errTxt.slice(0, 180)}`);
+      e.status = res.status;
+      throw e;
+    }
+    const json = await res.json();
+    return String(json.results?.channels?.[0]?.alternatives?.[0]?.transcript || "").trim();
+  };
+  try {
+    return await run(params);
+  } catch (e) {
+    if (e.status === 400 && params.has("keyterm")) {
+      params.delete("keyterm");
+      return await run(params);
+    }
+    throw e;
+  }
+}
+async function deepgramSpeak(text, kokoroVoice) {
+  const keys = getApiKeys();
+  if (!keys.deepgram) throw Error("Deepgram API key not configured.");
+  const clean = String(text || "").trim();
+  if (!clean) return "";
+  const model = mapDeepgramVoice(kokoroVoice);
+  const url = `https://api.deepgram.com/v1/speak?model=${encodeURIComponent(model)}&encoding=linear16&sample_rate=24000&container=wav`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { Authorization: `Token ${keys.deepgram}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ text: clean }),
+    signal: AbortSignal.timeout(25e3)
+  });
+  if (!res.ok) {
+    const errTxt = await res.text().catch(() => "");
+    throw Error(`Deepgram TTS (${res.status}): ${errTxt.slice(0, 180)}`);
+  }
+  return Buffer.from(await res.arrayBuffer()).toString("base64");
+}
+async function synthesizeSpeech(text, voice, scope = "reply") {
+  const v = UK_KOKORO_VOICES.includes(voice) ? voice : "bf_emma";
+  if (useDeepgramSpeech()) {
+    try {
+      return await deepgramSpeak(text, v);
+    } catch (e) {
+      console.error("Deepgram TTS fallback to Kokoro:", e.message);
+    }
+  }
+  return speech.speak.request({ text, voice: v }, scope);
+}
+async function transcribeSpeech(base64Wav, hotwords, recogniser, isCaption = false) {
+  if (useDeepgramSpeech()) {
+    try {
+      return await deepgramListen(base64Wav, hotwords);
+    } catch (e) {
+      console.error("Deepgram STT fallback to Whisper:", e.message);
+    }
+  }
+  if (isCaption) return speech.caption.request({ data: base64Wav, hotwords, recogniser: "base.en" });
+  return speech.listen.request({ data: base64Wav, hotwords, recogniser }, "listen");
 }
 function activeTextProvider() {
   const keys = getApiKeys();
@@ -26259,6 +26393,7 @@ function visible(s) {
     turns: s.turns.map((t) => ({ ...t, text: formatTurnText(t) })),
     report: s.report,
     caseReview,
+    tutor: s.stage === "ended" ? s.tutor || [] : [],
     latencies: s.latencies,
     turnTimings: s.turnTimings || [],
     voice: s.voice || c.voice,
@@ -26297,6 +26432,11 @@ function state2() {
     canBegin: ready,
     canDebrief: canGenerateDebrief(),
     voiceEngine: eng,
+    speechBackend: speechBackendPref(),
+    activeSpeechBackend: useDeepgramSpeech() ? "deepgram" : "local",
+    turnPatience: ["relaxed", "balanced", "fast"].includes(db.turnPatience) ? db.turnPatience : "relaxed",
+    autoGreet: db.autoGreet !== false,
+    coachEnabled: db.coachEnabled === true,
     textProvider: db.textProvider || "auto",
     activeTextProvider: tp,
     debriefProvider: db.debriefProvider || "auto",
@@ -26310,15 +26450,19 @@ function state2() {
     geminiTextModels: geminiModels.map((m) => m.slug),
     hasOpenAIKey: !!keys.openai,
     hasGeminiKey: !!keys.gemini,
+    hasDeepgramKey: !!keys.deepgram,
     openaiKeyHint: maskKey(keys.openai),
     geminiKeyHint: maskKey(keys.gemini),
+    deepgramKeyHint: maskKey(keys.deepgram),
     openaiKeySource: keys.openaiSource,
     geminiKeySource: keys.geminiSource,
+    deepgramKeySource: keys.deepgramSource,
     models: effectiveModels,
     model: db.model || (effectiveModels[0]?.slug || ""),
     liveCaptions: db.liveCaptions !== false,
     creditCheck: db.creditCheck,
     voiceChoice: db.voiceChoice || "auto",
+    tutorVoice: UK_KOKORO_VOICES.includes(db.tutorVoice) ? db.tutorVoice : "bf_emma",
     recogniser: db.recogniser ?? "base.en",
     protectPlayback: db.protectPlayback === true,
     notice: notice || void 0,
@@ -26337,7 +26481,7 @@ async function discoverOpenAIModels(apiKey) {
     if (!res.ok) return { text: fallbackText, realtime: [...DEFAULT_OPENAI_REALTIME] };
     const json = await res.json();
     const ids = (json.data || []).map((m) => m.id).filter((id) => typeof id === "string");
-    const rt = [.../* @__PURE__ */ new Set([...DEFAULT_OPENAI_REALTIME.filter((m) => ids.includes(m)), ...ids.filter((id) => /realtime/i.test(id) && !/transcribe/i.test(id)).sort().reverse()])];
+    const rt = [.../* @__PURE__ */ new Set([...DEFAULT_OPENAI_REALTIME.filter((m) => ids.includes(m)), ...ids.filter((id) => /realtime/i.test(id) && !/transcribe|translate|whisper/i.test(id)).sort().reverse()])];
     const exclude = /embed|whisper|tts|dall-e|audio|realtime|transcribe|search|moderation|sora|image|codex-mini/i;
     const include = /^(?:gpt-5|gpt-4\.1|gpt-4o|o3|o4)/i;
     const textIds = [.../* @__PURE__ */ new Set([...DEFAULT_OPENAI_TEXT.filter((m) => ids.includes(m)), ...ids.filter((id) => include.test(id) && !exclude.test(id)).sort().reverse()])].slice(0, 30);
@@ -26365,7 +26509,7 @@ async function discoverGeminiModels(apiKey) {
       const id = String(m.name || "").replace(/^models\//, "");
       const methods = Array.isArray(m.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
       if (!id || /embedding|imagen|veo|aqa|tts/i.test(id)) continue;
-      if (methods.includes("bidiGenerateContent") && /live|native-audio/i.test(id)) liveIds.push(id);
+      if (methods.includes("bidiGenerateContent") && /live|native-audio/i.test(id) && !/transcribe|translate/i.test(id)) liveIds.push(id);
       if (methods.includes("generateContent") && /^gemini-/i.test(id) && !/live|native-audio|image|robotics|computer-use/i.test(id)) textIds.push(id);
     }
     const orderedLive = [.../* @__PURE__ */ new Set([...DEFAULT_GEMINI_LIVE.filter((x) => liveIds.includes(x)), ...liveIds.sort().reverse()])];
@@ -26504,6 +26648,162 @@ function live(id) {
 function shouldPauseError(e) {
   return e.status === 429 || /usage_limit|usage_unavailable|not_eligible|reauth|access_denied|sign_in_required|sharing_not_enabled|refresh_not_ready|network_error/.test(e.code || "");
 }
+function cleanForSpeech(text) {
+  return String(text || "").replace(/```[\s\S]*?```/g, " ").replace(/[*_`#>]+/g, "").replace(/^\s*[-•]\s+/gm, "").replace(/\s+/g, " ").trim();
+}
+function splitSpeechChunks(text) {
+  const clean = cleanForSpeech(text);
+  if (!clean) return [];
+  const raw = clean.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [clean];
+  const chunks = [];
+  for (const part of raw) {
+    const p = part.trim();
+    if (!p) continue;
+    if (chunks.length && chunks.at(-1).length + p.length < 220) {
+      chunks[chunks.length - 1] = chunks.at(-1) + " " + p;
+    } else {
+      chunks.push(p.slice(0, 950));
+    }
+  }
+  return chunks.slice(0, 12);
+}
+async function generateTutorReply(s, userText, mode) {
+  const keys = getApiKeys();
+  const c = lookup(s);
+  const transcript = s.turns.map((t, i) => `${i + 1}. ${t.role === "doctor" ? "GP" : "Patient"}: ${formatTurnText(t)}`).join("\n");
+  let schedText = "";
+  try {
+    const sched = markingSchedule(c);
+    schedText = (sched.criteria || []).map((k) => `[D${k.domain}] ${k.text}`).join("\n");
+  } catch {
+  }
+  const reportSummary = s.report ? JSON.stringify({
+    overallBand: s.report.overallBand || null,
+    bands: s.report.bands || null,
+    safetyCap: s.report.safetyCap || null,
+    strength: s.report.strength,
+    opportunity: s.report.opportunity,
+    drill: s.report.drill,
+    domains: s.report.domains || null
+  }) : "Debrief not generated yet.";
+  const modeRules = mode === "drill" ? [
+    "MODE: TARGETED VOICE IMPROVEMENT DRILL.",
+    "- Help the GP practise speaking their exact missed or weakest areas from this station out loud.",
+    "- If the GP is starting a drill, pick the #1 highest-yield missed item (especially any safety gap, missed referral, prescribing detail, or key ICE/safety-netting moment), briefly set the scene in 1 sentence, and ask them to say their improved explanation out loud right now.",
+    "- If the GP just spoke a practice attempt, give 1 sentence of specific examiner praise/critique, 1 crisp improved GP phrasing example if needed, then either ask them to refine it or move to the next weak point.",
+    "- Keep every response crisp, warm, and natural for spoken voice playback (2\u20134 short sentences max, plain spoken British English, NO markdown bullets or asterisks)."
+  ].join("\n") : [
+    "MODE: SAVED ATTEMPT AI TUTOR (Q&A & FEEDBACK REVIEW).",
+    "- Answer the GP trainee\u2019s question about this exact saved consultation, marking criteria, NICE/CKS clinical management, communication phrasing, or weakest domain.",
+    "- Ground your coaching directly in what happened in the transcript and case scheme.",
+    "- Keep responses concise, clear, and natural for spoken British English voice playback (3\u20135 sentences max unless they ask for a full breakdown, plain prose with NO markdown asterisks or bullet symbols)."
+  ].join("\n");
+  const instructions = [
+    "You are a warm, experienced UK MRCGP SCA Examiner & Clinical Tutor coaching a GP registrar on their saved practice station.",
+    modeRules,
+    "",
+    "CASE CONTEXT (fictional training station):",
+    `Candidate Brief:
+${c.brief}`,
+    `Actor Brief:
+${c.actor}`,
+    `Marking Criteria:
+${schedText}`,
+    `Saved Consultation Transcript:
+${transcript}`,
+    `Saved Debrief Summary:
+${reportSummary}`
+  ].join("\n");
+  const history = (s.tutor || []).slice(-14).map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.text }));
+  const input = [...history, { role: "user", content: userText }];
+  const prompt = { instructions, input };
+  const ctrl = new AbortController();
+  tutorCall?.abort();
+  tutorCall = ctrl;
+  try {
+    if (account?.sharing && db.creditCheck && modelList.length) {
+      const m = modelList.some((x) => x.slug === db.model) ? db.model : modelList[0].slug;
+      const r = await client.streamResponse({ ...prompt, model: m, signal: ctrl.signal });
+      return { text: r.text.trim(), provider: "chatgpt", model: m };
+    }
+    if (keys.openai) {
+      const m = (openaiModels.find((x) => /mini/i.test(x.slug)) || openaiModels[0])?.slug || "gpt-5.4-mini";
+      const r = await streamResponse(keys.openai, { ...prompt, model: m }, ctrl.signal);
+      return { text: r.text.trim(), provider: "openai", model: m };
+    }
+    if (keys.gemini) {
+      const m = (geminiModels.find((x) => /flash/i.test(x.slug)) || geminiModels[0])?.slug || "gemini-2.5-flash";
+      const t = await geminiGenerateText(keys.gemini, m, prompt, ctrl.signal);
+      return { text: t.trim(), provider: "gemini", model: m };
+    }
+    throw Error("Connect your ChatGPT account (or add an API key) in Connection & audio to use the AI Tutor.");
+  } finally {
+    if (tutorCall === ctrl) tutorCall = null;
+  }
+}
+async function generateCoachHint(s) {
+  const keys = getApiKeys();
+  const c = lookup(s);
+  const elapsedSec = Math.max(0, Math.round(((s.durationMs ?? 72e4) - (s.stage === "paused" ? s.remaining : Math.max(0, s.deadline - Date.now()))) / 1e3));
+  const remSec = Math.max(0, Math.round((s.stage === "paused" ? s.remaining : Math.max(0, s.deadline - Date.now())) / 1e3));
+  const transcript = s.turns.length ? s.turns.map((t, i) => `${i + 1}. ${t.role === "doctor" ? "GP" : "Patient"}: ${formatTurnText(t)}`).join("\n") : "(Consultation just started \u2014 no turns yet.)";
+  let criteriaSummary = "";
+  try {
+    const sched = markingSchedule(c);
+    criteriaSummary = (sched.criteria || []).map((k) => `[D${k.domain}] ${k.text}`).join("\n");
+  } catch {
+  }
+  const prompt = {
+    instructions: [
+      "You are a concise, supportive MRCGP SCA clinical supervisor whispering ONE brief real-time coaching nudge to a GP trainee mid-consultation.",
+      "Rules:",
+      "- Respond in 1\u20132 short, practical sentences (max 40 words). Plain text only \u2014 no headings, no bullet lists.",
+      "- Look at the elapsed time, the candidate brief, the transcript so far, and the marking areas not yet covered.",
+      "- Suggest the single highest-yield next area to explore (e.g. ICE, red flags, functional/mood impact, adherence/barriers, or transitioning into shared management & safety-netting if past 6 minutes).",
+      "- NEVER reveal hidden patient secrets verbatim or spoil undisclosed answers; guide what to ASK or EXPLAIN next."
+    ].join("\n"),
+    input: `Elapsed: ${Math.floor(elapsedSec / 60)}m ${elapsedSec % 60}s | Remaining: ${Math.floor(remSec / 60)}m ${remSec % 60}s
+
+CANDIDATE BRIEF:
+${c.brief}
+
+MARKING AREAS (for supervisor awareness only \u2014 do not spoil):
+${criteriaSummary}
+
+TRANSCRIPT SO FAR:
+${transcript}
+
+Give one brief coaching nudge for right now:`
+  };
+  let prov = activeDebriefProvider();
+  if (account?.sharing && db.creditCheck && modelList.length) prov = "chatgpt";
+  const ctrl = new AbortController();
+  coachCall?.abort();
+  coachCall = ctrl;
+  try {
+    if (prov === "chatgpt" && account?.sharing && db.creditCheck && modelList.length) {
+      const m = modelList.some((x) => x.slug === db.model) ? db.model : modelList[0].slug;
+      const r = await client.streamResponse({ ...prompt, model: m, signal: ctrl.signal });
+      return r.text.trim();
+    }
+    if (prov === "gemini" && keys.gemini) {
+      const m = (geminiModels.find((x) => /flash/i.test(x.slug)) || geminiModels[0])?.slug || "gemini-2.5-flash";
+      return (await geminiGenerateText(keys.gemini, m, prompt, ctrl.signal)).trim();
+    }
+    if (keys.openai) {
+      const m = (openaiModels.find((x) => /mini/i.test(x.slug)) || openaiModels[0])?.slug || "gpt-5.4-mini";
+      const r = await streamResponse(keys.openai, { ...prompt, model: m }, ctrl.signal);
+      return r.text.trim();
+    }
+    if (keys.gemini) {
+      const m = (geminiModels.find((x) => /flash/i.test(x.slug)) || geminiModels[0])?.slug || "gemini-2.5-flash";
+      return (await geminiGenerateText(keys.gemini, m, prompt, ctrl.signal)).trim();
+    }
+    throw Error("Connect ChatGPT or add an OpenAI/Gemini API key to use Live Coach.");
+  } finally {
+    if (coachCall === ctrl) coachCall = null;
+  }
+}
 function buildRealtimeInstructions(s) {
   const c = lookup(s);
   const base = fluidPatientInput(c, s, protocol).instructions;
@@ -26512,11 +26812,13 @@ function buildRealtimeInstructions(s) {
   return [
     base,
     "",
-    "LIVE VOICE CALL ACTING RULES:",
-    `- You are speaking live on a UK NHS GP ${modLabel} consultation in natural British English (${isFemale ? "female" : "male"} caller matching your case role).`,
-    "- Speak naturally as a real patient: concise 1\u20133 sentence turns unless invited to elaborate, with genuine human tone, emotion, and natural pauses.",
-    "- Wait for the doctor to greet you first unless they have already spoken. Do NOT volunteer hidden concerns, red flags, or answers to questions the doctor has not asked.",
-    "- Never break character, never mention AI, scripts, prompts, or marking criteria."
+    "LIVE UK MRCGP SCA ROLE-PLAY ACTING RULES (CRITICAL \u2014 FOLLOW STRICTLY):",
+    `- You are a real UK NHS patient on a live ${modLabel} GP consultation. Speak in natural, authentic British English (${isFemale ? "female" : "male"} caller matching your exact case role and age). Use everyday UK NHS phrasing (surgery, A&E, chemist, bloods, sick note, jab) \u2014 never Americanisms.`,
+    '- TURN LENGTH DISCIPLINE: Match a real SCA exam actor. For closed/yes-no/factual questions, reply in 2\u201310 words (e.g. "Yes, fine.", "No, nothing with my eyes.", "About 10 a day."). For open questions, reply in 1\u20133 concise natural sentences. NEVER monologue, NEVER give long AI lists.',
+    "- STRICT INFORMATION WITHHOLDING: Answer ONLY what the doctor just asked. Do NOT volunteer hidden concerns, red flags, lifestyle details, mood/impact, family history, or expectations until the doctor asks or genuinely opens space for them.",
+    "- HOLD YOUR CHARACTER & AGENDA: Maintain your case mood, frustration, worry, or hesitation consistently across the entire 12 minutes. If your case has a specific expectation, worry, or reluctance (e.g. wanting a referral, worried about work/care, hesitant about a treatment), do NOT agree prematurely \u2014 push back politely and realistically until the doctor genuinely addresses your specific concern.",
+    "- NATURAL HUMAN DELIVERY: Sound like a real person on the phone \u2014 brief natural pauses or mild sighs when frustrated, worried, or fed up. Never sound like a polite, overly helpful AI assistant.",
+    "- STAY IN CHARACTER 100%: Never break character, never mention AI, prompts, cases, or marking criteria."
   ].join("\n");
 }
 function mapOpenAIVoice(kokoroVoice) {
@@ -26551,6 +26853,9 @@ async function createOpenAIRealtimeSession(s) {
   const model = db.realtimeModel || openaiRealtimeModels[0] || DEFAULT_OPENAI_REALTIME[0];
   const voice = mapOpenAIVoice(s.voice || lookup(s).voice);
   const instructions = buildRealtimeInstructions(s);
+  const patience = ["relaxed", "balanced", "fast"].includes(db.turnPatience) ? db.turnPatience : "relaxed";
+  const eagerness = patience === "relaxed" ? "low" : patience === "fast" ? "high" : "medium";
+  const silenceMs = patience === "relaxed" ? 1400 : patience === "fast" ? 550 : 900;
   const attempts = [
     {
       session: {
@@ -26560,7 +26865,7 @@ async function createOpenAIRealtimeSession(s) {
         audio: {
           input: {
             transcription: { model: "gpt-4o-mini-transcribe", language: "en" },
-            turn_detection: { type: "semantic_vad", eagerness: "medium", create_response: true, interrupt_response: true }
+            turn_detection: { type: "semantic_vad", eagerness, create_response: true, interrupt_response: true }
           },
           output: { voice }
         }
@@ -26574,7 +26879,7 @@ async function createOpenAIRealtimeSession(s) {
         audio: {
           input: {
             transcription: { model: "whisper-1" },
-            turn_detection: { type: "server_vad", create_response: true, interrupt_response: true }
+            turn_detection: { type: "server_vad", silence_duration_ms: silenceMs, create_response: true, interrupt_response: true }
           },
           output: { voice }
         }
@@ -26594,7 +26899,7 @@ async function createOpenAIRealtimeSession(s) {
       const json = JSON.parse(text);
       const secret = json.value || json.client_secret?.value;
       if (!secret) throw Error("OpenAI did not return a realtime client secret.");
-      return { clientSecret: secret, model, voice, expiresAt: json.expires_at || json.client_secret?.expires_at || null };
+      return { clientSecret: secret, model, voice, autoGreet: db.autoGreet !== false && s.turns.length === 0, expiresAt: json.expires_at || json.client_secret?.expires_at || null };
     }
     lastErr = `HTTP ${res.status}: ${text.slice(0, 260)}`;
   }
@@ -26603,6 +26908,7 @@ async function createOpenAIRealtimeSession(s) {
 async function handle(op, a = {}) {
   switch (op) {
     case "state":
+      if (!account && accountReady) await accountReady;
       return state2();
     case "saveKeys": {
       const cur = loadStoredKeys();
@@ -26613,6 +26919,10 @@ async function handle(op, a = {}) {
       if (typeof a.geminiApiKey === "string") {
         if (a.geminiApiKey.trim()) cur.geminiApiKey = a.geminiApiKey.trim();
         else delete cur.geminiApiKey;
+      }
+      if (typeof a.deepgramApiKey === "string") {
+        if (a.deepgramApiKey.trim()) cur.deepgramApiKey = a.deepgramApiKey.trim();
+        else delete cur.deepgramApiKey;
       }
       saveStoredKeys(cur);
       await accountState();
@@ -26651,6 +26961,10 @@ async function handle(op, a = {}) {
         });
       }
       if (["local", "openai-realtime", "gemini-live"].includes(a.voiceEngine)) db.voiceEngine = a.voiceEngine;
+      if (["auto", "deepgram", "local"].includes(a.speechBackend)) db.speechBackend = a.speechBackend;
+      if (["relaxed", "balanced", "fast"].includes(a.turnPatience)) db.turnPatience = a.turnPatience;
+      if (typeof a.autoGreet === "boolean") db.autoGreet = a.autoGreet;
+      if (typeof a.coachEnabled === "boolean") db.coachEnabled = a.coachEnabled;
       if (["auto", "chatgpt", "openai", "gemini"].includes(a.textProvider)) db.textProvider = a.textProvider;
       if (["auto", "chatgpt", "openai", "gemini"].includes(a.debriefProvider)) db.debriefProvider = a.debriefProvider;
       if (typeof a.realtimeModel === "string" && a.realtimeModel.trim()) db.realtimeModel = a.realtimeModel.trim();
@@ -26667,7 +26981,8 @@ async function handle(op, a = {}) {
         if (current()?.stage === "live") current().recogniser = a.recogniser;
       }
       if (["remote", "telephone"].includes(a.stationMode)) db.stationMode = a.stationMode;
-      if (["auto", "bm_george", "bf_emma", "bf_alice", "bm_daniel"].includes(a.voiceChoice)) db.voiceChoice = a.voiceChoice;
+      if (["auto", ...UK_KOKORO_VOICES].includes(a.voiceChoice)) db.voiceChoice = a.voiceChoice;
+      if (UK_KOKORO_VOICES.includes(a.tutorVoice)) db.tutorVoice = a.tutorVoice;
       save(true);
       return state2();
     }
@@ -26714,7 +27029,7 @@ async function handle(op, a = {}) {
       s.deadline = Date.now() + (s.remaining ?? s.durationMs ?? 72e4);
       s.liveHeartbeat = Date.now();
       lastHeartbeat = s.liveHeartbeat;
-      if (s.voiceEngine === "local" && db.liveCaptions !== false && !speech.caption.child) speech.caption.request({ warm: true }).catch(() => {
+      if (s.voiceEngine === "local" && !useDeepgramSpeech() && db.liveCaptions !== false && !speech.caption.child) speech.caption.request({ warm: true }).catch(() => {
       });
       s.stage = "live";
       save(true);
@@ -26744,6 +27059,12 @@ async function handle(op, a = {}) {
       finish(s);
       save(true);
       return state2();
+    }
+    case "coach": {
+      const s = current();
+      if (!s || s.id !== a.id || !["live", "paused"].includes(s.stage)) throw Error("Start a consultation before asking Coach for a nudge.");
+      const hint = await generateCoachHint(s);
+      return { hint };
     }
     case "realtimeSession": {
       const s = live(a.id);
@@ -26827,7 +27148,7 @@ async function handle(op, a = {}) {
           const text = streamedPlainFirstChunk(prefix);
           if (!text || text.length > 1e3 || speech.speak.inFlight) return;
           const started = Date.now();
-          const result = speech.speak.request({ text, voice: s.voice }, "reply").then((wav) => ({ wav, done: Date.now() }), () => null);
+          const result = synthesizeSpeech(text, s.voice, "reply").then((wav) => ({ wav, done: Date.now() }), () => null);
           prepared = { text, started, result };
         };
         try {
@@ -26933,10 +27254,40 @@ async function handle(op, a = {}) {
       await recordings.export(s);
       return recordings.status(s);
     }
+    case "tutorTurn": {
+      const s = db.sessions.find((x) => x.id === a.id && x.stage === "ended");
+      if (!s) throw Error("Open a completed station to use the AI Tutor.");
+      const text = String(a.text || "").trim();
+      if (!text || text.length > 4e3) throw Error("Please enter a shorter question or practice response.");
+      const mode = a.mode === "drill" ? "drill" : "discuss";
+      const voice = UK_KOKORO_VOICES.includes(a.voice) ? a.voice : UK_KOKORO_VOICES.includes(db.tutorVoice) ? db.tutorVoice : "bf_emma";
+      const res = await generateTutorReply(s, text, mode);
+      s.tutor ??= [];
+      s.tutor.push({ role: "user", text, mode, at: Date.now() });
+      s.tutor.push({ role: "assistant", text: res.text, mode, provider: res.provider, at: Date.now() });
+      if (s.tutor.length > 60) s.tutor = s.tutor.slice(-60);
+      save(true);
+      const chunks = a.speak ? splitSpeechChunks(res.text) : [];
+      let firstWav = "";
+      if (chunks.length) {
+        try {
+          firstWav = await synthesizeSpeech(chunks[0], voice, "reply");
+        } catch {
+        }
+      }
+      return { reply: res.text, provider: res.provider, model: res.model, voice, chunks, firstWav, tutor: s.tutor };
+    }
+    case "tutorClear": {
+      const s = db.sessions.find((x) => x.id === a.id && x.stage === "ended");
+      if (!s) return state2();
+      s.tutor = [];
+      save(true);
+      return state2();
+    }
     case "report": {
       const s = current();
       if (!s || s.stage !== "ended" || !s.turns.some((t) => t.role === "doctor")) throw Error("A completed consultation with a doctor turn is needed.");
-      if (!s.report || a.upgrade && s.report.version !== 3) {
+      if (!s.report || a.upgrade && s.report.version !== 4) {
         const record = lookup(s);
         const base = feedbackInput(record, s);
         let repair = "";
@@ -26958,19 +27309,20 @@ async function handle(op, a = {}) {
       return state2();
     }
     case "warm":
-      if (voiceEngine() !== "local") return [true, true];
+      if (useDeepgramSpeech()) return [true, true];
+      if (voiceEngine() !== "local" && !a.force) return [true, true];
       return Promise.all([speech.listen.request({ warm: true, recogniser: db.recogniser }, "warm"), speech.speak.request({ warm: true }, "warm")]);
     case "caption": {
       const s = current();
-      if (s?.stage !== "live" || s.id !== a.id || db.liveCaptions === false || speech.caption.inFlight) return "";
+      if (s?.stage !== "live" || s.id !== a.id || db.liveCaptions === false || !useDeepgramSpeech() && speech.caption.inFlight) return "";
       if (typeof a.data !== "string" || a.data.length > 6e5) throw Error("Caption too long.");
-      return speech.caption.request({ data: a.data, hotwords: extractHotwords(lookup(s)), recogniser: "base.en" });
+      return transcribeSpeech(a.data, extractHotwords(lookup(s)), "base.en", true);
     }
     case "listen": {
       if (typeof a.data !== "string" || a.data.length > 6e6) throw Error("Recording too long.");
       const s = current();
       const hotwords = s?.stage === "live" && s.id === a.id ? extractHotwords(lookup(s)) : null;
-      return speech.listen.request({ data: a.data, hotwords, recogniser: db.recogniser }, "listen");
+      return transcribeSpeech(a.data, hotwords, db.recogniser, false);
     }
     case "speak": {
       if (typeof a.text !== "string" || a.text.length > 1e3) throw Error("Voice input too long.");
@@ -26985,7 +27337,7 @@ async function handle(op, a = {}) {
         }
       }
       const scope = a.preview ? "preview" : "reply";
-      return speech.speak.request({ text: a.text, voice: ["bf_emma", "bm_george", "bf_alice", "bm_daniel"].includes(a.voice) ? a.voice : "bf_emma" }, scope);
+      return synthesizeSpeech(a.text, a.voice, scope);
     }
     default:
       throw Error("Unknown action.");
@@ -27082,15 +27434,18 @@ function attachGeminiLiveProxy(server) {
       const model = (db.geminiLiveModel || geminiLiveModels[0] || DEFAULT_GEMINI_LIVE[0]).replace(/^models\//, "");
       const voice = mapGeminiVoice(s.voice || lookup(s).voice);
       const instructions = buildRealtimeInstructions(s);
+      const patience = ["relaxed", "balanced", "fast"].includes(db.turnPatience) ? db.turnPatience : "relaxed";
+      const autoGreet = db.autoGreet !== false && s.turns.length === 0;
       const upstreamUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(keys.gemini)}`;
-      const upstream = new WebSocket(upstreamUrl);
       liveGeminiSockets.add(clientWs);
+      let upstream = null;
       let setupReady = false;
+      let triedFallback = false;
       const queued = [];
       const cleanup = () => {
         liveGeminiSockets.delete(clientWs);
         try {
-          if (upstream.readyState === WebSocket.OPEN || upstream.readyState === WebSocket.CONNECTING) upstream.close();
+          if (upstream && (upstream.readyState === WebSocket.OPEN || upstream.readyState === WebSocket.CONNECTING)) upstream.close();
         } catch {
         }
         try {
@@ -27098,9 +27453,11 @@ function attachGeminiLiveProxy(server) {
         } catch {
         }
       };
-      upstream.addEventListener("open", () => {
-        const setup = {
-          setup: {
+      const connectUpstream = (minimal = false) => {
+        const ws = new WebSocket(upstreamUrl);
+        upstream = ws;
+        ws.addEventListener("open", () => {
+          const setupObj = {
             model: `models/${model}`,
             generationConfig: {
               responseModalities: ["AUDIO"],
@@ -27109,36 +27466,66 @@ function attachGeminiLiveProxy(server) {
             systemInstruction: { parts: [{ text: instructions }] },
             inputAudioTranscription: {},
             outputAudioTranscription: {}
+          };
+          if (!minimal) {
+            setupObj.contextWindowCompression = { slidingWindow: {} };
+            setupObj.realtimeInputConfig = {
+              automaticActivityDetection: {
+                endOfSpeechSensitivity: patience === "fast" ? "END_SENSITIVITY_HIGH" : "END_SENSITIVITY_LOW",
+                silenceDurationMs: patience === "relaxed" ? 1200 : patience === "fast" ? 500 : 850,
+                prefixPaddingMs: 250
+              }
+            };
           }
-        };
-        upstream.send(JSON.stringify(setup));
-      });
-      upstream.addEventListener("message", async (ev) => {
-        try {
-          const text = typeof ev.data === "string" ? ev.data : Buffer.from(await ev.data.arrayBuffer()).toString("utf8");
-          const parsed = JSON.parse(text);
-          if (parsed.setupComplete) {
-            setupReady = true;
-            for (const m of queued) upstream.send(m);
-            queued.length = 0;
+          ws.send(JSON.stringify({ setup: setupObj }));
+        });
+        ws.addEventListener("message", async (ev) => {
+          try {
+            const text = typeof ev.data === "string" ? ev.data : Buffer.from(await ev.data.arrayBuffer()).toString("utf8");
+            const parsed = JSON.parse(text);
+            if (parsed.setupComplete) {
+              setupReady = true;
+              if (autoGreet) {
+                ws.send(JSON.stringify({
+                  clientContent: {
+                    turns: [{ role: "user", parts: [{ text: '(The GP surgery phone call just connected. Pick up and say only "Hello, doctor." or "Hello?" \u2014 nothing else yet.)' }] }],
+                    turnComplete: true
+                  }
+                }));
+              }
+              for (const m of queued) ws.send(m);
+              queued.length = 0;
+            }
+            if (clientWs.readyState === 1) clientWs.send(text);
+          } catch {
           }
-          if (clientWs.readyState === 1) clientWs.send(text);
-        } catch {
-        }
-      });
-      upstream.addEventListener("error", () => {
-        if (clientWs.readyState === 1) clientWs.send(JSON.stringify({ proxyError: "Gemini Live connection error. Check your Gemini API key and model selection." }));
-        cleanup();
-      });
-      upstream.addEventListener("close", (ev) => {
-        if (clientWs.readyState === 1 && ev.code !== 1e3) {
-          clientWs.send(JSON.stringify({ proxyError: `Gemini Live closed (${ev.code}${ev.reason ? ": " + ev.reason : ""}). Try another Gemini Live model in Connection & audio.` }));
-        }
-        cleanup();
-      });
+        });
+        ws.addEventListener("error", () => {
+          if (!setupReady && !triedFallback) {
+            triedFallback = true;
+            connectUpstream(true);
+            return;
+          }
+          if (clientWs.readyState === 1) clientWs.send(JSON.stringify({ proxyError: "Gemini Live connection error. Check your Gemini API key and model selection." }));
+          cleanup();
+        });
+        ws.addEventListener("close", (ev) => {
+          if (ws !== upstream) return;
+          if (!setupReady && !triedFallback && (ev.code === 1007 || ev.code === 1008)) {
+            triedFallback = true;
+            connectUpstream(true);
+            return;
+          }
+          if (clientWs.readyState === 1 && ev.code !== 1e3) {
+            clientWs.send(JSON.stringify({ proxyError: `Gemini Live closed (${ev.code}${ev.reason ? ": " + ev.reason : ""}). Try another Gemini Live model in Connection & audio.` }));
+          }
+          cleanup();
+        });
+      };
+      connectUpstream(false);
       clientWs.on("message", (raw) => {
         const msg = typeof raw === "string" ? raw : raw.toString("utf8");
-        if (setupReady && upstream.readyState === WebSocket.OPEN) upstream.send(msg);
+        if (setupReady && upstream?.readyState === WebSocket.OPEN) upstream.send(msg);
         else if (queued.length < 120) queued.push(msg);
       });
       clientWs.on("close", cleanup);
@@ -27210,7 +27597,6 @@ async function start() {
       broadcast("auth-url", pendingAuth);
     }
   });
-  await accountState();
   const relay = startOAuthRelay();
   const server = import_node_http2.default.createServer(async (req, res) => {
     try {
@@ -27219,7 +27605,7 @@ async function start() {
       if (req.method === "GET" && p === "/health") {
         const keys = getApiKeys();
         res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
-        res.end(JSON.stringify({ ok: true, version: appVersion, bank: bank.length, voiceEngine: voiceEngine(), connected: !!account?.sharing, hasOpenAIKey: !!keys.openai, hasGeminiKey: !!keys.gemini }));
+        res.end(JSON.stringify({ ok: true, version: appVersion, bank: bank.length, voiceEngine: voiceEngine(), speechBackend: useDeepgramSpeech() ? "deepgram" : "local", connected: !!account?.sharing, hasOpenAIKey: !!keys.openai, hasGeminiKey: !!keys.gemini, hasDeepgramKey: !!keys.deepgram }));
         return;
       }
       if (req.method === "GET" && p === "/api/events") {
@@ -27307,7 +27693,8 @@ data: ${JSON.stringify(pendingAuth)}
   attachGeminiLiveProxy(server);
   server.requestTimeout = 3e5;
   server.listen(port, host, () => {
-    console.log(`SCA Studio Web v${appVersion} listening on http://${host}:${port} (voiceEngine=${voiceEngine()}, bank=${bank.length})`);
+    console.log(`SCA Studio Web v${appVersion} listening on http://${host}:${port} (voiceEngine=${voiceEngine()}, speech=${useDeepgramSpeech() ? "deepgram" : "local"}, bank=${bank.length})`);
+    accountReady = accountState().catch((e) => console.error("Background accountState error:", e.message));
   });
   poll = setInterval(() => check(current()), 400);
   const shutdown = () => {

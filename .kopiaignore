@@ -39,3 +39,6 @@ music/
 10-backup/kopia-logs/
 10-backup/kopia-repository/
 10-backup/rclone-config/
+
+# SCA Studio downloadable speech weights (~720 MB)
+08-utilities/sca-studio/models/

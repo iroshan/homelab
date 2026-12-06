@@ -202,10 +202,11 @@
               </form>
             </div>
 
-            <!-- Workspace Tabs: Transcript | Feedback | Marking Scheme -->
+            <!-- Workspace Tabs: Transcript | Feedback | Tutor & Drill | Marking Scheme -->
             <div class="workspace-bar" id="workspaceBar" hidden>
               <button type="button" data-wtab="transcript" id="wtabTranscript" class="selected">Transcript <span id="turnBadge" class="tab-badge">0</span></button>
               <button type="button" data-wtab="debrief" id="wtabDebrief">Feedback &amp; Audio</button>
+              <button type="button" data-wtab="tutor" id="wtabTutor">AI Tutor &amp; Drill</button>
               <button type="button" data-wtab="scheme" id="wtabScheme">Scheme &amp; Actor</button>
             </div>
 
@@ -219,6 +220,7 @@
                 </div>
                 <div class="actions">
                   <button class="primary" id="mark">Generate feedback</button>
+                  <button type="button" id="openTutorBtn" class="tutor-cta">Ask Tutor / Voice Drill</button>
                   <button id="replay">Replay station</button>
                   <button id="next">Next unseen station</button>
                 </div>
@@ -231,6 +233,62 @@
               <p id="mp3status" role="status" class="meta"></p>
               <audio id="mp3player" controls hidden></audio>
               <div id="report"></div>
+            </div>
+
+            <!-- AI Tutor & Voice Improvement Drill Panel ($0 via ChatGPT + Local Kokoro) -->
+            <div id="tutorPanel" class="card tutor-card" hidden>
+              <div class="tutor-head">
+                <div>
+                  <div class="eyebrow">Post-station coaching · ChatGPT + Local Kokoro ($0)</div>
+                  <h2>AI Tutor &amp; Voice Improvement Drill</h2>
+                  <p class="meta">Discuss this exact saved attempt or practise speaking your missed areas out loud with examiner coaching.</p>
+                </div>
+                <div class="actions" style="margin:0">
+                  <button type="button" id="tutorClear" class="quiet">Clear chat</button>
+                </div>
+              </div>
+
+              <div class="tutor-controls">
+                <div class="tutor-mode-group">
+                  <button type="button" id="tutorModeDiscuss" class="selected">Discuss feedback</button>
+                  <button type="button" id="tutorModeDrill">Voice improvement drill</button>
+                </div>
+                <div class="tutor-voice-opts">
+                  <select id="tutorVoice" aria-label="Tutor voice">
+                    <option value="bf_emma">Voice: Emma (Best UK · Kokoro)</option>
+                    <option value="bm_george">Voice: George (UK Examiner)</option>
+                    <option value="bm_fable">Voice: Fable (Warm UK Male)</option>
+                    <option value="bf_isabella">Voice: Isabella (Warm UK Female)</option>
+                    <option value="bf_alice">Voice: Alice (UK)</option>
+                    <option value="bf_lily">Voice: Lily (UK)</option>
+                    <option value="bm_daniel">Voice: Daniel (UK)</option>
+                    <option value="bm_lewis">Voice: Lewis (UK)</option>
+                  </select>
+                  <label class="check" style="margin:0"><input type="checkbox" id="tutorSpeak" checked> Speak replies</label>
+                </div>
+              </div>
+
+              <div class="tutor-chips">
+                <button type="button" class="chip" data-tprompt="Start a focused voice improvement drill on my weakest or missed area from this station. Set the scene briefly and ask me to speak my improved response." data-tmode="drill">Drill my weakest area</button>
+                <button type="button" class="chip" data-tprompt="Let's drill my safety-netting and red-flag advice for this case. Prompt me to say it out loud to the patient." data-tmode="drill">Drill safety-netting</button>
+                <button type="button" class="chip" data-tprompt="Walk me through the ideal UK NICE/CKS clinical management plan for this case and what I missed." data-tmode="discuss">Ideal management plan</button>
+                <button type="button" class="chip" data-tprompt="What were the 2 biggest reasons I dropped marks on this attempt, and what exact phrasing should I use next time?" data-tmode="discuss">Why I dropped marks</button>
+              </div>
+
+              <div id="tutorLog" class="chat-log tutor-log"></div>
+
+              <div class="tutor-voice-bar">
+                <button type="button" id="tutorMicBtn" class="primary">Speak to Tutor</button>
+                <button type="button" id="tutorStopAudio" class="quiet" hidden>Stop speaking</button>
+                <span id="tutorStatus" class="meta" style="margin:0" aria-live="polite">Ready · click Speak to Tutor or type below</span>
+              </div>
+
+              <form id="tutorForm" class="type-form">
+                <div class="row">
+                  <input id="tutorInput" autocomplete="off" maxlength="4000" placeholder="Ask about your score, NICE guidance, or type your practice phrasing…">
+                  <button class="primary" id="tutorSend">Send</button>
+                </div>
+              </form>
             </div>
 
             <!-- Transcript Panel -->
@@ -257,6 +315,22 @@
               <summary>My prep notes (scratchpad)</summary>
               <textarea id="jotting" rows="7" placeholder="Jot down opening plan, red flags, ICE, differentials, or management reminders…"></textarea>
             </details>
+
+            <div id="coachCard" class="card coach-card" hidden>
+              <div class="row">
+                <div>
+                  <h3 style="font-size:14.5px">Live Coach</h3>
+                  <span class="meta" style="display:block;margin-top:2px">Optional non-spoiler clinical nudge</span>
+                </div>
+                <label class="check coach-switch"><input type="checkbox" id="coachToggle"> On</label>
+              </div>
+              <div id="coachBody" hidden>
+                <div class="actions" style="margin:10px 0 6px">
+                  <button type="button" id="coachBtn" class="quiet" style="width:100%">I’m stuck · give me a gentle nudge</button>
+                </div>
+                <p id="coachHint" class="coach-hint" aria-live="polite" hidden></p>
+              </div>
+            </div>
           </div>
         </div>
       </div>

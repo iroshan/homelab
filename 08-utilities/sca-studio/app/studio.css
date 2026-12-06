@@ -482,7 +482,15 @@ article h4 {
   letter-spacing: 0.08em;
   color: var(--accent);
 }
-article p { white-space: pre-line; margin: 3px 0 8px; color: var(--text); }
+article h5 {
+  margin: 12px 0 4px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--dg);
+}
+article p { white-space: pre-line; margin: 4px 0 8px; color: var(--text); }
+article p.brief-kv { margin: 2px 0; }
+article p.brief-kv strong { color: var(--text-muted); font-weight: 600; }
 
 /* Start & Live Call Cards */
 .start-hero {
@@ -712,7 +720,144 @@ article p { white-space: pre-line; margin: 3px 0 8px; color: var(--text); }
 .rewrite b { display: block; font-size: 12.5px; color: var(--accent); margin-bottom: 4px; }
 .rewrite p { margin: 4px 0; }
 
+/* v4 SCAPrep-Style Domain Cards & Safety Banner */
+.safety-banner {
+  background: var(--danger-soft);
+  border: 1px solid rgba(239, 68, 68, 0.5);
+  border-left: 4px solid var(--danger);
+  border-radius: 11px;
+  padding: 13px 16px;
+  margin: 12px 0;
+}
+.safety-banner h3 { margin: 0 0 5px; color: var(--danger); font-size: 14.5px; }
+.safety-banner p { margin: 0; color: var(--text); }
+.domain-card {
+  margin: 16px 0;
+  padding: 16px 18px;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-soft);
+}
+.domain-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 10px;
+}
+.domain-card-head h3 { margin: 0; font-size: 16px; }
+.domain-stats { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.concern-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 10px; }
+.concern-tag {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--warn-soft);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  color: var(--warn);
+}
+.crit-row {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-elev);
+  margin: 6px 0;
+}
+.crit-head { display: flex; align-items: flex-start; gap: 9px; }
+.crit-icon { font-weight: 800; font-size: 14px; line-height: 1.4; flex-shrink: 0; width: 18px; text-align: center; }
+.crit-icon.met { color: #10b981; }
+.crit-icon.partial { color: #f59e0b; }
+.crit-icon.absent { color: #ef4444; }
+.crit-icon.unclear { color: var(--text-muted); }
+.crit-text { flex: 1; font-size: 13.8px; color: var(--text); }
+.crit-note { font-size: 12.8px; color: var(--text-muted); margin: 4px 0 0 27px; }
+.crit-row details { margin: 5px 0 0 27px; font-size: 12.8px; }
+.coach-block { margin: 12px 0 6px; }
+.coach-block h4 { margin: 0 0 6px !important; font-size: 12px !important; }
+.coach-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.coach-list li {
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  font-size: 13.5px;
+  color: var(--text);
+  line-height: 1.5;
+}
+.coach-list.well li { border-left: 3px solid #10b981; }
+.coach-list.miss li { border-left: 3px solid #f59e0b; }
+.coach-list.tip li { border-left: 3px solid var(--dg); }
+
+/* AI Tutor & Voice Drill Panel */
+.tutor-cta {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: var(--dg);
+  font-weight: 650;
+}
+.tutor-cta:hover:not(:disabled) { background: rgba(56, 189, 248, 0.24); border-color: var(--dg); }
+.tutor-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.tutor-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+}
+.tutor-mode-group { display: flex; gap: 6px; }
+.tutor-mode-group button { padding: 7px 12px; font-size: 13px; background: transparent; border-color: var(--border); color: var(--text-muted); }
+.tutor-mode-group button.selected { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 700; }
+.tutor-voice-opts { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tutor-voice-opts select { padding: 7px 10px; font-size: 13px; }
+.tutor-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 12px; }
+.chip {
+  font-size: 12.5px;
+  padding: 6px 11px;
+  border-radius: 99px;
+  background: var(--bg-soft);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+}
+.chip:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
+.tutor-log {
+  min-height: 150px;
+  max-height: 360px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  margin: 0 0 12px;
+}
+.tutor-voice-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
 /* Full Case Scheme */
+.coach-card { border-left: 3px solid var(--dg); }
+.coach-switch { margin: 0; font-size: 13px; }
+.coach-hint {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
 #fullcasebody h4 { margin: 14px 0 6px; color: var(--accent); font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; }
 #fullcasebody ul { margin: 4px 0 12px; padding-left: 20px; color: var(--text); }
 #fullcasebody li { margin: 4px 0; }
