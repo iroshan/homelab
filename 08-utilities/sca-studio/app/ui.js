@@ -317,11 +317,13 @@ function record(text){
   flush();
 }
 function renderCatalog(){
-  const sel=$('stationpick');if(!sel||!state?.catalog)return;
+  const sel=$('stationpick');
+  const pool=state?.catalog||(state?.stationMode==='telephone'?(state?.allCatalog||[]).filter(c=>c.modality==='telephone'):(state?.allCatalog||[]));
+  if(!sel||!pool.length)return;
   const q=($('stationfilter')?.value||'').trim().toLowerCase();
   const prev=sel.value;
   sel.replaceChildren();
-  const items=state.catalog.filter(c=>!q||c.title.toLowerCase().includes(q)||String(c.number).includes(q)||c.modality.includes(q));
+  const items=pool.filter(c=>!q||c.title.toLowerCase().includes(q)||String(c.number).includes(q)||c.modality.includes(q));
   if(!items.length){sel.append(new Option('No matching stations',''));$('pickload').disabled=true;return;}
   for(const c of items){
     const tag=c.modality==='video'?'Video':'Tel';
@@ -490,7 +492,16 @@ function renderReport(s){
   $('mark').disabled=!s.turns.some(t=>t.role==='doctor');
   $('copytranscript').disabled=!s.turns.length;
   $('copyreview').disabled=!s.turns.length;
-  if(!r)return;
+  if(!r){
+    if(!s.turns.some(t=>t.role==='doctor')){
+      const msg=node('p','No spoken or typed doctor turns were saved for this station, so feedback cannot be generated.');
+      msg.className='meta';panel.append(msg);
+    }else if(state?.activeDebriefProvider==='chatgpt'&&!state?.creditCheck){
+      const tip=node('p','Tip: tick the ChatGPT usage checkbox in Connection & audio (or choose OpenAI/Gemini debrief) before clicking Generate feedback.');
+      tip.className='meta';panel.append(tip);
+    }
+    return;
+  }
   if(r.version!==2&&r.version!==3&&r.version!==4){
     for(const [k,title] of Object.entries({gathering:'Data gathering',management:'Clinical management',relating:'Relating to others',quote:'Your words',strength:'What worked',opportunity:'Missed opportunity',drill:'Practise on replay'}))
       panel.append(node('h4',title),node('p',r[k]));
@@ -672,7 +683,12 @@ function render(next){
       $('turns').append(div);
     }
     if(live&&$('turns'))$('turns').scrollTop=$('turns').scrollHeight;
-    $('topic').textContent=s.topic||'';renderReport(s);renderFullCase(s);renderTutor(s);
+    const usageNote=s.usage?.usd>0
+      ? ` · Est. API cost: ~$${s.usage.usd.toFixed(2)} (~${Math.max(1,Math.round(s.usage.usd*79))}p · ${s.usage.model||s.voiceEngine})`
+      : s.stage==='ended'&&s.voiceEngine==='local'
+      ? ' · $0 extra (ChatGPT / local speech)'
+      : '';
+    $('topic').textContent=(s.topic||'')+usageNote;renderReport(s);renderFullCase(s);renderTutor(s);
     if($('workspaceBar')){
       const showBar=live||s.stage==='paused'||ended||s.turns.length>0;
       $('workspaceBar').hidden=!showBar;
@@ -768,6 +784,24 @@ async function startMic(){
       setStatus(phaseText,statusText){$('phase').textContent=phaseText;$('micstatus').textContent=statusText;},
       setPhase(phaseText){$('phase').textContent=phaseText;},
       setCaption(text,draft){caption(text,draft);},
+      onTurns(patch){
+        if(!patch||state?.current?.id!==s.id||!Array.isArray(patch.turns))return;
+        state.current.turns=patch.turns;
+        if(Number.isInteger(patch.lastVoiceTurnId))state.current.lastVoiceTurnId=patch.lastVoiceTurnId;
+        if($('turnBadge'))$('turnBadge').textContent=String(patch.turns.length);
+        const box=$('turns');
+        if(box){
+          box.replaceChildren();
+          for(const [idx,t] of patch.turns.entries()){
+            const div=node('div','');
+            div.className='turn '+(t.role==='doctor'?'gp':'pt');
+            div.append(node('b',`${t.role==='doctor'?'You · GP':'Patient'} · #${idx+1}`),node('span',t.text));
+            box.append(div);
+          }
+          box.scrollTop=box.scrollHeight;
+        }
+        if($('transcript')&&activeWorkspaceTab==='transcript')$('transcript').hidden=false;
+      },
       onState(next){if(state?.current?.id===s.id)render(next);},
       onError(msg){warn(msg);},
       getRecorder(){return recorder;},
@@ -1020,7 +1054,7 @@ async function ended(expired=false){
   if(ending)return;ending=true;
   const hadPending=!!heldText();
   clearHeld(true);userTyped=false;micStoppedByTab=false;
-  try{stopMic();await cut();await startingRecording;await closeRecording();const id=state?.current?.id;render(expired?await call('state'):await call('end',{id}));$('notes').open=false;
+  try{await window.studioRealtime?.flush?.().catch(()=>{});stopMic();await cut();await startingRecording;await closeRecording();const id=state?.current?.id;render(expired?await call('state'):await call('end',{id}));if(window.innerWidth<=1100)$('notes').open=false;
     if(state.current?.audioStatus==='pending')exportAudio(state.current,false).catch(e=>warn(e.message));
     if(expired)warn('Time is up. Your consultation has been saved.'+(hadPending?' Your unsent pending question was not delivered.':''));}
   finally{ending=false;}

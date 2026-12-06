@@ -43,9 +43,35 @@
     return out;
   }
 
-  function startLevelMeter(stream) {
+  function buildCleanMicStream(rawStream, nrMode) {
+    if (nrMode === 'off') return { stream: rawStream, cleanup: () => {} };
     const ctx = new AudioContext();
-    const src = ctx.createMediaStreamSource(stream);
+    const src = ctx.createMediaStreamSource(rawStream);
+    // Voice-band high-pass filter kills fan/AC/desk rumble (<95 Hz) and low-pass trims hiss (>7.5 kHz)
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = nrMode === 'far_field' ? 115 : 90;
+    hp.Q.value = 0.7;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 7500;
+    lp.Q.value = 0.7;
+    const dest = ctx.createMediaStreamDestination();
+    src.connect(hp).connect(lp).connect(dest);
+    ctx.resume().catch(() => {});
+    return {
+      stream: dest.stream,
+      cleanup: () => {
+        try { src.disconnect(); hp.disconnect(); lp.disconnect(); } catch {}
+        ctx.close().catch(() => {});
+      },
+    };
+  }
+
+  function startLevelMeter(stream, existingCtx = null, sourceNode = null) {
+    const ctx = existingCtx || new AudioContext();
+    const ownsCtx = !existingCtx;
+    const src = sourceNode || ctx.createMediaStreamSource(stream);
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 256;
     src.connect(analyser);
@@ -66,8 +92,8 @@
       alive = false;
       const el = $('signal');
       if (el) el.style.setProperty('--level', 0);
-      try { src.disconnect(); } catch {}
-      ctx.close().catch(() => {});
+      try { if (!sourceNode) src.disconnect(); analyser.disconnect(); } catch {}
+      if (ownsCtx) ctx.close().catch(() => {});
     };
   }
 
@@ -100,9 +126,15 @@
       <select id="geminiLiveModel"></select>
       <label for="turnPatience">Live turn patience (pause tolerance while thinking)</label>
       <select id="turnPatience">
-        <option value="relaxed">Relaxed · waits cleanly through 1.5–2 s clinical pauses (recommended)</option>
-        <option value="balanced">Balanced · standard conversational pace</option>
+        <option value="balanced">Balanced · crisp replies without waiting on background noise (recommended)</option>
+        <option value="relaxed">Relaxed · waits longer for 1.5–2 s mid-sentence pauses</option>
         <option value="fast">Fast · quickest replies, shortest pause window</option>
+      </select>
+      <label for="noiseReduction">Background noise cancellation (live calls)</label>
+      <select id="noiseReduction">
+        <option value="near_field">Near-field · headphones / laptop mic + neural noise filter (recommended)</option>
+        <option value="far_field">Far-field · noisy room / stronger rumble filter</option>
+        <option value="off">Off · standard browser microphone only</option>
       </select>
       <label class="check" style="margin-top:10px"><input type="checkbox" id="autoGreet" checked> Patient answers the call first (“Hello, doctor.”) on connect</label>
       <label for="debriefProvider">Examiner debrief (v3 RCGP feedback) provider</label>
@@ -145,6 +177,7 @@
     $('realtimeModel').onchange = () => applySetting({ realtimeModel: $('realtimeModel').value });
     $('geminiLiveModel').onchange = () => applySetting({ geminiLiveModel: $('geminiLiveModel').value });
     $('turnPatience').onchange = () => applySetting({ turnPatience: $('turnPatience').value });
+    $('noiseReduction').onchange = () => applySetting({ noiseReduction: $('noiseReduction').value });
     $('autoGreet').onchange = () => applySetting({ autoGreet: $('autoGreet').checked });
     $('debriefProvider').onchange = () => applySetting({ debriefProvider: $('debriefProvider').value, debriefModel: '' });
     $('debriefModel').onchange = () => applySetting({ debriefModel: $('debriefModel').value });
@@ -226,7 +259,8 @@
     if ($('speechBackend')) $('speechBackend').value = st.speechBackend || 'auto';
     fillSelect($('realtimeModel'), st.openaiRealtimeModels || [], st.realtimeModel);
     fillSelect($('geminiLiveModel'), st.geminiLiveModels || [], st.geminiLiveModel);
-    if ($('turnPatience')) $('turnPatience').value = st.turnPatience || 'relaxed';
+    if ($('turnPatience')) $('turnPatience').value = st.turnPatience || 'balanced';
+    if ($('noiseReduction')) $('noiseReduction').value = st.noiseReduction || 'near_field';
     if ($('autoGreet')) $('autoGreet').checked = st.autoGreet !== false;
     $('debriefProvider').value = st.debriefProvider || 'auto';
     const dp = st.activeDebriefProvider || 'chatgpt';
@@ -245,9 +279,14 @@
   async function startOpenAIRealtime(station, hooks) {
     hooks.setStatus('Connecting OpenAI Realtime WebRTC…', 'Connecting…');
     const sess = await call('realtimeSession', { id: station.id });
-    const stream = await navigator.mediaDevices.getUserMedia({
+    const rawStream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
+    // Preserve Chrome's hardware WebRTC AEC link in near_field mode (OpenAI runs server-side neural noise_reduction).
+    // Apply browser Web Audio rumble filtering only in far_field mode.
+    const nrMode = sess.noiseReduction || latestState?.noiseReduction || 'near_field';
+    const cleaned = nrMode === 'far_field' ? buildCleanMicStream(rawStream, 'far_field') : { stream: rawStream, cleanup: () => {} };
+    const stream = cleaned.stream;
     const stopMeter = startLevelMeter(stream);
     const pc = new RTCPeerConnection();
     const audioEl = document.createElement('audio');
@@ -266,13 +305,32 @@
 
     const dc = pc.createDataChannel('oai-events');
     let patientDraft = '';
+    const unsavedTurns = [];
+    let flushing = false;
+    let retryTimer = null;
+    const flushTurns = async () => {
+      if (flushing || !unsavedTurns.length) return;
+      if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+      flushing = true;
+      try {
+        while (unsavedTurns.length) {
+          const batch = unsavedTurns.slice();
+          const patch = await call('realtimeTurn', { id: station.id, turns: batch });
+          unsavedTurns.splice(0, batch.length);
+          hooks.onTurns?.(patch);
+        }
+      } catch (e) {
+        hooks.onError?.('Transcript save delayed (retrying automatically): ' + e.message);
+        retryTimer = setTimeout(() => { retryTimer = null; flushTurns(); }, 2500);
+      } finally {
+        flushing = false;
+      }
+    };
     const commitTurn = async (role, text) => {
       const clean = String(text || '').trim();
       if (!clean) return;
-      try {
-        const next = await call('realtimeTurn', { id: station.id, role, text: clean });
-        hooks.onState?.(next);
-      } catch {}
+      unsavedTurns.push({ role, text: clean });
+      await flushTurns();
     };
 
     dc.onopen = () => {
@@ -309,6 +367,24 @@
         if (finalText) commitTurn('patient', finalText);
         hooks.setPhase('Listening…');
       } else if (t === 'output_audio_buffer.stopped' || t === 'response.done') {
+        if (t === 'response.done' && msg.response?.usage) {
+          const u = msg.response.usage;
+          const id = u.input_token_details || {};
+          const cd = id.cached_tokens_details || {};
+          const od = u.output_token_details || {};
+          const inAudioCached = Number(cd.audio_tokens || 0);
+          const inTextCached = Number(cd.text_tokens || 0);
+          const inAudio = Math.max(0, Number(id.audio_tokens || 0) - inAudioCached);
+          const inText = Math.max(0, Number(id.text_tokens || 0) - inTextCached);
+          const outAudio = Number(od.audio_tokens || 0);
+          const outText = Number(od.text_tokens || 0);
+          call('realtimeUsage', {
+            id: station.id, engine: 'openai-realtime', model: sess.model,
+            inputAudioTokens: inAudio, inputAudioCachedTokens: inAudioCached,
+            inputTextTokens: inText, inputTextCachedTokens: inTextCached,
+            outputAudioTokens: outAudio, outputTextTokens: outText,
+          }).catch(() => {});
+        }
         hooks.setPhase('Listening…');
       } else if (t === 'error') {
         hooks.onError?.(msg.error?.message || 'OpenAI Realtime error.');
@@ -324,7 +400,8 @@
     });
     if (!sdpRes.ok) {
       const errBody = await sdpRes.text().catch(() => '');
-      stream.getTracks().forEach(t => t.stop());
+      rawStream.getTracks().forEach(t => t.stop());
+      cleaned.cleanup();
       stopMeter();
       pc.close();
       audioEl.remove();
@@ -352,11 +429,17 @@
         dc.send(JSON.stringify({ type: 'response.create' }));
         await commitTurn('doctor', text);
       },
+      async flush() {
+        await flushTurns();
+      },
       stop() {
+        if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+        flushTurns();
         stopMeter();
+        cleaned.cleanup();
         try { dc.close(); } catch {}
         try { pc.close(); } catch {}
-        stream.getTracks().forEach(t => t.stop());
+        rawStream.getTracks().forEach(t => t.stop());
         audioEl.srcObject = null;
         audioEl.remove();
       },
@@ -365,18 +448,32 @@
 
   async function startGeminiLive(station, hooks) {
     hooks.setStatus('Connecting Google Gemini Live…', 'Connecting…');
-    const stream = await navigator.mediaDevices.getUserMedia({
+    const rawStream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
     });
-    const stopMeter = startLevelMeter(stream);
+    const nrMode = latestState?.noiseReduction || 'near_field';
     const captureCtx = new AudioContext({ sampleRate: 16000 });
     await captureCtx.audioWorklet.addModule('capture.js');
-    const micSrc = captureCtx.createMediaStreamSource(stream);
+    const micSrc = captureCtx.createMediaStreamSource(rawStream);
     const worklet = new AudioWorkletNode(captureCtx, 'studio-capture');
     const mute = captureCtx.createGain();
     mute.gain.value = 0;
-    micSrc.connect(worklet).connect(mute).connect(captureCtx.destination);
+    let feedNode = micSrc;
+    if (nrMode !== 'off') {
+      const hp = captureCtx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = nrMode === 'far_field' ? 115 : 90;
+      const lp = captureCtx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 7500;
+      micSrc.connect(hp).connect(lp);
+      feedNode = lp;
+    }
+    feedNode.connect(worklet).connect(mute).connect(captureCtx.destination);
     await captureCtx.resume();
+    const stopMeter = startLevelMeter(rawStream, captureCtx, feedNode);
+    const cleaned = { cleanup: () => {} };
+    const stream = rawStream;
 
     const playCtx = new AudioContext({ sampleRate: 24000 });
     await playCtx.resume();
@@ -393,24 +490,41 @@
 
     let doctorBuf = '';
     let patientBuf = '';
+    const unsavedTurns = [];
+    let flushing = false;
+    let retryTimer = null;
+    const flushTurns = async () => {
+      if (flushing || !unsavedTurns.length) return;
+      if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+      flushing = true;
+      try {
+        while (unsavedTurns.length) {
+          const batch = unsavedTurns.slice();
+          const patch = await call('realtimeTurn', { id: station.id, turns: batch });
+          unsavedTurns.splice(0, batch.length);
+          hooks.onTurns?.(patch);
+        }
+      } catch (e) {
+        hooks.onError?.('Transcript save delayed (retrying automatically): ' + e.message);
+        retryTimer = setTimeout(() => { retryTimer = null; flushTurns(); }, 2500);
+      } finally {
+        flushing = false;
+      }
+    };
     const flushDoctor = async () => {
       const text = doctorBuf.trim();
       doctorBuf = '';
       if (!text) return;
       hooks.setCaption('Heard · ' + text, false);
-      try {
-        const next = await call('realtimeTurn', { id: station.id, role: 'doctor', text });
-        hooks.onState?.(next);
-      } catch {}
+      unsavedTurns.push({ role: 'doctor', text });
+      await flushTurns();
     };
     const flushPatient = async () => {
       const text = patientBuf.trim();
       patientBuf = '';
       if (!text) return;
-      try {
-        const next = await call('realtimeTurn', { id: station.id, role: 'patient', text });
-        hooks.onState?.(next);
-      } catch {}
+      unsavedTurns.push({ role: 'patient', text });
+      await flushTurns();
     };
 
     let pcmQueue = [];
@@ -447,6 +561,27 @@
           hooks.setStatus(`Live call · Gemini Live (${latestState?.geminiLiveModel || 'native audio'}) — just speak naturally`, 'Live · Gemini');
           resolve();
           return;
+        }
+        if (msg.usageMetadata) {
+          const um = msg.usageMetadata;
+          let inAudio = 0, inText = 0, outAudio = 0, outText = 0;
+          for (const d of (um.promptTokensDetails || [])) {
+            if (d.modality === 'AUDIO') inAudio += Number(d.tokenCount || 0);
+            else inText += Number(d.tokenCount || 0);
+          }
+          for (const d of (um.responseTokensDetails || [])) {
+            if (d.modality === 'AUDIO') outAudio += Number(d.tokenCount || 0);
+            else outText += Number(d.tokenCount || 0);
+          }
+          if (!inAudio && !inText && um.promptTokenCount) inAudio = Number(um.promptTokenCount);
+          if (!outAudio && !outText && um.responseTokenCount) outAudio = Number(um.responseTokenCount);
+          if (inAudio || inText || outAudio || outText) {
+            call('realtimeUsage', {
+              id: station.id, engine: 'gemini-live', model: latestState?.geminiLiveModel || 'gemini-3.8-live',
+              inputAudioTokens: inAudio, inputTextTokens: inText,
+              outputAudioTokens: outAudio, outputTextTokens: outText,
+            }).catch(() => {});
+          }
         }
         const sc = msg.serverContent;
         if (!sc) return;
@@ -504,8 +639,9 @@
       ws.onclose = () => { if (!settled) { settled = true; clearTimeout(timer); reject(Error('Gemini Live connection closed during setup.')); } };
     }).catch(err => {
       stopMeter();
+      cleaned.cleanup();
       stopPlayback();
-      stream.getTracks().forEach(t => t.stop());
+      rawStream.getTracks().forEach(t => t.stop());
       captureCtx.close().catch(() => {});
       playCtx.close().catch(() => {});
       try { ws.close(); } catch {}
@@ -533,13 +669,20 @@
           hooks.onState?.(next);
         } catch {}
       },
+      async flush() {
+        await flushDoctor();
+        await flushPatient();
+        await flushTurns();
+      },
       stop() {
+        if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
         flushDoctor();
         flushPatient();
         stopMeter();
+        cleaned.cleanup();
         stopPlayback();
         try { ws.close(1000); } catch {}
-        stream.getTracks().forEach(t => t.stop());
+        rawStream.getTracks().forEach(t => t.stop());
         captureCtx.close().catch(() => {});
         playCtx.close().catch(() => {});
       },
@@ -562,6 +705,7 @@
       return ctrl;
     },
     interrupt() { active?.interrupt(); },
+    async flush() { if (active?.flush) await active.flush(); },
     async sendText(text) { if (active) await active.sendText(text); },
     stop() {
       if (!active) return;

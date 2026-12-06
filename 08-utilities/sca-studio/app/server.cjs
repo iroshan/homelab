@@ -1644,6 +1644,7 @@ var import_node_net = __toESM(require("node:net"), 1);
 var import_node_path6 = __toESM(require("node:path"), 1);
 var import_node_fs4 = __toESM(require("node:fs"), 1);
 var import_node_crypto6 = __toESM(require("node:crypto"), 1);
+var import_node_zlib = require("node:zlib");
 var import_ws = require("ws");
 
 // chatgpt-devkit/packages/local/src/index.ts
@@ -26065,6 +26066,7 @@ var account = null;
 var saveTimer = null;
 var lastHeartbeat = 0;
 var startupNotice = "";
+var lastLocalSpeechAt = 0;
 var firstVoice = null;
 var pendingAuth = null;
 var sseClients = /* @__PURE__ */ new Set();
@@ -26126,13 +26128,20 @@ function makeKeyfileEncryption(dir) {
   };
 }
 var keyCrypto = makeKeyfileEncryption(connDir);
+var cachedStoredKeys = null;
 function loadStoredKeys() {
+  if (cachedStoredKeys !== null) return cachedStoredKeys;
   try {
-    if (!import_node_fs4.default.existsSync(keysEncPath)) return {};
+    if (!import_node_fs4.default.existsSync(keysEncPath)) {
+      cachedStoredKeys = {};
+      return cachedStoredKeys;
+    }
     const parsed = JSON.parse(keyCrypto.decrypt(import_node_fs4.default.readFileSync(keysEncPath)));
-    return parsed && typeof parsed === "object" ? parsed : {};
+    cachedStoredKeys = parsed && typeof parsed === "object" ? parsed : {};
+    return cachedStoredKeys;
   } catch {
-    return {};
+    cachedStoredKeys = {};
+    return cachedStoredKeys;
   }
 }
 function saveStoredKeys(obj) {
@@ -26141,6 +26150,7 @@ function saveStoredKeys(obj) {
   const tmp = keysEncPath + ".tmp";
   import_node_fs4.default.writeFileSync(tmp, enc, { mode: 384 });
   import_node_fs4.default.renameSync(tmp, keysEncPath);
+  cachedStoredKeys = { ...obj };
 }
 function getApiKeys() {
   const stored = loadStoredKeys();
@@ -26305,16 +26315,19 @@ async function synthesizeSpeech(text, voice, scope = "reply") {
       console.error("Deepgram TTS fallback to Kokoro:", e.message);
     }
   }
+  lastLocalSpeechAt = Date.now();
   return speech.speak.request({ text, voice: v }, scope);
 }
 async function transcribeSpeech(base64Wav, hotwords, recogniser, isCaption = false) {
   if (useDeepgramSpeech()) {
+    if (isCaption) return "";
     try {
       return await deepgramListen(base64Wav, hotwords);
     } catch (e) {
       console.error("Deepgram STT fallback to Whisper:", e.message);
     }
   }
+  lastLocalSpeechAt = Date.now();
   if (isCaption) return speech.caption.request({ data: base64Wav, hotwords, recogniser: "base.en" });
   return speech.listen.request({ data: base64Wav, hotwords, recogniser }, "listen");
 }
@@ -26393,6 +26406,7 @@ function visible(s) {
     turns: s.turns.map((t) => ({ ...t, text: formatTurnText(t) })),
     report: s.report,
     caseReview,
+    usage: s.usage || null,
     tutor: s.stage === "ended" ? s.tutor || [] : [],
     latencies: s.latencies,
     turnTimings: s.turnTimings || [],
@@ -26426,7 +26440,6 @@ function state2() {
     remote: allCatalog.length,
     stationMode,
     allCatalog,
-    catalog: stationMode === "telephone" ? allCatalog.filter((c) => c.modality === "telephone") : allCatalog,
     session: account?.status,
     connected: !!account?.sharing,
     canBegin: ready,
@@ -26434,7 +26447,8 @@ function state2() {
     voiceEngine: eng,
     speechBackend: speechBackendPref(),
     activeSpeechBackend: useDeepgramSpeech() ? "deepgram" : "local",
-    turnPatience: ["relaxed", "balanced", "fast"].includes(db.turnPatience) ? db.turnPatience : "relaxed",
+    turnPatience: ["relaxed", "balanced", "fast"].includes(db.turnPatience) ? db.turnPatience : "balanced",
+    noiseReduction: ["near_field", "far_field", "off"].includes(db.noiseReduction) ? db.noiseReduction : "near_field",
     autoGreet: db.autoGreet !== false,
     coachEnabled: db.coachEnabled === true,
     textProvider: db.textProvider || "auto",
@@ -26714,7 +26728,7 @@ ${transcript}`,
     `Saved Debrief Summary:
 ${reportSummary}`
   ].join("\n");
-  const history = (s.tutor || []).slice(-14).map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.text }));
+  const history = (s.tutor || []).slice(-10).map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.text }));
   const input = [...history, { role: "user", content: userText }];
   const prompt = { instructions, input };
   const ctrl = new AbortController();
@@ -26806,20 +26820,44 @@ Give one brief coaching nudge for right now:`
 }
 function buildRealtimeInstructions(s) {
   const c = lookup(s);
-  const base = fluidPatientInput(c, s, protocol).instructions;
+  const safeBrief = String(c.brief || "").split(/^### Medical Notes & Reason for Consultation\s*$/im)[0].trim();
   const isFemale = /^bf_/.test(s.voice || c.voice || "bf_emma");
   const modLabel = (s.modality || c.modality) === "video" ? "video" : "telephone";
-  return [
-    base,
+  const modeNote = modLabel === "video" ? "MODALITY: UK NHS GP video consultation. If asked to show a rash/swelling described in your brief, describe what is visible naturally." : "MODALITY: UK NHS GP telephone consultation.";
+  const parts = [
+    "You are the patient/caller in a fictional UK MRCGP SCA practice station. Follow these live voice acting rules strictly:",
+    `- ${modeNote}`,
+    `- Speak natural British English (${isFemale ? "female" : "male"} caller matching your case age/role). Use UK NHS phrasing (surgery, A&E, chemist, bloods, sick note, jab) \u2014 never Americanisms.`,
+    '- TURN LENGTH: Closed/yes-no/factual questions = 2\u201310 words ("Yes, fine.", "No, nothing with my eyes.", "About 10 a day."). Open questions = 1\u20133 concise natural sentences. NEVER monologue or list bullet points.',
+    "- STRICT WITHHOLDING: Answer ONLY what was asked. Never volunteer hidden concerns, red flags, lifestyle/mood impact, family history, or expectations unprompted. Never invent doses, symptoms, or results absent from your brief.",
+    "- HOLD CHARACTER & AGENDA: Keep your case emotion (worry, frustration, hesitation) across all 12 minutes. Do not agree prematurely if your core concern or condition is unresolved \u2014 push back politely and realistically.",
+    "- NATURAL DELIVERY: Brief natural pauses or mild sighs when frustrated/upset. Never sound like an AI assistant, never mention prompts, cases, or marking criteria.",
     "",
-    "LIVE UK MRCGP SCA ROLE-PLAY ACTING RULES (CRITICAL \u2014 FOLLOW STRICTLY):",
-    `- You are a real UK NHS patient on a live ${modLabel} GP consultation. Speak in natural, authentic British English (${isFemale ? "female" : "male"} caller matching your exact case role and age). Use everyday UK NHS phrasing (surgery, A&E, chemist, bloods, sick note, jab) \u2014 never Americanisms.`,
-    '- TURN LENGTH DISCIPLINE: Match a real SCA exam actor. For closed/yes-no/factual questions, reply in 2\u201310 words (e.g. "Yes, fine.", "No, nothing with my eyes.", "About 10 a day."). For open questions, reply in 1\u20133 concise natural sentences. NEVER monologue, NEVER give long AI lists.',
-    "- STRICT INFORMATION WITHHOLDING: Answer ONLY what the doctor just asked. Do NOT volunteer hidden concerns, red flags, lifestyle details, mood/impact, family history, or expectations until the doctor asks or genuinely opens space for them.",
-    "- HOLD YOUR CHARACTER & AGENDA: Maintain your case mood, frustration, worry, or hesitation consistently across the entire 12 minutes. If your case has a specific expectation, worry, or reluctance (e.g. wanting a referral, worried about work/care, hesitant about a treatment), do NOT agree prematurely \u2014 push back politely and realistically until the doctor genuinely addresses your specific concern.",
-    "- NATURAL HUMAN DELIVERY: Sound like a real person on the phone \u2014 brief natural pauses or mild sighs when frustrated, worried, or fed up. Never sound like a polite, overly helpful AI assistant.",
-    "- STAY IN CHARACTER 100%: Never break character, never mention AI, prompts, cases, or marking criteria."
-  ].join("\n");
+    "PATIENT RECORD (known to caller)\n" + safeBrief,
+    "",
+    "ACTOR BRIEF\n" + performerBrief(c.actor)
+  ];
+  if (s.turns.length) {
+    const recap = s.turns.slice(-24).map((t) => `${t.role === "doctor" ? "GP" : "Patient"}: ${formatTurnText(t)}`).join("\n");
+    parts.push("", "CONVERSATION SO FAR (resuming seamlessly after a brief pause \u2014 do NOT re-greet or repeat earlier answers unless asked):\n" + recap);
+  }
+  return parts.join("\n");
+}
+function estimateUsageUsd(model, u) {
+  const m = String(model || "").toLowerCase();
+  const inAudio = Number(u.inputAudioTokens || 0);
+  const inAudioCached = Number(u.inputAudioCachedTokens || 0);
+  const inText = Number(u.inputTextTokens || 0);
+  const inTextCached = Number(u.inputTextCachedTokens || 0);
+  const outAudio = Number(u.outputAudioTokens || 0);
+  const outText = Number(u.outputTextTokens || 0);
+  if (/gemini/.test(m)) {
+    return (inAudio * 3 + inText * 0.75 + outAudio * 12 + outText * 4.5) / 1e6;
+  }
+  if (/mini/.test(m)) {
+    return (inAudio * 10 + inAudioCached * 0.3 + inText * 0.6 + inTextCached * 0.06 + outAudio * 20 + outText * 2.4) / 1e6;
+  }
+  return (inAudio * 32 + inAudioCached * 0.4 + inText * 4 + inTextCached * 0.4 + outAudio * 64 + outText * 24) / 1e6;
 }
 function mapOpenAIVoice(kokoroVoice) {
   switch (kokoroVoice) {
@@ -26853,17 +26891,21 @@ async function createOpenAIRealtimeSession(s) {
   const model = db.realtimeModel || openaiRealtimeModels[0] || DEFAULT_OPENAI_REALTIME[0];
   const voice = mapOpenAIVoice(s.voice || lookup(s).voice);
   const instructions = buildRealtimeInstructions(s);
-  const patience = ["relaxed", "balanced", "fast"].includes(db.turnPatience) ? db.turnPatience : "relaxed";
+  const patience = ["relaxed", "balanced", "fast"].includes(db.turnPatience) ? db.turnPatience : "balanced";
   const eagerness = patience === "relaxed" ? "low" : patience === "fast" ? "high" : "medium";
-  const silenceMs = patience === "relaxed" ? 1400 : patience === "fast" ? 550 : 900;
+  const silenceMs = patience === "relaxed" ? 1100 : patience === "fast" ? 450 : 700;
+  const nr = ["near_field", "far_field", "off"].includes(db.noiseReduction) ? db.noiseReduction : "near_field";
+  const nrObj = nr === "off" ? null : { type: nr };
   const attempts = [
     {
       session: {
         type: "realtime",
         model,
         instructions,
+        max_output_tokens: 450,
         audio: {
           input: {
+            ...nrObj ? { noise_reduction: nrObj } : {},
             transcription: { model: "gpt-4o-mini-transcribe", language: "en" },
             turn_detection: { type: "semantic_vad", eagerness, create_response: true, interrupt_response: true }
           },
@@ -26878,8 +26920,24 @@ async function createOpenAIRealtimeSession(s) {
         instructions,
         audio: {
           input: {
+            ...nrObj ? { noise_reduction: nrObj } : {},
+            transcription: { model: "gpt-4o-mini-transcribe", language: "en" },
+            turn_detection: { type: "semantic_vad", eagerness, create_response: true, interrupt_response: true }
+          },
+          output: { voice }
+        }
+      }
+    },
+    {
+      session: {
+        type: "realtime",
+        model,
+        instructions,
+        audio: {
+          input: {
+            ...nrObj ? { noise_reduction: nrObj } : {},
             transcription: { model: "whisper-1" },
-            turn_detection: { type: "server_vad", silence_duration_ms: silenceMs, create_response: true, interrupt_response: true }
+            turn_detection: { type: "server_vad", threshold: 0.6, prefix_padding_ms: 250, silence_duration_ms: silenceMs, create_response: true, interrupt_response: true }
           },
           output: { voice }
         }
@@ -26899,7 +26957,7 @@ async function createOpenAIRealtimeSession(s) {
       const json = JSON.parse(text);
       const secret = json.value || json.client_secret?.value;
       if (!secret) throw Error("OpenAI did not return a realtime client secret.");
-      return { clientSecret: secret, model, voice, autoGreet: db.autoGreet !== false && s.turns.length === 0, expiresAt: json.expires_at || json.client_secret?.expires_at || null };
+      return { clientSecret: secret, model, voice, noiseReduction: nr, autoGreet: db.autoGreet !== false && s.turns.length === 0, expiresAt: json.expires_at || json.client_secret?.expires_at || null };
     }
     lastErr = `HTTP ${res.status}: ${text.slice(0, 260)}`;
   }
@@ -26963,6 +27021,7 @@ async function handle(op, a = {}) {
       if (["local", "openai-realtime", "gemini-live"].includes(a.voiceEngine)) db.voiceEngine = a.voiceEngine;
       if (["auto", "deepgram", "local"].includes(a.speechBackend)) db.speechBackend = a.speechBackend;
       if (["relaxed", "balanced", "fast"].includes(a.turnPatience)) db.turnPatience = a.turnPatience;
+      if (["near_field", "far_field", "off"].includes(a.noiseReduction)) db.noiseReduction = a.noiseReduction;
       if (typeof a.autoGreet === "boolean") db.autoGreet = a.autoGreet;
       if (typeof a.coachEnabled === "boolean") db.coachEnabled = a.coachEnabled;
       if (["auto", "chatgpt", "openai", "gemini"].includes(a.textProvider)) db.textProvider = a.textProvider;
@@ -26999,8 +27058,8 @@ async function handle(op, a = {}) {
           s = { id: import_node_crypto6.default.randomUUID(), file: past.file, number: past.number, created: Date.now(), stage: "brief", deadline: 0, turns: [], latencies: [], turnTimings: [], report: null, pending: null, locked: past.locked };
         } else throw e;
       }
-      s.locked ??= lookup(s);
       if (old?.stage === "brief") db.sessions = db.sessions.filter((row) => row !== old);
+      if (bank.some((c) => c.file === s.file)) delete s.locked;
       db.sessions.push(s);
       db.current = s.id;
       save(true);
@@ -27071,19 +27130,41 @@ async function handle(op, a = {}) {
       return createOpenAIRealtimeSession(s);
     }
     case "realtimeTurn": {
-      const s = live(a.id);
-      const role = a.role === "doctor" ? "doctor" : "patient";
-      const text = String(a.text || "").trim();
-      if (!text) return state2();
-      const last = s.turns.at(-1);
-      if (last && last.role === role && a.append === true) {
-        last.text = (last.text + " " + text).trim();
-      } else {
-        const turnId = visible(s).lastVoiceTurnId + 1;
-        s.turns.push({ role, text, source: s.voiceEngine || "realtime", turnId });
+      const s = db.sessions.find((x) => x.id === a.id && ["live", "paused"].includes(x.stage));
+      if (!s) throw Error("This consultation has ended.");
+      if (s.stage === "paused") {
+        s.stage = "live";
+        if (!s.deadline || s.deadline < Date.now()) s.deadline = Date.now() + (s.remaining ?? 6e4);
+        s.liveHeartbeat = Date.now();
       }
+      const items = Array.isArray(a.turns) ? a.turns : [{ role: a.role, text: a.text, append: a.append }];
+      for (const item of items) {
+        const role = item?.role === "doctor" ? "doctor" : "patient";
+        const text = String(item?.text || "").trim();
+        if (!text) continue;
+        const last = s.turns.at(-1);
+        if (last && last.role === role && item?.append === true) {
+          last.text = (last.text + " " + text).trim();
+        } else {
+          const turnId = visible(s).lastVoiceTurnId + 1;
+          s.turns.push({ role, text, source: s.voiceEngine || "realtime", turnId });
+        }
+      }
+      save(true);
+      return { id: s.id, turns: s.turns.map((t) => ({ ...t, text: formatTurnText(t) })), lastVoiceTurnId: visible(s).lastVoiceTurnId };
+    }
+    case "realtimeUsage": {
+      const s = db.sessions.find((x) => x.id === a.id && ["live", "paused", "ended"].includes(x.stage));
+      if (!s) return null;
+      s.usage ??= { model: a.model || "", engine: a.engine || s.voiceEngine || "", inputAudioTokens: 0, inputAudioCachedTokens: 0, inputTextTokens: 0, inputTextCachedTokens: 0, outputAudioTokens: 0, outputTextTokens: 0, usd: 0 };
+      if (a.model) s.usage.model = a.model;
+      for (const k of ["inputAudioTokens", "inputAudioCachedTokens", "inputTextTokens", "inputTextCachedTokens", "outputAudioTokens", "outputTextTokens"]) {
+        const n = Number(a[k] || 0);
+        if (Number.isFinite(n) && n > 0) s.usage[k] = (s.usage[k] || 0) + Math.round(n);
+      }
+      s.usage.usd = Number(estimateUsageUsd(s.usage.model, s.usage).toFixed(4));
       save(false);
-      return state2();
+      return s.usage;
     }
     case "skipQuestion": {
       const s = live(a.id);
@@ -27228,7 +27309,8 @@ async function handle(op, a = {}) {
       return;
     }
     case "audioStart": {
-      const s = live(a.id);
+      const s = db.sessions.find((x) => x.id === a.id && ["live", "paused"].includes(x.stage));
+      if (!s) throw Error("This consultation has ended.");
       if (!s.recordAudio) throw Error("Recording is off for this station.");
       return recordings.start(s);
     }
@@ -27434,7 +27516,7 @@ function attachGeminiLiveProxy(server) {
       const model = (db.geminiLiveModel || geminiLiveModels[0] || DEFAULT_GEMINI_LIVE[0]).replace(/^models\//, "");
       const voice = mapGeminiVoice(s.voice || lookup(s).voice);
       const instructions = buildRealtimeInstructions(s);
-      const patience = ["relaxed", "balanced", "fast"].includes(db.turnPatience) ? db.turnPatience : "relaxed";
+      const patience = ["relaxed", "balanced", "fast"].includes(db.turnPatience) ? db.turnPatience : "balanced";
       const autoGreet = db.autoGreet !== false && s.turns.length === 0;
       const upstreamUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(keys.gemini)}`;
       liveGeminiSockets.add(clientWs);
@@ -27468,12 +27550,13 @@ function attachGeminiLiveProxy(server) {
             outputAudioTranscription: {}
           };
           if (!minimal) {
-            setupObj.contextWindowCompression = { slidingWindow: {} };
+            setupObj.contextWindowCompression = { triggerTokens: "12000", slidingWindow: { targetTokens: "6000" } };
             setupObj.realtimeInputConfig = {
               automaticActivityDetection: {
-                endOfSpeechSensitivity: patience === "fast" ? "END_SENSITIVITY_HIGH" : "END_SENSITIVITY_LOW",
-                silenceDurationMs: patience === "relaxed" ? 1200 : patience === "fast" ? 500 : 850,
-                prefixPaddingMs: 250
+                startOfSpeechSensitivity: "START_SENSITIVITY_LOW",
+                endOfSpeechSensitivity: patience === "relaxed" ? "END_SENSITIVITY_LOW" : "END_SENSITIVITY_HIGH",
+                silenceDurationMs: patience === "relaxed" ? 1050 : patience === "fast" ? 450 : 700,
+                prefixPaddingMs: 200
               }
             };
           }
@@ -27566,6 +27649,14 @@ async function start() {
     }
   }
   bank = loadBank(casesDir);
+  let trimmedLocked = false;
+  for (const row of db.sessions) {
+    if (row.locked && bank.some((c) => c.file === row.file)) {
+      delete row.locked;
+      trimmedLocked = true;
+    }
+  }
+  if (trimmedLocked) save(true);
   protocol = import_node_fs4.default.readFileSync(import_node_path6.default.join(here, "actor.txt"), "utf8");
   const s = current();
   if (s?.pending) {
@@ -27598,14 +27689,44 @@ async function start() {
     }
   });
   const relay = startOAuthRelay();
+  const staticCache = /* @__PURE__ */ new Map();
+  for (const name of STATIC_ASSETS) {
+    const filePath = import_node_path6.default.join(here, name);
+    if (!import_node_fs4.default.existsSync(filePath)) continue;
+    let raw = import_node_fs4.default.readFileSync(filePath);
+    if (name === "index.html") {
+      let html = raw.toString("utf8");
+      html = html.replace('<script src="audio.js"></script>', '<script src="studio-client.js"></script><script src="audio.js"></script>');
+      html = html.replace('<script src="ui.js"></script>', '<script src="realtime-client.js"></script><script src="ui.js"></script>');
+      html = html.replace("default-src 'self';", "default-src 'self'; connect-src 'self' https://api.openai.com wss: ws:;");
+      html = html.replace("media-src 'self' data:", "media-src 'self' data: blob:");
+      raw = Buffer.from(html, "utf8");
+    }
+    const etag = '"' + import_node_crypto6.default.createHash("sha256").update(raw).digest("hex").slice(0, 16) + '"';
+    const gz = raw.length > 1024 ? (0, import_node_zlib.gzipSync)(raw, { level: 6 }) : null;
+    staticCache.set(name, { raw, gz, etag, mime: MIME[import_node_path6.default.extname(name)] || "application/octet-stream" });
+  }
+  const sendJson = (req, res, obj) => {
+    const raw = Buffer.from(JSON.stringify(obj), "utf8");
+    const acceptGzip = /\bgzip\b/i.test(req.headers["accept-encoding"] || "");
+    if (acceptGzip && raw.length > 1024) {
+      const gz = (0, import_node_zlib.gzipSync)(raw, { level: 5 });
+      res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store", "Content-Encoding": "gzip", "Vary": "Accept-Encoding", "Content-Length": gz.length });
+      res.end(gz);
+    } else {
+      res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store", "Content-Length": raw.length });
+      res.end(raw);
+    }
+  };
   const server = import_node_http2.default.createServer(async (req, res) => {
     try {
       const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
       const p = url.pathname;
-      if (req.method === "GET" && p === "/health") {
+      if ((req.method === "GET" || req.method === "HEAD") && p === "/health") {
         const keys = getApiKeys();
-        res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
-        res.end(JSON.stringify({ ok: true, version: appVersion, bank: bank.length, voiceEngine: voiceEngine(), speechBackend: useDeepgramSpeech() ? "deepgram" : "local", connected: !!account?.sharing, hasOpenAIKey: !!keys.openai, hasGeminiKey: !!keys.gemini, hasDeepgramKey: !!keys.deepgram }));
+        const body = JSON.stringify({ ok: true, version: appVersion, bank: bank.length, voiceEngine: voiceEngine(), speechBackend: useDeepgramSpeech() ? "deepgram" : "local", connected: !!account?.sharing, hasOpenAIKey: !!keys.openai, hasGeminiKey: !!keys.gemini, hasDeepgramKey: !!keys.deepgram });
+        res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store", "Content-Length": Buffer.byteLength(body) });
+        res.end(req.method === "HEAD" ? void 0 : body);
         return;
       }
       if (req.method === "GET" && p === "/api/events") {
@@ -27635,11 +27756,9 @@ data: ${JSON.stringify(pendingAuth)}
         const body = JSON.parse(raw.toString("utf8"));
         try {
           const value = await handle(body.op, body.args || {});
-          res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
-          res.end(JSON.stringify({ ok: true, value }));
+          sendJson(req, res, { ok: true, value });
         } catch (e) {
-          res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
-          res.end(JSON.stringify({ ok: false, error: e.message || "Request failed." }));
+          sendJson(req, res, { ok: false, error: e.message || "Request failed." });
         }
         return;
       }
@@ -27661,28 +27780,26 @@ data: ${JSON.stringify(pendingAuth)}
         serveAudio(req, res, sid, url.searchParams.get("download") === "1");
         return;
       }
-      if (req.method === "GET") {
+      if (req.method === "GET" || req.method === "HEAD") {
         const name = p === "/" ? "index.html" : p.slice(1);
-        if (!STATIC_ASSETS.has(name)) {
+        const asset = staticCache.get(name);
+        if (!asset) {
           res.writeHead(404).end("Not found");
           return;
         }
-        const filePath = import_node_path6.default.join(here, name);
-        if (!import_node_fs4.default.existsSync(filePath)) {
-          res.writeHead(404).end("Not found");
+        if (req.headers["if-none-match"] === asset.etag) {
+          res.writeHead(304, { "ETag": asset.etag, "Cache-Control": "no-cache" });
+          res.end();
           return;
         }
-        let content = import_node_fs4.default.readFileSync(filePath);
-        if (name === "index.html") {
-          let html = content.toString("utf8");
-          html = html.replace('<script src="audio.js"></script>', '<script src="studio-client.js"></script><script src="audio.js"></script>');
-          html = html.replace('<script src="ui.js"></script>', '<script src="realtime-client.js"></script><script src="ui.js"></script>');
-          html = html.replace("default-src 'self';", "default-src 'self'; connect-src 'self' https://api.openai.com wss: ws:;");
-          html = html.replace("media-src 'self' data:", "media-src 'self' data: blob:");
-          content = Buffer.from(html, "utf8");
+        const acceptGzip = /\bgzip\b/i.test(req.headers["accept-encoding"] || "");
+        if (acceptGzip && asset.gz) {
+          res.writeHead(200, { "Content-Type": asset.mime, "ETag": asset.etag, "Cache-Control": "no-cache", "Content-Encoding": "gzip", "Vary": "Accept-Encoding", "Content-Length": asset.gz.length });
+          res.end(req.method === "HEAD" ? void 0 : asset.gz);
+        } else {
+          res.writeHead(200, { "Content-Type": asset.mime, "ETag": asset.etag, "Cache-Control": "no-cache", "Content-Length": asset.raw.length });
+          res.end(req.method === "HEAD" ? void 0 : asset.raw);
         }
-        res.writeHead(200, { "Content-Type": MIME[import_node_path6.default.extname(name)] || "application/octet-stream", "Cache-Control": "no-cache" });
-        res.end(content);
         return;
       }
       res.writeHead(405).end("Method not allowed");
@@ -27696,10 +27813,23 @@ data: ${JSON.stringify(pendingAuth)}
     console.log(`SCA Studio Web v${appVersion} listening on http://${host}:${port} (voiceEngine=${voiceEngine()}, speech=${useDeepgramSpeech() ? "deepgram" : "local"}, bank=${bank.length})`);
     accountReady = accountState().catch((e) => console.error("Background accountState error:", e.message));
   });
-  poll = setInterval(() => check(current()), 400);
+  poll = setInterval(() => {
+    check(current());
+    if (lastLocalSpeechAt && Date.now() - lastLocalSpeechAt > 9e5) {
+      const busyWorker = Object.values(speech).some((w) => w.inFlight || w.queue.length);
+      if (!busyWorker) {
+        Object.values(speech).forEach((w) => {
+          if (w.child) w.close();
+        });
+        lastLocalSpeechAt = 0;
+      }
+    }
+  }, 400);
   const shutdown = () => {
     clearInterval(poll);
     activeCall?.abort();
+    coachCall?.abort();
+    tutorCall?.abort();
     closeLiveGemini();
     client?.cancelSignIn();
     const cur = current();
