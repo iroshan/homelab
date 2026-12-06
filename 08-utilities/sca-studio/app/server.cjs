@@ -26511,11 +26511,391 @@ ${JSON.stringify(cribSheet).slice(0, 4e3)}`);
     input: inputParts.join("\n")
   };
 }
-function buildAuditRepairPrompt({ script, producerNotes = "", audit, caseRecord = null }) {
+function computeTranscriptTelemetry(session) {
+  const turns = Array.isArray(session?.turns) ? session.turns : [];
+  let doctorTurns = 0;
+  let patientTurns = 0;
+  let doctorWords = 0;
+  let patientWords = 0;
+  const stackedQuestionTurns = [];
+  const monologueTurns = [];
+  const fillerPatterns = [
+    ["i understand", /\bi understand\b/i],
+    ["makes sense", /\b(?:that )?makes sense\b/i],
+    ["anything else", /\banything else\b/i],
+    ["is that okay", /\bis that ok(?:ay)?\b/i],
+    ["okay, okay", /\b(?:okay|ok)[,\s]+(?:okay|ok)\b/i]
+  ];
+  const fillerCounts = Object.fromEntries(fillerPatterns.map(([k]) => [k, { count: 0, turns: [] }]));
+  let estimatedPivotTurn = null;
+  const pivotRe = /\b(?:sounds most like|most likely|likely explanation|diagnosis|recommend|suggest|our plan|my plan|prescrib|treatment|refer|blood test|scan|x-ray|fit note|safety|come back if|review)\b/i;
+  for (let i = 0; i < turns.length; i++) {
+    const turnNum = i + 1;
+    const t = turns[i];
+    const text = String(t?.text || "").replace(/\s+/g, " ").trim();
+    const words = text ? text.split(/\s+/).length : 0;
+    if (t?.role === "doctor") {
+      doctorTurns++;
+      doctorWords += words;
+      const qCount = (text.match(/\?/g) || []).length;
+      if (qCount >= 2) stackedQuestionTurns.push({ turn: turnNum, qCount, text: text.slice(0, 180) });
+      if (words > 80) monologueTurns.push({ turn: turnNum, words, text: text.slice(0, 180) });
+      for (const [label, re] of fillerPatterns) {
+        if (re.test(text)) {
+          fillerCounts[label].count++;
+          if (fillerCounts[label].turns.length < 8) fillerCounts[label].turns.push(turnNum);
+        }
+      }
+      if (estimatedPivotTurn === null && i >= 6 && pivotRe.test(text)) {
+        estimatedPivotTurn = turnNum;
+      }
+    } else if (t?.role === "patient") {
+      patientTurns++;
+      patientWords += words;
+    }
+  }
+  const totalWords = doctorWords + patientWords;
+  const doctorTalkPct = totalWords ? Math.round(doctorWords / totalWords * 100) : 0;
+  const estimatedPivotPct = estimatedPivotTurn && turns.length ? Math.round(estimatedPivotTurn / turns.length * 100) : null;
+  const durationSec = session?.started && session?.ended ? Math.max(0, Math.round((session.ended - session.started) / 1e3)) : null;
+  const durationLabel = durationSec != null ? `${Math.floor(durationSec / 60)}m ${String(durationSec % 60).padStart(2, "0")}s` : "Unknown";
+  return {
+    totalTurns: turns.length,
+    doctorTurns,
+    patientTurns,
+    doctorWords,
+    patientWords,
+    doctorTalkPct,
+    stackedQuestionTurns,
+    monologueTurns,
+    fillerCounts,
+    estimatedPivotTurn,
+    estimatedPivotPct,
+    durationSec,
+    durationLabel
+  };
+}
+var EIGHT_PT_ITEM_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    status: { type: "STRING", enum: ["met", "partial", "missing"] },
+    note: { type: "STRING" }
+  },
+  required: ["status", "note"]
+};
+var FORENSIC_AUTOPSY_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    headlineVerdict: { type: "STRING" },
+    handbookScorecard: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          phase: { type: "STRING" },
+          rating: { type: "STRING", enum: ["strong", "partial", "weak"] },
+          turnRange: { type: "STRING" },
+          verdict: { type: "STRING" }
+        },
+        required: ["phase", "rating", "turnRange", "verdict"]
+      }
+    },
+    keepDoing: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          turn: { type: "INTEGER" },
+          quote: { type: "STRING" },
+          whyItWorked: { type: "STRING" }
+        },
+        required: ["turn", "quote", "whyItWorked"]
+      }
+    },
+    microMoments: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          id: { type: "INTEGER" },
+          phase: { type: "STRING" },
+          category: {
+            type: "STRING",
+            enum: ["missed_cue", "stacked_question", "safety_gap", "clinical_reasoning", "wording_uk_english", "pacing_trap", "shared_plan", "closing_loop"]
+          },
+          severity: { type: "STRING", enum: ["critical", "high", "polish"] },
+          patientTurn: { type: "INTEGER" },
+          patientCue: { type: "STRING" },
+          doctorTurn: { type: "INTEGER" },
+          whatYouSaid: { type: "STRING" },
+          microCritique: { type: "STRING" },
+          upgradedLine: { type: "STRING" },
+          whyBetter: { type: "STRING" }
+        },
+        required: ["id", "phase", "category", "severity", "patientTurn", "patientCue", "doctorTurn", "whatYouSaid", "microCritique", "upgradedLine", "whyBetter"]
+      }
+    },
+    eightPointAudit: {
+      type: "OBJECT",
+      properties: {
+        today: EIGHT_PT_ITEM_SCHEMA,
+        owner: EIGHT_PT_ITEM_SCHEMA,
+        when: EIGHT_PT_ITEM_SCHEMA,
+        results: EIGHT_PT_ITEM_SCHEMA,
+        interim: EIGHT_PT_ITEM_SCHEMA,
+        followUp: EIGHT_PT_ITEM_SCHEMA,
+        failurePlan: EIGHT_PT_ITEM_SCHEMA,
+        safetyNet: EIGHT_PT_ITEM_SCHEMA
+      },
+      required: ["today", "owner", "when", "results", "interim", "followUp", "failurePlan", "safetyNet"]
+    },
+    wordingHabits: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          habit: { type: "STRING" },
+          examples: { type: "ARRAY", items: { type: "STRING" } },
+          fixRule: { type: "STRING" }
+        },
+        required: ["habit", "examples", "fixRule"]
+      }
+    },
+    clinicalGaps: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          topic: { type: "STRING" },
+          missedInConsult: { type: "STRING" },
+          ukGuidanceRule: { type: "STRING" },
+          whatIfPivot: { type: "STRING" }
+        },
+        required: ["topic", "missedInConsult", "ukGuidanceRule", "whatIfPivot"]
+      }
+    },
+    topThreeDrills: {
+      type: "ARRAY",
+      items: { type: "STRING" }
+    }
+  },
+  required: ["headlineVerdict", "handbookScorecard", "keepDoing", "microMoments", "eightPointAudit", "wordingHabits", "clinicalGaps", "topThreeDrills"]
+};
+function buildForensicAutopsyPrompt({
+  caseRecord,
+  session,
+  report,
+  telemetry,
+  cribSheet = null
+}) {
+  const turns = Array.isArray(session?.turns) ? session.turns : [];
+  const transcriptLines = turns.map((t, i) => `${i + 1}. ${t.role === "doctor" ? "GP" : "Patient"}: ${String(t.text || "").replace(/\s+/g, " ").trim()}`).join("\n");
+  const modality = (session?.modality || caseRecord?.modality) === "video" ? "Video consultation" : "Telephone consultation";
+  const debriefPayload = report ? {
+    overallBand: report.overallBand || null,
+    bands: report.bands || null,
+    safetyCap: report.safetyCap || null,
+    iceCheck: report.iceCheck || null,
+    pacingNote: report.pacingNote || null,
+    domains: report.domains || null,
+    rewrites: report.rewrites || [],
+    findings: (report.findings || []).map((f) => ({
+      domain: f.domain,
+      status: f.status,
+      criterion: f.text,
+      doctorTurn: f.doctorTurn,
+      patientTurn: f.patientTurn,
+      note: f.note
+    }))
+  } : null;
+  const instructions = `You are a senior UK MRCGP SCA examiner and consultation micro-analyst conducting a ruthless, deeply constructive turn-by-turn FORENSIC AUTOPSY of a GP trainee's completed consultation.
+
+GOAL:
+Give the trainee microscopic, actionable precision across FOUR lenses simultaneously:
+1. Chronological phase-by-phase autopsy (Opening -> History & Cues -> Red Flags & Clinical Reasoning -> Decision Hinge & Shared Plan -> 8-Point Completion & Safety-Netting) showing where minutes went and where momentum stalled.
+2. Exact line-by-line wording & UK English surgery (stacked questions, clunky transitions, generic empathy/fillers, medical jargon, monologues).
+3. Clinical reasoning & safety microscope (missed red flags, STOP-CLARIFY-DECIDE failures, unasked differentials, prescribing/dosing precision, 8-point closing gaps).
+4. Missed patient cues replay (exact verbatim sentences the patient said that the GP walked past or under-explored).
+
+STRICT RULES:
+- Return ONLY valid JSON matching the exact schema below.
+- Ground EVERY quote in the actual transcript provided:
+  - "whatYouSaid" MUST be an exact verbatim quote from a GP turn in the transcript (or "(Omitted \u2014 not asked)" if the GP missed an essential step).
+  - "patientCue" MUST be an exact verbatim sentence/phrase from the Patient in the transcript (or, only if the GP never reached that topic at all, a brief source-faithful cue clearly marked from the actor brief).
+  - Never invent transcript lines or claim the GP checked something they skipped.
+- Provide 8 to 12 "microMoments" sorted strictly in chronological order (by patientTurn / doctorTurn) covering ALL 4 lenses (missed_cue, stacked_question, safety_gap, clinical_reasoning, wording_uk_english, pacing_trap, shared_plan, closing_loop).
+- Every "upgradedLine" MUST be crisp, natural spoken British English for Dr Orus: <= 55 words, strictly AT MOST ONE question mark (?) (One Breath, One Question), zero ALL-CAPS emphasis words, and zero guideline codes (like NG12 or CG184 \u2014 express rules in plain UK English).
+- Use single quotes '...' (never double quotes) for any inline quotations inside JSON string values.
+
+RETURN THIS EXACT JSON SCHEMA:
+{
+  "headlineVerdict": "<1-2 crisp sentences naming the exact 1-2 shifts that move this attempt to Clear Pass>",
+  "handbookScorecard": [
+    { "phase": "1. Opening, Patient's Part & Cues", "rating": "strong|partial|weak", "turnRange": "Turns 1-...", "verdict": "<1-2 concrete sentences>" },
+    { "phase": "2. Focused History, Differentials & Red Flags", "rating": "strong|partial|weak", "turnRange": "...", "verdict": "..." },
+    { "phase": "3. Decision Hinge, Urgency & Explanation", "rating": "strong|partial|weak", "turnRange": "...", "verdict": "..." },
+    { "phase": "4. Shared Plan, Barriers & Prescribing", "rating": "strong|partial|weak", "turnRange": "...", "verdict": "..." },
+    { "phase": "5. 8-Point Completion & Safety-Netting", "rating": "strong|partial|weak", "turnRange": "...", "verdict": "..." }
+  ],
+  "keepDoing": [
+    { "turn": 1, "quote": "<exact verbatim GP quote>", "whyItWorked": "<1 concise sentence>" }
+  ],
+  "microMoments": [
+    {
+      "id": 1,
+      "phase": "Opening | History & Cues | Red Flags & Reasoning | Hinge & Plan | Closing & UK English",
+      "category": "missed_cue | stacked_question | safety_gap | clinical_reasoning | wording_uk_english | pacing_trap | shared_plan | closing_loop",
+      "severity": "critical | high | polish",
+      "patientTurn": 1,
+      "patientCue": "<exact verbatim patient line>",
+      "doctorTurn": 2,
+      "whatYouSaid": "<exact verbatim GP quote or '(Omitted \u2014 not asked)'>",
+      "microCritique": "<surgical 2-sentence critique of why this cost marks, safety, or momentum>",
+      "upgradedLine": "<natural UK GP line for Dr Orus, <= 55 words, <= 1 question mark>",
+      "whyBetter": "<1 crisp sentence on the clinical or exam gain>"
+    }
+  ],
+  "eightPointAudit": {
+    "today": { "status": "met|partial|missing", "note": "<concise audit note>" },
+    "owner": { "status": "met|partial|missing", "note": "<concise audit note>" },
+    "when": { "status": "met|partial|missing", "note": "<concise audit note>" },
+    "results": { "status": "met|partial|missing", "note": "<concise audit note>" },
+    "interim": { "status": "met|partial|missing", "note": "<concise audit note>" },
+    "followUp": { "status": "met|partial|missing", "note": "<concise audit note>" },
+    "failurePlan": { "status": "met|partial|missing", "note": "<concise audit note>" },
+    "safetyNet": { "status": "met|partial|missing", "note": "<concise audit note>" }
+  },
+  "wordingHabits": [
+    { "habit": "<recurring phrasing/questioning habit>", "examples": ["Turn X: '...'"], "fixRule": "<concrete replacement habit>" }
+  ],
+  "clinicalGaps": [
+    { "topic": "<clinical topic>", "missedInConsult": "<what was missed or unsafe>", "ukGuidanceRule": "<plain-English NICE/CKS/BNF rule>", "whatIfPivot": "<short adjacent station twist>" }
+  ],
+  "topThreeDrills": ["<concrete habit 1>", "<concrete habit 2>", "<concrete habit 3>"]
+}`;
+  const inputParts = [
+    `STATION: Station ${String(caseRecord?.number || 1).padStart(3, "0")} (${caseRecord?.title || ""}) \xB7 ${modality}`,
+    `DETERMINISTIC TELEMETRY:
+${JSON.stringify(telemetry, null, 2)}`,
+    `
+--- CANDIDATE BRIEF ---
+${caseRecord?.brief || ""}`,
+    `
+--- ACTOR BRIEF ---
+${caseRecord?.actor || ""}`,
+    `
+--- MARKING SCHEDULE ---
+${caseRecord?.rubric || ""}`,
+    `
+--- VERBATIM TRANSCRIPT (${turns.length} turns) ---
+${transcriptLines}`,
+    `
+--- RCGP v4 DEBRIEF ---
+${JSON.stringify(debriefPayload, null, 2)}`
+  ];
+  if (cribSheet) {
+    inputParts.push(`
+--- VERIFIED CRIB SHEET REFERENCE ---
+${JSON.stringify(cribSheet).slice(0, 3500)}`);
+  }
+  return { instructions, input: inputParts.join("\n") };
+}
+function buildForensicEpisodePrompt({
+  caseRecord,
+  session,
+  report,
+  telemetry,
+  autopsy,
+  cribSheet = null,
+  patientVoiceTag = "PATIENT_F",
+  episodeNumber = 1
+}) {
+  const epNumStr = String(Math.max(1, Number(episodeNumber || caseRecord?.number) || 1)).padStart(3, "0");
+  const modality = (session?.modality || caseRecord?.modality) === "video" ? "Video consultation" : "Telephone consultation";
+  const genderLabel = caseRecord?.gender === "m" ? "Male" : caseRecord?.gender === "f" ? "Female" : "Match source case strictly";
+  const isCarer = String(patientVoiceTag || "").startsWith("CARER_");
+  const instructions = `You are the SCA TTS MASTER PRODUCER converting a completed Microscopic Forensic Autopsy JSON into a gripping, razor-sharp, FORENSIC AUTOPSY ONLY coaching podcast (~12-16 minutes, ~1,850-2,350 spoken words total).
+
+CONCEPT \u2014 FORENSIC AUTOPSY ONLY (NO FULL PART B):
+Do NOT run an uninterrupted 10-minute full roleplay. Instead, spend the ENTIRE episode taking the trainee's real consultation apart chronologically under a microscope \u2014 turn by turn \u2014 using 8 to 12 live Patient-Cue -> Dr Orus Upgrade mini-replays so the trainee hears exact clinical, structural, and UK English fixes right at the moment they happened.
+
+EXACT 6-CHAPTER STRUCTURE (separate every chapter with [PAUSE: 1.2s]):
+1. # CHAPTER: 1 - Case Brief and Forensic Snapshot
+   - Briefly state the doctor-visible brief (no spoilers), then give the headline verdict and exact real telemetry (duration, GP talk %, pivot turn, stacked question count, safety cap) plus 1-2 genuine strengths quoted verbatim from "keepDoing" so the trainee consolidates what already works.
+2. # CHAPTER: 2 - Opening, Cues and First Impressions
+   - Dissect early turns (opening, agenda, ICE, missed emotional/practical cues) with 2-3 chronological mini-replays.
+3. # CHAPTER: 3 - History, Questioning Discipline and UK English
+   - Dissect stacked questions, wasted turns, clunky phrasing, generic empathy/fillers, and wording habits with 2-3 chronological mini-replays.
+4. # CHAPTER: 4 - Red Flags, Safety Override and Clinical Reasoning
+   - Dissect missed red flags, STOP-CLARIFY-DECIDE moments, and unasked differentials with 2-3 chronological mini-replays.
+5. # CHAPTER: 5 - Decision Hinge, Shared Plan and Closing Loop
+   - Dissect the management pivot, Plan A -> barrier adaptation, prescribing precision, and the 8-point completion audit gaps with 2-3 chronological mini-replays.
+6. # CHAPTER: 6 - Targeted UK Clinical Pearls and Next-Call Action Plan
+   - Give the exact plain-English NICE/CKS/BNF rules for the clinical gaps in this attempt, run 1-2 rapid 'What If?' stress-tests ([${patientVoiceTag}] + [DOCTOR]), and end crisply with the Top 3 next-call habits.
+
+STRICT MINI-REPLAY VOICING PATTERN (FOR EVERY MICRO-MOMENT):
+1. [HOST_1] and/or [HOST_2] set the exact turn context, quote verbatim what the trainee actually said (or omitted), and deliver the surgical critique.
+2. Immediately follow with the clean 2-line replay (using ONLY these two tags together so TTS batches them cleanly):
+   [${patientVoiceTag}] <exact patientCue from autopsy>
+   [DOCTOR] <exact upgradedLine from autopsy>
+3. [HOST_1] or [HOST_2] immediately lock in why that shift wins marks/safety in 1-2 sharp sentences before moving to the next turn.
+
+STRICT TTS & NATURALISM RULES:
+- Approved tags ONLY: [HOST_1] (Alistair), [HOST_2] (Chloe), [DOCTOR] (Dr Orus \u2014 ONLY voices clean upgraded lines, NEVER weak lines!), [${patientVoiceTag}] (${isCarer ? "Third-party caller" : "Patient"}, ${genderLabel} \u2014 locked across the entire episode!).
+- Put [SPEAKER_TAG] followed by one space and plain spoken text on the SAME line (e.g. "[HOST_1] Let us look at turn eleven.").
+- Every [DOCTOR] line MUST obey ONE BREATH, ONE QUESTION (strictly <= 1 question mark ?), stay under 85 words, and use zero medical jargon or guideline codes.
+- NEVER use ALL-CAPS emphasis words inside spoken dialogue (never TWO, AND, NOT, ANY, ALL, UNLESS, NEVER, ALWAYS, MUST, ONLY, VERY, REALLY).
+- NEVER speak guideline codes (like NG12, CG184) aloud \u2014 keep codes/URLs/dates in Producer Notes only.
+- Do NOT put markdown headings, bullets, asterisks, or brackets (except sparse acting cues like [gently], [sighs], [warmly]) inside dialogue lines.
+
+REQUIRED METADATA PREAMBLE:
+# EPISODE: ${epNumStr}
+# TITLE: <Neutral non-spoiler title reflecting only doctor-visible reason for contact>
+# ALBUM: Station ${epNumStr} - <Same Neutral Title> (Forensic Autopsy)
+# SERIES: SCA Casebook
+# ARTIST: SCA Masterclass
+# DOMAIN: <Clinical specialty/domain>
+# SETTING: ${modality}
+# MODE: forensic
+
+REQUIRED OUTPUT FORMAT (USE EXACT DELIMITERS):
+===AUDIO_SCRIPT_START===
+# EPISODE: ...
+===AUDIO_SCRIPT_END===
+
+===PRODUCER_NOTES_START===
+- Forensic Summary & Telemetry:
+- Micro-Moments Ledger (Turn, Category, Patient Cue -> Trainee Line -> Dr Orus Upgrade):
+- 8-Point Completion Audit & UK Clinical Sources (with dates/limits):
+===PRODUCER_NOTES_END===`;
+  const inputParts = [
+    `STATION: Station ${epNumStr} (${caseRecord?.title || ""}) \xB7 ${modality}`,
+    `LOCKED PATIENT/CALLER VOICE TAG: [${patientVoiceTag}] (${genderLabel})`,
+    `
+--- CANDIDATE BRIEF ---
+${caseRecord?.brief || ""}`,
+    `
+--- DETERMINISTIC TELEMETRY ---
+${JSON.stringify(telemetry)}`,
+    `
+--- FORENSIC AUTOPSY JSON ---
+${JSON.stringify(autopsy, null, 2)}`
+  ];
+  if (report?.safetyCap) inputParts.push(`
+SAFETY CAP: ${report.safetyCap}`);
+  if (cribSheet) inputParts.push(`
+--- CRIB SHEET CONTEXT ---
+${JSON.stringify(cribSheet).slice(0, 2500)}`);
+  inputParts.push("\nProduce the complete ===AUDIO_SCRIPT_START===...===AUDIO_SCRIPT_END=== and ===PRODUCER_NOTES_START===...===PRODUCER_NOTES_END=== now.");
+  return { instructions, input: inputParts.join("\n") };
+}
+function buildAuditRepairPrompt({ script, producerNotes = "", audit, caseRecord = null, mode = null }) {
   const issues = [
     ...(audit?.errors || []).map((e) => `ERROR: ${e}`),
     ...(audit?.warnings || []).map((w) => `WARNING: ${w}`)
   ].join("\n");
+  const isForensic = mode === "forensic" || mode === "upgrade_forensic" || /^#\s*MODE\s*:\s*forensic\b/im.test(String(script || ""));
+  const tagRule = isForensic ? "- Keep `# MODE: forensic` and ensure every patient/caller mini-replay uses the EXACT same locked patient/caller voice tag matching case gender." : "- Ensure Part C uses ONLY [HOST_1], [HOST_2], and [DOCTOR], and Part D uses the exact same patient/caller voice tag as Part B.";
   return {
     instructions: `You are a precision script editor for UK MRCGP SCA TTS audio scripts.
 Fix ONLY the listed audit errors and warnings in the script below while keeping all valid clinical content, accurate facts, speaker mapping, and natural British spoken dialogue intact.
@@ -26525,8 +26905,8 @@ REPAIR RULES:
 - If a [DOCTOR] turn has 2 or more question marks (?), split it into two separate [DOCTOR] turns (or a statement + single question), inserting natural brief patient acknowledgement if needed, so EVERY [DOCTOR] turn has at most ONE question mark and respects ONE BREATH, ONE QUESTION.
 - If a [DOCTOR] turn exceeds 100 words, chunk it into shorter 2-way exchanges with natural patient responses.
 - Convert any ALL-CAPS emphasis words (like NOT, ANY, TWO, ALL, UNLESS, MUST, NEVER) inside dialogue into normal sentence case (relying on punctuation/word order).
-- Remove any spoken tutor meta-labels ("Decision Hinge", "Plan A", "safety-critical plan", "preferred clinical option") or guideline codes ("NG12", "CG184") from Part B or Part D dialogue, expressing them in plain spoken UK English instead.
-- Ensure Part C uses ONLY [HOST_1], [HOST_2], and [DOCTOR], and Part D uses the exact same patient/caller voice tag as Part B.
+- Remove any spoken tutor meta-labels ("Decision Hinge", "Plan A", "safety-critical plan", "preferred clinical option") or guideline codes ("NG12", "CG184") from spoken dialogue, expressing them in plain spoken UK English instead.
+${tagRule}
 - Return the COMPLETE repaired script and notes using the EXACT delimiters:
 ===AUDIO_SCRIPT_START===
 ...
@@ -27195,7 +27575,8 @@ function spokenWordCount(text) {
 var CAPS_EMPHASIS_RE = /\b(?:TWO|AND|NOT|ANY|ALL|UNLESS|NEVER|ALWAYS|MUST|ONLY|VERY|REALLY|BOTH|EITHER|NEITHER|BEFORE|AFTER|NOW|TODAY)\b/g;
 var META_LABEL_RE = /\b(?:Decision Hinge|safety-critical plan|preferred clinical option|preference-sensitive|Plan A|Data Gathering|Clinical Management|Relating to Others)\b/i;
 var GUIDELINE_CODE_RE = /\b(?:NG|CG|QS|TA)\s*-?\s*\d{1,3}\b|\b[A-Z]\s*-\s*[A-Z]\s*-\s*\d/;
-function validateEpisodeScript(rawScript, { expectedGender = null, expectedTag = null, engine = "gemini_flash" } = {}) {
+function validateEpisodeScript(rawScript, { expectedGender = null, expectedTag = null, engine = "gemini_flash", mode = null } = {}) {
+  const isForensic = mode === "forensic" || mode === "upgrade_forensic" || /^#\s*MODE\s*:\s*forensic\b/im.test(String(rawScript || ""));
   const errors = [];
   const warnings = [];
   let parsedMeta = { stem: "SCA Practice", metadata: { title: "SCA Practice" }, body: "" };
@@ -27222,7 +27603,8 @@ function validateEpisodeScript(rawScript, { expectedGender = null, expectedTag =
         speakers: [],
         chapters: [],
         charCount: 0,
-        estCostUsd: 0
+        estCostUsd: 0,
+        isForensic
       }
     };
   }
@@ -27238,6 +27620,7 @@ function validateEpisodeScript(rawScript, { expectedGender = null, expectedTag =
   const partBPatients = /* @__PURE__ */ new Set();
   const partDPatients = /* @__PURE__ */ new Set();
   const partCPatients = /* @__PURE__ */ new Set();
+  const anyPatients = /* @__PURE__ */ new Set();
   let stackedQuestions = 0;
   let longDoctorTurns = 0;
   let capsHits = 0;
@@ -27249,7 +27632,7 @@ function validateEpisodeScript(rawScript, { expectedGender = null, expectedTag =
       continue;
     }
     if (ev.type === "PAUSE") {
-      if (/part\s*b|consultation/i.test(currentChapter)) partBPauseMs += ev.value;
+      if (!isForensic && /part\s*b|consultation/i.test(currentChapter)) partBPauseMs += ev.value;
       else outsidePauseMs += ev.value;
       continue;
     }
@@ -27257,13 +27640,14 @@ function validateEpisodeScript(rawScript, { expectedGender = null, expectedTag =
     const words = spokenWordCount(ev.text);
     charCount += ev.text.length;
     speakerSet.add(ev.speaker);
-    const inPartB = /\bpart\s*b\b|\bconsultation\b/i.test(currentChapter);
-    const inPartC = /\bpart\s*c\b|\bexaminer\s+feedback\b/i.test(currentChapter);
-    const inPartD = /\bpart\s*d\b|\bclinical\s+pearls\b|\bpivots\b/i.test(currentChapter);
+    const inPartB = !isForensic && /\bpart\s*b\b|\bconsultation\b/i.test(currentChapter);
+    const inPartC = !isForensic && /\bpart\s*c\b|\bexaminer\s+feedback\b/i.test(currentChapter);
+    const inPartD = !isForensic && /\bpart\s*d\b|\bclinical\s+pearls\b|\bpivots\b/i.test(currentChapter);
     if (inPartB) partBWords += words;
     else outsidePartBWords += words;
     const isPatientTag = ev.speaker.startsWith("PATIENT_") || ev.speaker.startsWith("CARER_");
     if (isPatientTag) {
+      anyPatients.add(ev.speaker);
       if (inPartB) partBPatients.add(ev.speaker);
       if (inPartC) partCPatients.add(ev.speaker);
       if (inPartD) partDPatients.add(ev.speaker);
@@ -27276,7 +27660,7 @@ function validateEpisodeScript(rawScript, { expectedGender = null, expectedTag =
           warnings.push(`Line ${ev.line}: [DOCTOR] has ${qCount} question marks (violates One Breath, One Question).`);
         }
       }
-      if (words > 100 && (inPartB || inPartD)) {
+      if (words > 100 && (isForensic || inPartB || inPartD)) {
         longDoctorTurns++;
         if (longDoctorTurns <= 4) {
           warnings.push(`Line ${ev.line}: [DOCTOR] turn is ${words} words (>100 word limit).`);
@@ -27290,13 +27674,13 @@ function validateEpisodeScript(rawScript, { expectedGender = null, expectedTag =
         warnings.push(`Line ${ev.line}: ALL-CAPS emphasis "${capsMatch[0]}" (Gemini TTS overstresses capitalised words).`);
       }
     }
-    if (inPartB || inPartC || inPartD) {
+    if (isForensic || inPartB || inPartC || inPartD) {
       const metaHit = inPartB || inPartD ? META_LABEL_RE.exec(ev.text) : null;
       const codeHit = GUIDELINE_CODE_RE.exec(ev.text);
       if (metaHit || codeHit) {
         metaLeakHits++;
         if (metaLeakHits <= 4) {
-          const where = inPartB ? "Part B" : inPartC ? "Part C" : "Part D";
+          const where = isForensic ? "forensic" : inPartB ? "Part B" : inPartC ? "Part C" : "Part D";
           warnings.push(`Line ${ev.line}: Spoken meta/code label "${(metaHit || codeHit)[0]}" inside ${where} dialogue.`);
         }
       }
@@ -27306,15 +27690,15 @@ function validateEpisodeScript(rawScript, { expectedGender = null, expectedTag =
   if (longDoctorTurns > 4) warnings.push(`+${longDoctorTurns - 4} more [DOCTOR] turns exceeding 100 words.`);
   if (capsHits > 4) warnings.push(`+${capsHits - 4} more ALL-CAPS emphasis hits.`);
   if (metaLeakHits > 4) warnings.push(`+${metaLeakHits - 4} more spoken meta-label / code hits.`);
-  if (!chapters.some((c) => /part\s*b|consultation/i.test(c))) {
+  if (!isForensic && !chapters.some((c) => /part\s*b|consultation/i.test(c))) {
     warnings.push('No "# CHAPTER: Part B - Consultation" header found.');
   }
-  if (partCPatients.size) {
+  if (!isForensic && partCPatients.size) {
     errors.push(`Part C must use ONLY [HOST_1], [HOST_2], and [DOCTOR] \u2014 found ${[...partCPatients].join(", ")}.`);
   }
-  const allPatientTags = [.../* @__PURE__ */ new Set([...partBPatients, ...partDPatients])];
+  const allPatientTags = isForensic ? [...anyPatients] : [.../* @__PURE__ */ new Set([...partBPatients, ...partDPatients])];
   if (allPatientTags.length > 1) {
-    errors.push(`Patient/caller voice tag drifted across script (${allPatientTags.join(" vs ")}). Keep the exact same Part B tag across all Part D pivots.`);
+    errors.push(`Patient/caller voice tag drifted across script (${allPatientTags.join(" vs ")}). Keep the exact same locked patient/caller tag throughout.`);
   }
   if (expectedGender && allPatientTags.length) {
     for (const tag2 of allPatientTags) {
@@ -27324,8 +27708,9 @@ function validateEpisodeScript(rawScript, { expectedGender = null, expectedTag =
       }
     }
   }
-  if (expectedTag && partBPatients.size && !partBPatients.has(expectedTag)) {
-    warnings.push(`Expected [${expectedTag}] from station metadata, script uses [${[...partBPatients].join(", ")}].`);
+  const refPatients = isForensic ? anyPatients : partBPatients;
+  if (expectedTag && refPatients.size && !refPatients.has(expectedTag)) {
+    warnings.push(`Expected [${expectedTag}] from station metadata, script uses [${[...refPatients].join(", ")}].`);
   }
   for (const [a, b] of [["PATIENT_F", "PATIENT_F3"], ["PATIENT_M", "PATIENT_M3"], ["PATIENT_M2", "CARER_M"]]) {
     if (speakerSet.has(a) && speakerSet.has(b)) {
@@ -27335,7 +27720,7 @@ function validateEpisodeScript(rawScript, { expectedGender = null, expectedTag =
   const totalWords = partBWords + outsidePartBWords;
   const estPartBMin = Number((partBWords / 150 + partBPauseMs / 6e4).toFixed(1));
   const estTotalMin = Number((totalWords / 150 + (partBPauseMs + outsidePauseMs) / 6e4).toFixed(1));
-  if (estPartBMin > 11.8) {
+  if (!isForensic && estPartBMin > 11.8) {
     warnings.push(`Estimated Part B length is ~${estPartBMin} min (risk of exceeding 12-minute SCA limit).`);
   }
   const ratePer1M = engine === "chirp_hd" ? 30 : engine === "gemini_pro" ? 20 : 12;
@@ -27357,7 +27742,8 @@ function validateEpisodeScript(rawScript, { expectedGender = null, expectedTag =
       speakers: [...speakerSet],
       chapters,
       charCount,
-      estCostUsd
+      estCostUsd,
+      isForensic
     }
   };
 }
@@ -29037,7 +29423,10 @@ async function vertexGenerateText(model, opts, signal, tuning = {}) {
   const contents = (Array.isArray(opts.input) ? opts.input : [{ role: "user", content: String(opts.input || "") }]).map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] }));
   const generationConfig = {};
   if (Number.isFinite(tuning.maxOutputTokens) && tuning.maxOutputTokens > 0) generationConfig.maxOutputTokens = tuning.maxOutputTokens;
-  if (tuning.json) generationConfig.responseMimeType = "application/json";
+  if (tuning.json) {
+    generationConfig.responseMimeType = "application/json";
+    if (tuning.responseSchema) generationConfig.responseSchema = tuning.responseSchema;
+  }
   if (tuning.thinkingBudget === 0 && /flash/i.test(cleanModel)) {
     generationConfig.thinkingConfig = { thinkingBudget: 0 };
   }
@@ -29075,10 +29464,13 @@ async function vertexGenerateText(model, opts, signal, tuning = {}) {
   };
   let res = await sendReq(false);
   if (res.status === 401 && keys.vertexSA) res = await sendReq(true);
-  if (res.status === 400 && (body.generationConfig?.thinkingConfig || body.tools)) {
+  if (res.status === 400 && (body.generationConfig?.thinkingConfig || body.generationConfig?.responseSchema || body.tools)) {
     const errPeek = await res.text().catch(() => "");
     if (/thinking/i.test(errPeek) && body.generationConfig?.thinkingConfig) {
       delete body.generationConfig.thinkingConfig;
+      res = await sendReq(false);
+    } else if (/schema/i.test(errPeek) && body.generationConfig?.responseSchema) {
+      delete body.generationConfig.responseSchema;
       res = await sendReq(false);
     } else if (/tool|search|grounding/i.test(errPeek) && body.tools) {
       delete body.tools;
@@ -30200,7 +30592,7 @@ async function handle(op, a = {}) {
     case "episodeGenerateUpgrade": {
       return await runEpisodeUpgradeGen({
         sessionId: a.sessionId,
-        length: a.length || "focused",
+        length: a.length || "forensic",
         provider: a.provider || "vertex",
         episodeId: a.episodeId || null
       });
@@ -30255,7 +30647,7 @@ async function handle(op, a = {}) {
       const items = Array.isArray(a.items) ? a.items : [];
       if (!items.length) throw Error("Select at least one station or attempt to queue.");
       const mode = EPISODE_MODES[a.mode] ? a.mode : "full";
-      const upgradeLength = a.upgradeLength === "full" ? "full" : "focused";
+      const upgradeLength = ["forensic", "focused", "full"].includes(a.upgradeLength) ? a.upgradeLength : "forensic";
       const provider = a.provider || "vertex";
       const engine = ["gemini_flash", "gemini_pro", "chirp_hd"].includes(a.engine) ? a.engine : "gemini_flash";
       const formats = Array.isArray(a.formats) && a.formats.length ? a.formats : ["m4b", "mp3"];
@@ -30379,7 +30771,8 @@ function buildEpisodeBySessionIndex() {
         hasM4b: !!ep.files?.m4b,
         hasMp3: !!ep.files?.mp3,
         hasAudio,
-        upgradeLength: ep.upgradeLength || "focused",
+        upgradeLength: ep.upgradeLength || "forensic",
+        hasAutopsy: !!ep.hasAutopsy,
         updatedAt: ep.updatedAt || 0
       };
     }
@@ -30393,9 +30786,15 @@ function getEpisodeDetail(id) {
   const dir = episodeDir(clean);
   const script = import_node_fs5.default.existsSync(import_node_path7.default.join(dir, "script.txt")) ? import_node_fs5.default.readFileSync(import_node_path7.default.join(dir, "script.txt"), "utf8") : "";
   const producerNotes = import_node_fs5.default.existsSync(import_node_path7.default.join(dir, "producer-notes.md")) ? import_node_fs5.default.readFileSync(import_node_path7.default.join(dir, "producer-notes.md"), "utf8") : "";
+  let autopsy = null;
+  try {
+    const ap = import_node_path7.default.join(dir, "autopsy.json");
+    if (import_node_fs5.default.existsSync(ap)) autopsy = JSON.parse(import_node_fs5.default.readFileSync(ap, "utf8"));
+  } catch {
+  }
   const c = meta.caseFile ? bank.find((x) => x.file === meta.caseFile) : null;
-  const audit = script ? validateEpisodeScript(script, { expectedGender: c?.gender || null, expectedTag: meta.patientVoiceTag || null, engine: meta.engine || "gemini_flash" }) : { ok: false, errors: ["Empty script."], warnings: [], stats: {} };
-  return { meta, script, producerNotes, audit };
+  const audit = script ? validateEpisodeScript(script, { expectedGender: c?.gender || null, expectedTag: meta.patientVoiceTag || null, engine: meta.engine || "gemini_flash", mode: meta.mode || null }) : { ok: false, errors: ["Empty script."], warnings: [], stats: {} };
+  return { meta, script, producerNotes, audit, autopsy };
 }
 function deleteEpisode(id) {
   const dir = episodeDir(id);
@@ -30443,12 +30842,22 @@ function pushQueueLog(msg) {
 function emitEpisodeUpdate(extra = {}) {
   broadcast("episode-update", { ...extra, queue: episodeQueueSnapshot() });
 }
-async function callEpisodeAI(prompt, providerPref, signal) {
+async function callEpisodeAI(prompt, providerPref, signal, opts = {}) {
   const keys = getApiKeys();
   const prov = providerPref === "auto" ? keys.hasVertex ? "vertex" : account?.sharing && db.creditCheck && modelList.length ? "chatgpt" : keys.openai ? "openai" : keys.gemini ? "gemini" : "" : providerPref;
   if (prov === "vertex") {
     if (!keys.hasVertex) throw Error("Upload a GCP Service Account JSON or Vertex AI API key in Connection & audio.");
-    return { text: await vertexGenerateText("gemini-3.1-pro-preview", prompt, signal, { maxOutputTokens: 16384, googleSearch: true, timeoutMs: 24e4 }), provider: "vertex", model: "gemini-3.1-pro-preview" };
+    return {
+      text: await vertexGenerateText("gemini-3.1-pro-preview", prompt, signal, {
+        maxOutputTokens: opts.maxOutputTokens || 16384,
+        googleSearch: opts.json ? false : true,
+        json: !!opts.json,
+        responseSchema: opts.responseSchema || null,
+        timeoutMs: 24e4
+      }),
+      provider: "vertex",
+      model: "gemini-3.1-pro-preview"
+    };
   }
   if (prov === "chatgpt") {
     if (!account?.sharing || !db.creditCheck || !modelList.length) throw Error("Connect ChatGPT and enable the credit cap checkbox in Connection & audio.");
@@ -30572,11 +30981,36 @@ async function ensureSessionDebrief(s, signal = null) {
     }
   }
 }
-async function runEpisodeUpgradeGen({ sessionId, length = "focused", provider = "vertex", episodeId = null, signal = null }) {
+async function runForensicAutopsy({ caseRecord, session, report, cribSheet = null, provider = "vertex", signal = null }) {
+  const telemetry = computeTranscriptTelemetry(session);
+  const base = buildForensicAutopsyPrompt({ caseRecord, session, report, telemetry, cribSheet });
+  let repair = "";
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const prompt = { ...base, instructions: base.instructions + repair };
+    const aiRes = await callEpisodeAI(prompt, provider, signal, { json: true, responseSchema: FORENSIC_AUTOPSY_SCHEMA, maxOutputTokens: 16384 });
+    try {
+      const parsed = decodeLooseJson(aiRes.text);
+      if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.microMoments) || !parsed.microMoments.length) {
+        throw Error("Forensic autopsy JSON missing microMoments array.");
+      }
+      parsed.telemetry = telemetry;
+      parsed.generatedAt = Date.now();
+      return parsed;
+    } catch (e) {
+      if (attempt === 1) throw Error("Could not parse forensic autopsy JSON: " + e.message);
+      const snippet = String(aiRes.text || "").slice(0, 1500);
+      repair = `
+Return ONLY complete valid JSON matching the schema (use single quotes inside strings, never unescaped double quotes). Previous parse error: ${e.message}
+Broken snippet:
+${snippet}`;
+    }
+  }
+}
+async function runEpisodeUpgradeGen({ sessionId, length = "forensic", provider = "vertex", episodeId = null, signal = null, onStage = null }) {
   const s = db.sessions.find((x) => x.id === sessionId && x.stage === "ended");
   if (!s) throw Error("Completed consultation session not found.");
   if (!s.turns?.some((t) => t.role === "doctor")) throw Error("This saved consultation has no doctor turns to upgrade.");
-  const cleanLength = length === "full" ? "full" : "focused";
+  const cleanLength = ["forensic", "focused", "full"].includes(length) ? length : "forensic";
   const c = lookup(s);
   const id = episodeId ? validEpisodeId(episodeId) : `upg-${String(c.number).padStart(3, "0")}-${import_node_crypto7.default.randomUUID().slice(0, 6)}`;
   const existing = readEpisodeMeta(id);
@@ -30589,32 +31023,61 @@ async function runEpisodeUpgradeGen({ sessionId, length = "focused", provider = 
     episodeCall = ctrl;
   }
   try {
+    onStage?.(5, "Ensuring verified RCGP v4 Debrief\u2026");
     const report = await ensureSessionDebrief(s, useSig);
-    const prompt = buildUpgradeEpisodePrompt({
-      caseRecord: c,
-      session: s,
-      report,
-      cribSheet,
-      length: cleanLength,
-      patientVoiceTag,
-      episodeNumber: c.number
-    });
+    let autopsy = null;
+    let prompt;
+    let valMode = null;
+    if (cleanLength === "forensic") {
+      onStage?.(12, "Stage 1/2: Running Microscopic Forensic Autopsy across every turn\u2026");
+      autopsy = await runForensicAutopsy({ caseRecord: c, session: s, report, cribSheet, provider, signal: useSig });
+      onStage?.(24, "Stage 2/2: Writing Forensic Autopsy podcast script & mini-replays\u2026");
+      prompt = buildForensicEpisodePrompt({
+        caseRecord: c,
+        session: s,
+        report,
+        telemetry: autopsy.telemetry,
+        autopsy,
+        cribSheet,
+        patientVoiceTag,
+        episodeNumber: c.number
+      });
+      valMode = "forensic";
+    } else {
+      onStage?.(15, `Crafting ${cleanLength} upgraded script\u2026`);
+      prompt = buildUpgradeEpisodePrompt({
+        caseRecord: c,
+        session: s,
+        report,
+        cribSheet,
+        length: cleanLength,
+        patientVoiceTag,
+        episodeNumber: c.number
+      });
+    }
     const aiRes = await callEpisodeAI(prompt, provider, useSig);
     const { script, producerNotes } = splitProducerOutput(aiRes.text);
-    const audit = validateEpisodeScript(script, { expectedGender: c?.gender || null, expectedTag: patientVoiceTag, engine: existing?.engine || "gemini_flash" });
+    const audit = validateEpisodeScript(script, {
+      expectedGender: c?.gender || null,
+      expectedTag: patientVoiceTag,
+      engine: existing?.engine || "gemini_flash",
+      mode: valMode
+    });
     const now = Date.now();
     const dir = episodeDir(id);
     writeAtomicFile(import_node_path7.default.join(dir, "script.txt"), script);
     writeAtomicFile(import_node_path7.default.join(dir, "producer-notes.md"), producerNotes || "");
+    if (autopsy) writeAtomicFile(import_node_path7.default.join(dir, "autopsy.json"), JSON.stringify(autopsy, null, 2));
     const meta = {
       id,
       sessionId: s.id,
       isPersonalUpgrade: true,
       upgradeLength: cleanLength,
+      hasAutopsy: !!autopsy,
       overallBand: report?.overallBand || null,
       caseFile: c.file,
       caseNumber: c.number,
-      title: audit.stats?.title || `Station ${String(c.number).padStart(3, "0")} - ${c.title} (My Upgrade)`,
+      title: audit.stats?.title || `Station ${String(c.number).padStart(3, "0")} - ${c.title} (${cleanLength === "forensic" ? "Forensic Autopsy" : "My Upgrade"})`,
       modality: s.modality || c.modality || "telephone",
       mode: `upgrade_${cleanLength}`,
       provider: aiRes.provider,
@@ -30634,7 +31097,7 @@ async function runEpisodeUpgradeGen({ sessionId, length = "focused", provider = 
     };
     writeAtomicFile(import_node_path7.default.join(dir, "meta.json"), JSON.stringify(meta, null, 2));
     emitEpisodeUpdate({ type: "script-ready", episodeId: id, meta });
-    return { meta, script, producerNotes, audit, report };
+    return { meta, script, producerNotes, audit, report, autopsy };
   } finally {
     if (!signal && episodeCall === ctrl) episodeCall = null;
   }
@@ -30683,7 +31146,7 @@ function saveEpisodeEdits({ id, script, producerNotes, engine }) {
   const dir = episodeDir(id);
   const c = detail.meta.caseFile ? bank.find((x) => x.file === detail.meta.caseFile) : null;
   const useEngine = engine || detail.meta.engine || "gemini_flash";
-  const audit = validateEpisodeScript(script, { expectedGender: c?.gender || null, expectedTag: detail.meta.patientVoiceTag || null, engine: useEngine });
+  const audit = validateEpisodeScript(script, { expectedGender: c?.gender || null, expectedTag: detail.meta.patientVoiceTag || null, engine: useEngine, mode: detail.meta.mode || null });
   writeAtomicFile(import_node_path7.default.join(dir, "script.txt"), script);
   if (typeof producerNotes === "string") writeAtomicFile(import_node_path7.default.join(dir, "producer-notes.md"), producerNotes);
   const meta = {
@@ -30698,14 +31161,14 @@ function saveEpisodeEdits({ id, script, producerNotes, engine }) {
   };
   writeAtomicFile(import_node_path7.default.join(dir, "meta.json"), JSON.stringify(meta, null, 2));
   emitEpisodeUpdate({ type: "script-saved", episodeId: id, meta });
-  return { meta, script, producerNotes: typeof producerNotes === "string" ? producerNotes : detail.producerNotes, audit };
+  return { meta, script, producerNotes: typeof producerNotes === "string" ? producerNotes : detail.producerNotes, audit, autopsy: detail.autopsy || null };
 }
 async function runEpisodeAutoFix({ episodeId, provider = "vertex" }) {
   const detail = getEpisodeDetail(episodeId);
   if (!detail) throw Error("Episode not found.");
   if (detail.audit.ok && !detail.audit.warnings.length) return detail;
   const c = detail.meta.caseFile ? bank.find((x) => x.file === detail.meta.caseFile) : null;
-  const prompt = buildAuditRepairPrompt({ script: detail.script, producerNotes: detail.producerNotes, audit: detail.audit, caseRecord: c });
+  const prompt = buildAuditRepairPrompt({ script: detail.script, producerNotes: detail.producerNotes, audit: detail.audit, caseRecord: c, mode: detail.meta.mode || null });
   const ctrl = new AbortController();
   episodeCall?.abort();
   episodeCall = ctrl;
@@ -30863,14 +31326,18 @@ async function processEpisodeQueue() {
         let epId = job.episodeId;
         const isUpgradeJob = job.action === "upgrade_and_render" || job.action === "upgrade_only";
         if (isUpgradeJob) {
-          pushProgress(5, `Upgrading consultation into ${job.upgradeLength || "focused"} script for ${job.title}\u2026`);
-          pushQueueLog(`Upgrading consult: ${job.title} (${job.provider})`);
+          pushProgress(5, `Upgrading consultation (${job.upgradeLength || "forensic"}) for ${job.title}\u2026`);
+          pushQueueLog(`Upgrading consult (${job.upgradeLength || "forensic"}): ${job.title} (${job.provider})`);
           const gen = await runEpisodeUpgradeGen({
             sessionId: job.sessionId,
-            length: job.upgradeLength || "focused",
+            length: job.upgradeLength || "forensic",
             provider: job.provider,
             episodeId: epId,
-            signal: ctrl.signal
+            signal: ctrl.signal,
+            onStage: (pct, msg) => {
+              pushProgress(pct, msg);
+              pushQueueLog(msg);
+            }
           });
           epId = gen.meta.id;
           job.episodeId = epId;
@@ -30956,7 +31423,8 @@ function serveEpisodeFile(req, res, id, kind, download) {
     m4b: { file: "episode.m4b", mime: "audio/mp4", ext: "m4b" },
     mp3: { file: "episode.mp3", mime: "audio/mpeg", ext: "mp3" },
     script: { file: "script.txt", mime: "text/plain; charset=utf-8", ext: "txt" },
-    notes: { file: "producer-notes.md", mime: "text/markdown; charset=utf-8", ext: "md" }
+    notes: { file: "producer-notes.md", mime: "text/markdown; charset=utf-8", ext: "md" },
+    autopsy: { file: "autopsy.json", mime: "application/json; charset=utf-8", ext: "json" }
   };
   const spec = specs[kind];
   if (!spec) {
@@ -31496,7 +31964,7 @@ data: ${JSON.stringify(pendingAuth)}
     }
   });
   attachGeminiLiveProxy(server);
-  server.requestTimeout = 3e5;
+  server.requestTimeout = 36e4;
   server.listen(port, host, () => {
     console.log(`SCA Studio Web v${appVersion} listening on http://${host}:${port} (voiceEngine=${voiceEngine()}, speech=${useDeepgramSpeech() ? "deepgram" : "local"}, bank=${bank.length})`);
     accountReady = accountState().catch((e) => console.error("Background accountState error:", e.message));

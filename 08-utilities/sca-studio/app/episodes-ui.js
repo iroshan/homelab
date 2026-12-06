@@ -202,6 +202,126 @@
     }
   }
 
+  function renderAutopsyReport(container, autopsy) {
+    if (!container) return;
+    container.replaceChildren();
+    if (!autopsy) {
+      container.hidden = true;
+      return;
+    }
+
+    const t = autopsy.telemetry || {};
+    const verdictBox = el('div', '', 'autopsy-verdict');
+    verdictBox.append(el('div', 'FORENSIC AUTOPSY VERDICT', 'eyebrow'), el('p', autopsy.headlineVerdict || ''));
+    const telBar = el('div', '', 'tags');
+    if (t.durationLabel && t.durationLabel !== 'Unknown') telBar.append(el('span', `Duration: ${t.durationLabel}`, 'pill'));
+    if (Number.isFinite(t.doctorTalkPct)) telBar.append(el('span', `GP Talk: ${t.doctorTalkPct}% (${t.doctorWords}w vs ${t.patientWords}w pt)`, 'pill ' + (t.doctorTalkPct > 65 ? 'warn-pill' : '')));
+    if (t.estimatedPivotTurn) telBar.append(el('span', `Mgmt Pivot: Turn ${t.estimatedPivotTurn}/${t.totalTurns} (${t.estimatedPivotPct}%)`, 'pill ' + (t.estimatedPivotPct > 65 ? 'warn-pill' : 'done')));
+    if (t.stackedQuestionTurns?.length) telBar.append(el('span', `${t.stackedQuestionTurns.length} Stacked ? Turns`, 'pill safety'));
+    if (t.monologueTurns?.length) telBar.append(el('span', `${t.monologueTurns.length} Monologues >80w`, 'pill warn-pill'));
+    verdictBox.append(telBar);
+    container.append(verdictBox);
+
+    if (Array.isArray(autopsy.handbookScorecard) && autopsy.handbookScorecard.length) {
+      container.append(el('h4', 'Master Handbook Phase Scorecard', 'autopsy-h4'));
+      const grid = el('div', '', 'autopsy-grid');
+      for (const p of autopsy.handbookScorecard) {
+        const card = el('div', '', 'score-card');
+        const head = el('div', '', 'row');
+        head.append(el('strong', p.phase || ''), el('span', (p.rating || 'partial').toUpperCase(), 'pill ' + (p.rating === 'strong' ? 'done' : p.rating === 'weak' ? 'safety' : 'warn-pill')));
+        card.append(head);
+        if (p.turnRange) card.append(el('span', p.turnRange, 'meta'));
+        card.append(el('p', p.verdict || ''));
+        grid.append(card);
+      }
+      container.append(grid);
+    }
+
+    if (Array.isArray(autopsy.keepDoing) && autopsy.keepDoing.length) {
+      container.append(el('h4', 'What You Nailed (Keep Doing)', 'autopsy-h4'));
+      for (const k of autopsy.keepDoing) {
+        const box = el('div', '', 'keep-card');
+        box.append(el('strong', `Turn ${k.turn || '?'}: “${k.quote || ''}”`), el('p', k.whyItWorked || ''));
+        container.append(box);
+      }
+    }
+
+    if (Array.isArray(autopsy.microMoments) && autopsy.microMoments.length) {
+      container.append(el('h4', `Chronological Microscopic Surgery (${autopsy.microMoments.length} Key Moments)`, 'autopsy-h4'));
+      for (const m of autopsy.microMoments) {
+        const sev = m.severity === 'critical' ? 'critical' : m.severity === 'high' ? 'high' : 'polish';
+        const card = el('div', '', `micro-card sev-${sev}`);
+        const head = el('div', '', 'row');
+        head.append(
+          el('strong', `#${m.id || ''} · ${m.phase || ''} · ${(m.category || '').replace(/_/g, ' ')}`),
+          el('span', sev.toUpperCase(), 'pill ' + (sev === 'critical' ? 'safety' : sev === 'high' ? 'warn-pill' : 'video'))
+        );
+        card.append(head);
+
+        const cueBox = el('div', '', 'micro-quote cue');
+        cueBox.append(el('span', `Patient Cue (Turn ${m.patientTurn || '?'}): `, 'micro-lbl'), document.createTextNode(`“${m.patientCue || ''}”`));
+        const saidBox = el('div', '', 'micro-quote said');
+        saidBox.append(el('span', `What You Said (Turn ${m.doctorTurn || '?'}): `, 'micro-lbl'), document.createTextNode(m.whatYouSaid || ''));
+        const critBox = el('p', m.microCritique || '', 'micro-crit');
+        const upgBox = el('div', '', 'micro-quote upg');
+        upgBox.append(el('span', 'Dr Orus Upgrade: ', 'micro-lbl'), document.createTextNode(`“${m.upgradedLine || ''}”`));
+        if (m.whyBetter) upgBox.append(el('div', m.whyBetter, 'meta'));
+
+        card.append(cueBox, saidBox, critBox, upgBox);
+        container.append(card);
+      }
+    }
+
+    if (autopsy.eightPointAudit && typeof autopsy.eightPointAudit === 'object') {
+      container.append(el('h4', '8-Point Completion Loop Audit', 'autopsy-h4'));
+      const grid = el('div', '', 'eight-pt-grid');
+      const labels = [
+        ['today', '1. Today'], ['owner', '2. Owner'], ['when', '3. When'], ['results', '4. Results'],
+        ['interim', '5. Interim'], ['followUp', '6. Follow-up'], ['failurePlan', '7. Failure Plan'], ['safetyNet', '8. Safety Net'],
+      ];
+      for (const [k, lbl] of labels) {
+        const it = autopsy.eightPointAudit[k] || { status: 'missing', note: '' };
+        const cell = el('div', '', 'eight-pt-cell');
+        const head = el('div', '', 'row');
+        head.append(el('strong', lbl), el('span', (it.status || 'missing').toUpperCase(), 'pill ' + (it.status === 'met' ? 'done' : it.status === 'missing' ? 'safety' : 'warn-pill')));
+        cell.append(head, el('p', it.note || '', 'meta'));
+        grid.append(cell);
+      }
+      container.append(grid);
+    }
+
+    if (Array.isArray(autopsy.wordingHabits) && autopsy.wordingHabits.length) {
+      container.append(el('h4', 'Wording & UK English Habits to Fix', 'autopsy-h4'));
+      for (const w of autopsy.wordingHabits) {
+        const box = el('div', '', 'keep-card');
+        box.append(el('strong', w.habit || ''));
+        if (w.examples?.length) box.append(el('div', w.examples.join(' · '), 'meta'));
+        if (w.fixRule) box.append(el('p', 'Fix: ' + w.fixRule));
+        container.append(box);
+      }
+    }
+
+    if (Array.isArray(autopsy.clinicalGaps) && autopsy.clinicalGaps.length) {
+      container.append(el('h4', 'Targeted UK Clinical & Guidance Gaps', 'autopsy-h4'));
+      for (const g of autopsy.clinicalGaps) {
+        const box = el('div', '', 'keep-card');
+        box.append(el('strong', g.topic || ''));
+        if (g.missedInConsult) box.append(el('div', 'Missed: ' + g.missedInConsult, 'meta'));
+        if (g.ukGuidanceRule) box.append(el('p', g.ukGuidanceRule));
+        if (g.whatIfPivot) box.append(el('div', 'What If? Pivot: ' + g.whatIfPivot, 'meta'));
+        container.append(box);
+      }
+    }
+
+    if (Array.isArray(autopsy.topThreeDrills) && autopsy.topThreeDrills.length) {
+      container.append(el('h4', 'Top 3 Habits for Your Next Consultation', 'autopsy-h4'));
+      const ol = document.createElement('ol');
+      ol.className = 'autopsy-drills';
+      for (const d of autopsy.topThreeDrills) ol.append(el('li', d));
+      container.append(ol);
+    }
+  }
+
   function loadIntoWorkbench(detail) {
     activeEpisode = detail;
     if ($('epEditorTitle')) $('epEditorTitle').textContent = detail.meta?.title || 'Episode Script';
@@ -209,16 +329,22 @@
     if ($('epNotesArea')) $('epNotesArea').value = detail.producerNotes || '';
     if (detail.meta?.mode && $('epMode')) $('epMode').value = detail.meta.mode;
     if (detail.meta?.engine && $('epTtsEngine')) $('epTtsEngine').value = detail.meta.engine;
+    const hasAutopsy = !!detail.autopsy;
+    if ($('epShowAutopsyBtn')) $('epShowAutopsyBtn').hidden = !hasAutopsy;
+    if (hasAutopsy) renderAutopsyReport($('epAutopsyPane'), detail.autopsy);
+    showEditorPane(hasAutopsy ? 'autopsy' : 'script');
     renderAudit(detail.audit, detail.meta);
     renderActiveEpisodeLinks(detail.meta);
   }
 
   function showEditorPane(which) {
-    const isScript = which !== 'notes';
-    $('epShowScriptBtn')?.classList.toggle('selected', isScript);
-    $('epShowNotesBtn')?.classList.toggle('selected', !isScript);
-    if ($('epScriptArea')) $('epScriptArea').hidden = !isScript;
-    if ($('epNotesArea')) $('epNotesArea').hidden = isScript;
+    const mode = (which === 'autopsy' && activeEpisode?.autopsy) ? 'autopsy' : (which === 'notes' ? 'notes' : 'script');
+    $('epShowAutopsyBtn')?.classList.toggle('selected', mode === 'autopsy');
+    $('epShowScriptBtn')?.classList.toggle('selected', mode === 'script');
+    $('epShowNotesBtn')?.classList.toggle('selected', mode === 'notes');
+    if ($('epAutopsyPane')) $('epAutopsyPane').hidden = mode !== 'autopsy';
+    if ($('epScriptArea')) $('epScriptArea').hidden = mode !== 'script';
+    if ($('epNotesArea')) $('epNotesArea').hidden = mode !== 'notes';
   }
 
   function renderBadges() {
@@ -269,6 +395,7 @@
       const titleWrap = el('div', '', 'ep-lib-title-row');
       titleWrap.append(el('strong', ep.title || ep.id));
       if (ep.isPersonalUpgrade) titleWrap.append(el('span', 'My Upgrade', 'pill upgrade'));
+      if (ep.hasAutopsy || ep.mode === 'upgrade_forensic') titleWrap.append(el('span', 'Forensic Autopsy', 'pill video'));
       left.append(titleWrap);
       const metaParts = [
         ep.mode || 'full',
@@ -379,6 +506,11 @@
       const nt = el('a', 'Producer Notes (.md)', 'ep-link-btn');
       nt.href = `/episode-audio/${encodeURIComponent(meta.id)}/notes?download=1`;
       dl.append(sc, nt);
+      if (detail.autopsy) {
+        const au = el('a', 'Autopsy (.json)', 'ep-link-btn');
+        au.href = `/episode-audio/${encodeURIComponent(meta.id)}/autopsy?download=1`;
+        dl.append(au);
+      }
 
       const chBox = $('epChapterList');
       chBox.replaceChildren();
@@ -397,6 +529,21 @@
         chBox.append(b);
       });
       if ($('epActiveChapter')) $('epActiveChapter').textContent = chapters[0]?.title || 'Full Episode';
+
+      const playAutopsy = $('epPlayAutopsy');
+      const toggleBtn = $('epToggleAutopsyBtn');
+      if (playAutopsy && toggleBtn) {
+        if (detail.autopsy) {
+          renderAutopsyReport(playAutopsy, detail.autopsy);
+          playAutopsy.hidden = false;
+          toggleBtn.hidden = false;
+          toggleBtn.textContent = 'Hide Forensic Autopsy';
+        } else {
+          playAutopsy.hidden = true;
+          playAutopsy.replaceChildren();
+          toggleBtn.hidden = true;
+        }
+      }
     } catch (e) { warn(e.message); }
   }
 
@@ -519,8 +666,15 @@
   if ($('epSrcRawCase')) $('epSrcRawCase').onclick = () => setSourceMode('raw');
   if ($('epStationSearch')) $('epStationSearch').oninput = populateStationSelect;
   if ($('epAttemptSearch')) $('epAttemptSearch').oninput = populateAttemptSelect;
+  if ($('epShowAutopsyBtn')) $('epShowAutopsyBtn').onclick = () => showEditorPane('autopsy');
   if ($('epShowScriptBtn')) $('epShowScriptBtn').onclick = () => showEditorPane('script');
   if ($('epShowNotesBtn')) $('epShowNotesBtn').onclick = () => showEditorPane('notes');
+  if ($('epToggleAutopsyBtn')) $('epToggleAutopsyBtn').onclick = () => {
+    const p = $('epPlayAutopsy');
+    if (!p) return;
+    p.hidden = !p.hidden;
+    $('epToggleAutopsyBtn').textContent = p.hidden ? 'Show Forensic Autopsy' : 'Hide Forensic Autopsy';
+  };
   if ($('epLibSearch')) $('epLibSearch').oninput = renderLibraryList;
   if ($('epLibFilter')) $('epLibFilter').onchange = renderLibraryList;
   if ($('epBatchSearch')) $('epBatchSearch').oninput = renderBatchPicker;
@@ -557,7 +711,9 @@
     const btn = $('epGenScriptBtn');
     btn.disabled = true;
     setStatus(sourceMode === 'attempt'
-      ? 'Analysing your consultation + Debrief and crafting your upgraded script… (may take 45–120s)'
+      ? ($('epUpgradeLength')?.value === 'forensic'
+          ? 'Stage 1/2: Running Microscopic Forensic Autopsy on every turn… (may take 60–150s)'
+          : 'Analysing your consultation + Debrief and crafting your upgraded script… (may take 45–120s)')
       : 'Producing Parts A–D script & checking UK clinical guidance… (may take 30–90s)');
     try {
       let detail;
@@ -566,7 +722,7 @@
         if (!sid) throw Error('Select a completed consultation attempt first.');
         detail = await api('episodeGenerateUpgrade', {
           sessionId: sid,
-          length: $('epUpgradeLength')?.value || 'focused',
+          length: $('epUpgradeLength')?.value || 'forensic',
           provider: $('epProvider')?.value || 'vertex',
         });
       } else {
@@ -595,7 +751,7 @@
       const res = await api('episodeQueueAdd', {
         items: [{ sessionId: sid }],
         action: 'upgrade_and_render',
-        upgradeLength: $('epUpgradeLength')?.value || 'focused',
+        upgradeLength: $('epUpgradeLength')?.value || 'forensic',
         provider: $('epProvider')?.value || 'vertex',
         engine: $('epTtsEngine')?.value || 'gemini_flash',
         formats: ($('epFormats')?.value || 'm4b,mp3').split(','),
