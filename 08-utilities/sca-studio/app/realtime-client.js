@@ -101,7 +101,7 @@
       </select>
       <label for="debriefModel">Examiner debrief model (optional override)</label>
       <select id="debriefModel"></select>
-      <div style="margin-top:12px;padding-top:12px;border-top:1px solid #e3e5df">
+      <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
         <label for="openaiKeyInput">OpenAI API key <span id="openaiKeyBadge" style="font-weight:400;opacity:.75"></span></label>
         <div class="row"><input id="openaiKeyInput" type="password" autocomplete="off" placeholder="sk-… (leave blank to keep current)"></div>
         <label for="geminiKeyInput">Google Gemini API key <span id="geminiKeyBadge" style="font-weight:400;opacity:.75"></span></label>

@@ -4,8 +4,51 @@ let micRequest=0, testRequest=0, sampleVersion=0;
 let lastPlayback=null, flushTimer=null, pendingReason='', pendingSpoken='', pendingEnd=null, pendingTurnId=null, userTyped=false, micStoppedByTab=false;
 let turnSeq=0, turnSeqStation=null;
 let recorder=null, closingRecording=Promise.resolve(), startingRecording=Promise.resolve();
-let prepDeadline=0, twoMinChimedStation=null;
+let prepDeadline=0, twoMinChimedStation=null, activeWorkspaceTab='transcript', lastWorkspaceStation=null, lastWorkspaceStage=null;
 const exportingAudio=new Set();
+function initTheme(){
+  const saved=localStorage.getItem('sca-theme')||'dark';
+  document.documentElement.dataset.theme=saved;
+  const btn=$('themeToggle');
+  if(btn){
+    btn.textContent=saved==='dark'?'Light mode':'Dark mode';
+    btn.onclick=()=>{
+      const next=document.documentElement.dataset.theme==='dark'?'light':'dark';
+      document.documentElement.dataset.theme=next;
+      localStorage.setItem('sca-theme',next);
+      btn.textContent=next==='dark'?'Light mode':'Dark mode';
+    };
+  }
+}
+initTheme();
+function fmtMMSS(sec){
+  const s=Math.max(0,Math.floor(sec));
+  return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+}
+function parsePatientInfo(brief){
+  const text=String(brief||'');
+  const nameMatch=/(?:^|\n)\s*(?:\*\*|#{1,4}\s*)?(?:Patient(?:\s+Name)?|Name|Caller(?:\s+Name)?)\s*:\s*\*?\*?\s*([^\n,|]+)/i.exec(text);
+  const ageMatch=/(?:^|\n)\s*(?:\*\*|#{1,4}\s*)?Age\s*:\s*\*?\*?\s*([^\n,|]+)/i.exec(text)||/\b(\d{1,2}\s*(?:years?\s*old|yo|y\/o|months?\s*old))\b/i.exec(text);
+  const name=(nameMatch?nameMatch[1]:'').replace(/\*+/g,'').trim();
+  const age=(ageMatch?ageMatch[1]:'').replace(/\*+/g,'').trim();
+  const initials=name?name.split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0].toUpperCase()).join(''):'PT';
+  return {name,age,initials};
+}
+function setWorkspaceTab(name){
+  activeWorkspaceTab=name;
+  for(const [k,id] of [['transcript','wtabTranscript'],['debrief','wtabDebrief'],['scheme','wtabScheme']]){
+    $(id)?.classList.toggle('selected',k===name);
+  }
+  const s=state?.current;
+  if(!s)return;
+  const ended=s.stage==='ended';
+  $('transcript').hidden=name!=='transcript'||(!ended&&!s.turns.length&&s.stage==='brief');
+  $('debrief').hidden=!ended||name!=='debrief';
+  $('fullcase').hidden=!ended||name!=='scheme';
+}
+for(const [k,id] of [['transcript','wtabTranscript'],['debrief','wtabDebrief'],['scheme','wtabScheme']]){
+  if($(id))$(id).onclick=()=>{if(!$(id).disabled)setWorkspaceTab(k);};
+}
 function playTwoMinChime(){
   try{
     const c=new AudioContext(), o=c.createOscillator(), g=c.createGain();
@@ -359,6 +402,7 @@ function render(next){
   if($('stationMode'))$('stationMode').value=state.stationMode||'remote';
   renderCatalog();
   $('welcome').hidden=!!s;$('station').hidden=!s;
+  if($('practiceHead'))$('practiceHead').hidden=!!s;
   $('account').textContent=state.connected?'Connected':state.session==='connected'?'Plan permission needed':'Disconnected';
   $('connect').textContent=state.connected?'Disconnect ChatGPT':'Sign in with ChatGPT';
   const sel=$('model');sel.replaceChildren();if(!state.models.length)sel.append(new Option('Connect to load models',''));
@@ -371,11 +415,35 @@ function render(next){
   window.studioRealtime?.renderSetup(state);
   if(s){
     const modeLabel=s.modality==='video'?'Video':'Telephone';
-    $('stationlabel').textContent='Station '+String(s.number).padStart(3,'0')+'  ·  '+modeLabel;
+    $('stationlabel').textContent='Station '+String(s.number).padStart(3,'0')+' · '+modeLabel;
     if($('heading'))$('heading').textContent=modeLabel+' consultation';
-    if($('brief').dataset.station!==s.id){record(s.brief);$('brief').dataset.station=s.id;$('notes').open=s.stage==='brief';if($('jotting'))$('jotting').value='';turnSeqStation=null;prepDeadline=0;$('minutes').value='12';}
+    const pt=parsePatientInfo(s.brief);
+    if($('patientMeta'))$('patientMeta').textContent=pt.name?(pt.age?`${pt.name}, ${pt.age}`:pt.name):'';
+    if($('startAvatar'))$('startAvatar').textContent=pt.initials;
+    if($('liveAvatar'))$('liveAvatar').textContent=pt.initials;
+    if($('liveCallerName'))$('liveCallerName').textContent=pt.name?`${pt.name}${pt.age?' · '+pt.age:''}`:'Live consultation';
+    if($('startTitle'))$('startTitle').textContent=s.stage==='paused'?'Consultation paused':(pt.name?`${pt.name} is waiting`:'Your patient is waiting');
+    if($('startEyebrow'))$('startEyebrow').textContent=s.stage==='paused'?'Paused · Timer frozen':'Step 1 · Read brief & prepare';
+    if($('stagePill')){
+      const pill=$('stagePill');
+      pill.className='stage-pill '+(s.stage==='live'?'live':s.stage==='paused'?'paused':s.stage==='ended'?'ended':'ready');
+      pill.textContent=s.stage==='live'?'LIVE':s.stage==='paused'?'PAUSED':s.stage==='ended'?'DEBRIEF':'READY';
+    }
+    if($('enginePill')){
+      const eng=s.stage==='live'?(s.voiceEngine||state.voiceEngine):state.voiceEngine;
+      const engMap={'openai-realtime':'OpenAI Realtime','gemini-live':'Gemini Live','local':'Local speech'};
+      if(eng&&engMap[eng]){$('enginePill').textContent=engMap[eng];$('enginePill').hidden=false;}
+      else $('enginePill').hidden=true;
+    }
+    if($('quickPause')){
+      $('quickPause').hidden=!['live','paused'].includes(s.stage);
+      $('quickPause').textContent=s.stage==='paused'?'Resume':'Pause';
+    }
+    if($('quickEnd'))$('quickEnd').hidden=!['live','paused'].includes(s.stage);
+    if($('quickNext'))$('quickNext').hidden=s.stage!=='ended';
+    if($('brief').dataset.station!==s.id){record(s.brief);$('brief').dataset.station=s.id;$('notes').open=true;if($('jotting'))$('jotting').value='';turnSeqStation=null;prepDeadline=0;$('minutes').value='12';}
     if($('scratchpad'))$('scratchpad').hidden=ended;
-    $('startbox').hidden=!['brief','paused'].includes(s.stage);$('livebox').hidden=!live;$('debrief').hidden=!ended;
+    $('startbox').hidden=!['brief','paused'].includes(s.stage);$('livebox').hidden=!live;
     const readyToBegin=typeof state.canBegin==='boolean'?state.canBegin:(state.connected&&state.creditCheck&&!!state.models.length);
     const engLabel=state.voiceEngine==='openai-realtime'?'OpenAI Realtime Voice (WebRTC)':state.voiceEngine==='gemini-live'?'Google Gemini Live Voice':'Local speech';
     $('ready').textContent=readyToBegin?`Engine: ${engLabel}. The timer begins when you start.`:'Configure your selected voice engine / API key (or ChatGPT plan) in Connection & audio before starting.';
@@ -387,10 +455,32 @@ function render(next){
     if($('preptimer')){$('preptimer').hidden=s.stage!=='brief';$('preptimer').textContent=prepDeadline?'Stop reading timer':'3:00 reading timer';}
     $('endpaused').hidden=s.stage!=='paused';
     if(ended)updateAudioButton(s);
-    if(s.stage==='paused'){if(mic)stopMic();closeRecording();$('ready').textContent=s.waiting?'Your question is saved and the timer is paused. Resume when ready.':'Consultation paused. Resume when ready.';}
-    $('transcript').hidden=!s.turns.length;$('turns').replaceChildren();
-    for(const t of s.turns){const div=node('div','');div.className='turn';div.append(node('b',t.role==='doctor'?'You · GP':'Patient'),node('span',t.text));$('turns').append(div);}
+    if(s.stage==='paused'){if(mic||window.studioRealtime?.isActive())stopMic();closeRecording();$('ready').textContent=s.waiting?'Your question is saved and the timer is paused. Resume when ready.':'Consultation paused. Resume whenever you are ready.';}
+    if($('turnBadge'))$('turnBadge').textContent=String(s.turns.length);
+    $('turns').replaceChildren();
+    for(const [idx,t] of s.turns.entries()){
+      const div=node('div','');
+      div.className='turn '+(t.role==='doctor'?'gp':'pt');
+      div.append(node('b',`${t.role==='doctor'?'You · GP':'Patient'} · #${idx+1}`),node('span',t.text));
+      $('turns').append(div);
+    }
+    if(live&&$('turns'))$('turns').scrollTop=$('turns').scrollHeight;
     $('topic').textContent=s.topic||'';renderReport(s);renderFullCase(s);
+    if($('workspaceBar')){
+      const showBar=live||s.stage==='paused'||ended||s.turns.length>0;
+      $('workspaceBar').hidden=!showBar;
+      if($('wtabDebrief'))$('wtabDebrief').disabled=!ended;
+      if($('wtabScheme'))$('wtabScheme').disabled=!ended;
+      if(lastWorkspaceStation!==s.id||lastWorkspaceStage!==s.stage){
+        lastWorkspaceStation=s.id;lastWorkspaceStage=s.stage;
+        activeWorkspaceTab=ended?'debrief':'transcript';
+      }
+      if(!ended&&activeWorkspaceTab!=='transcript')activeWorkspaceTab='transcript';
+      setWorkspaceTab(activeWorkspaceTab);
+    }else{
+      $('debrief').hidden=!ended;
+      $('transcript').hidden=!s.turns.length;
+    }
     $('speed').textContent=formatSpeed(s);
     if(live&&phase==='idle'&&!window.studioRealtime?.isActive())$('phase').textContent=s.waiting?'Your question is saved. Retry, edit or skip it to continue.':heldText()?'Your spoken follow-up is saved below — click Send saved question or keep speaking.':mic?'Listening for your next turn…':'Type your next turn or enable the microphone.';
   }
@@ -398,14 +488,36 @@ function render(next){
   if(tab==='library')renderLibrary();
   buttons();clock();
 }
+function updatePacing(s,sec){
+  if(!$('dgBar')||!$('cmBar'))return;
+  const totalSec=s.stage==='brief'?Number($('minutes').value)*60:Math.round((s.durationMs??720000)/1000);
+  const halfSec=Math.max(1,Math.round(totalSec/2));
+  const elapsed=s.stage==='brief'?0:Math.max(0,Math.min(totalSec,totalSec-sec));
+  const dg=Math.min(elapsed,halfSec);
+  const cm=Math.max(0,elapsed-halfSec);
+  $('dgTime').textContent=`${fmtMMSS(dg)} / ${fmtMMSS(halfSec)}`;
+  $('cmTime').textContent=`${fmtMMSS(cm)} / ${fmtMMSS(totalSec-halfSec)}`;
+  $('dgBar').style.width=(dg/halfSec*100).toFixed(1)+'%';
+  $('cmBar').style.width=(cm/Math.max(1,totalSec-halfSec)*100).toFixed(1)+'%';
+  if($('pacingHint')){
+    if(s.stage==='brief')$('pacingHint').textContent=prepDeadline?'Reading prep timer active':`Target: ${fmtMMSS(halfSec)} Data Gathering · ${fmtMMSS(totalSec-halfSec)} Management`;
+    else if(s.stage==='paused')$('pacingHint').textContent='Paused · timer frozen';
+    else if(s.stage==='ended')$('pacingHint').textContent=`Completed in ${fmtMMSS(elapsed)}`;
+    else if(sec<=120)$('pacingHint').textContent='Final 2 min · safety-netting & wrap-up';
+    else if(elapsed>=halfSec-20&&elapsed<=halfSec+25)$('pacingHint').textContent='Halfway · transition to Clinical Management';
+    else if(elapsed<halfSec)$('pacingHint').textContent='Phase 1 · Data Gathering & ICE';
+    else $('pacingHint').textContent='Phase 2 · Clinical Management & shared plan';
+  }
+}
 function clock(){
   const s=state?.current;if(!s)return;
   const el=$('timer');
   if(s.stage==='brief'&&prepDeadline){
     const rem=Math.max(0,Math.ceil((prepDeadline-Date.now())/1000));
-    el.textContent='Prep '+String(Math.floor(rem/60)).padStart(2,'0')+':'+String(rem%60).padStart(2,'0');
+    el.textContent='Prep '+fmtMMSS(rem);
     el.classList.toggle('timer-warn',rem<=60&&rem>20);
     el.classList.toggle('timer-danger',rem<=20);
+    updatePacing(s,Number($('minutes').value)*60);
     if(rem===0){prepDeadline=0;if($('preptimer'))$('preptimer').textContent='3:00 reading timer';playTwoMinChime();}
     return;
   }
@@ -413,12 +525,13 @@ function clock(){
     :s.stage==='live'?Math.max(0,Math.ceil((s.deadline-Date.now())/1000))
     :s.stage==='ended'?(Number.isFinite(s.remaining)?Math.ceil(s.remaining/1000):Math.max(0,Math.ceil((s.deadline-s.ended)/1000)))
     :Number($('minutes').value)*60;
-  el.textContent=String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');
+  el.textContent=fmtMMSS(sec);
   el.classList.toggle('timer-warn',s.stage==='live'&&sec<=180&&sec>60);
   el.classList.toggle('timer-danger',s.stage==='live'&&sec<=60);
+  updatePacing(s,sec);
   if(s.stage==='live'&&sec<=120&&sec>115&&twoMinChimedStation!==s.id){
     twoMinChimedStation=s.id;
-    if(mic)playTwoMinChime();
+    if(mic||window.studioRealtime?.isActive())playTwoMinChime();
   }
 }
 setInterval(clock,250);
@@ -709,14 +822,27 @@ action('preptimer',()=>{prepDeadline=prepDeadline?0:Date.now()+180000;$('preptim
 action('next',async()=>{prepDeadline=0;render(await call('sheet'));call('warm').catch(e=>warn(e.message));});
 action('replay',async()=>{prepDeadline=0;render(await call('sheet',{replay:state.current.id}));call('warm').catch(e=>warn(e.message));});
 action('tosetup',async()=>showTab('setup'));
+async function pauseStation(){
+  const s=state?.current;if(!s||s.stage!=='live'||ending)return;
+  stopMic();await cut();await startingRecording;await closeRecording();
+  render(await call('pause',{id:s.id}));
+}
 action('begin',async()=>{
   prepDeadline=0;stopTest();stopPreview();const wasWaiting=!!state.current?.waiting;
-  render(await call('begin',{minutes:Number($('minutes').value),recordAudio:$('recordAudio').checked}));$('notes').open=false;
+  render(await call('begin',{minutes:Number($('minutes').value),recordAudio:$('recordAudio').checked}));
+  if(window.innerWidth<=1100)$('notes').open=false;
   call('warm').catch(e=>warn(e.message));
   try{await startMic();}catch(e){warn('Microphone unavailable. You can type your turns. '+e.message);}
   if(wasWaiting&&state.current?.waiting)doctorTurn('',false).catch(e=>warn(e.message));
 });
 action('microphone',startMic);action('interrupt',async()=>{diagnostic('manual-interrupt');await cut();});
+if($('pausebtn'))action('pausebtn',pauseStation);
+if($('quickPause'))action('quickPause',async()=>{
+  if(state?.current?.stage==='live')await pauseStation();
+  else if(state?.current?.stage==='paused')$('begin').click();
+});
+if($('quickEnd'))action('quickEnd',async()=>{if(confirm('Finish this consultation and open the debrief?'))await ended();});
+if($('quickNext'))action('quickNext',async()=>{prepDeadline=0;render(await call('sheet'));call('warm').catch(e=>warn(e.message));});
 action('end',async()=>{if(confirm('Finish this consultation and open the debrief?'))await ended();});
 action('endpaused',async()=>{if(confirm('Finish the saved consultation?'))await ended();});
 action('retry',()=>doctorTurn('',false,undefined,{turnId:state.current.turns.filter(t=>t.role==='doctor').at(-1)?.turnId}));

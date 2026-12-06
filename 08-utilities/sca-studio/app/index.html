@@ -1,32 +1,355 @@
 <!doctype html>
-<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' data:; object-src 'none'; base-uri 'none'">
-<title>SCA Studio</title><link rel="stylesheet" href="studio.css"></head><body>
-<aside><div class="brand"><span class="mark">∿</span>SCA Studio</div><nav><button data-nav="practice" class="selected">Practice room</button><button data-nav="library">Station list</button><button data-nav="history">Station history</button><button data-nav="setup">Connection & audio</button></nav><small>MRCGP consultation practice</small></aside>
-<main><div id="message" role="alert" hidden></div><section id="practice">
-<header><div class="eyebrow">Practice room</div><h1 id="heading">Telephone consultation</h1></header>
-<div id="welcome" class="panel"><div class="eyebrow">Unseen station</div><h2>Take the next call.</h2><p>Read the candidate record, then start your consultation when you’re ready.</p><div class="facts"><div><strong>12 min</strong><span>Consultation</span></div><div><strong id="pool">—</strong><span id="poollabel">Remote stations</span></div></div><div class="actions"><button class="primary" id="new">Open candidate brief</button><select id="stationMode" aria-label="Station pool"><option value="remote">All remote · Telephone &amp; Video</option><option value="telephone">Telephone only</option></select></div></div>
-<div id="station" hidden><div class="strip"><b id="stationlabel"></b><strong id="timer">12:00</strong></div><details id="notes" class="card" open><summary>Candidate record</summary><article id="brief"></article></details>
-<details id="scratchpad" class="card"><summary>Prep notes (local scratchpad)</summary><textarea id="jotting" rows="4" placeholder="Jot down opening plan, red flags, ICE, or management reminders during reading time…"></textarea></details>
-<div id="startbox" class="card"><p id="ready"></p><div id="stationlength"><label for="minutes">Consultation time</label><select id="minutes"><option value="12">12 minutes · exam timing</option><option value="14">14 minutes · extra practice time</option></select><label class="check"><input id="recordAudio" type="checkbox" checked> Save microphone and patient audio as a local MP3 when this station ends</label></div><details id="picker"><summary>Choose a specific topic or station</summary><div class="row"><input id="stationfilter" autocomplete="off" placeholder="Filter by topic, e.g. asthma, safeguarding, paediatric…"></div><div class="row"><select id="stationpick" aria-label="Choose station"></select><button type="button" id="pickload">Load station</button></div></details><div class="actions"><button id="begin" class="primary">Begin consultation</button> <button id="random">Random station</button> <button type="button" id="preptimer">3:00 reading timer</button> <button id="tosetup">Connection & audio</button> <button id="endpaused" hidden>Finish saved station</button></div></div>
-<div id="livebox" class="card" hidden><div class="row"><h3>Consultation</h3><span id="micstatus">Microphone off</span></div><div id="signal"><i></i></div><p id="phase" aria-live="polite"></p>
-<div class="actions"><button id="microphone">Enable microphone</button><button id="interrupt">Interrupt patient (Esc)</button><label class="check"><input type="checkbox" id="captions" checked> Live captions</label></div>
-<p id="caption" hidden></p>
-<div id="recovery" class="pending" hidden>
-<div class="actions"><button id="retry">Retry patient reply</button><button id="editquestion">Edit saved question</button><button id="skipquestion" class="quiet">Skip saved question</button></div>
-<form id="replaceform" hidden><label for="replacement">Edit or replace your saved question</label><div class="row"><input id="replacement" autocomplete="off" maxlength="5000" required><button class="primary">Resend</button><button type="button" id="cancelreplace" class="quiet">Cancel</button></div></form>
-</div>
-<div id="pendingbox" class="pending" role="status" aria-live="polite" hidden><span id="pendingtext"></span><div class="actions"><button type="button" id="sendpending" class="primary">Send saved question</button><button type="button" id="clearpending" class="quiet">Clear</button></div></div>
-<form id="form"><label for="doctor">Doctor’s turn</label><div class="row"><input id="doctor" autocomplete="off" maxlength="5000" placeholder="Type a question or use the microphone"><button class="primary">Send</button></div></form>
-<div class="row"><button class="quiet" id="end">End consultation</button><span id="speed"></span></div></div>
-<div id="debrief" class="card" hidden><div class="eyebrow">Practice feedback</div><h2>Station debrief</h2><p id="topic"></p><div id="report"></div><div class="actions"><button class="primary" id="mark">Generate feedback</button><button type="button" id="copytranscript">Copy transcript</button><button type="button" id="copyreview">Copy full review</button><button id="mp3">Consultation MP3</button><button id="replay">Replay station</button><button id="next">Next unseen station</button></div><p id="mp3status" role="status"></p><audio id="mp3player" controls hidden></audio></div>
-<details class="card" id="transcript" hidden><summary>Consultation transcript</summary><div id="turns"></div></details>
-<details class="card" id="fullcase" hidden><summary>Full marking scheme &amp; actor brief</summary><div id="fullcasebody"></div></details></div></section>
-<section id="library" hidden><header><div class="eyebrow">Station bank</div><h1>Station list</h1></header><div class="card"><div class="row"><input id="libsearch" autocomplete="off" placeholder="Search by topic, diagnosis, patient name, or number…"><select id="libfilter" aria-label="Filter stations"><option value="all">All remote</option><option value="unseen">Unseen only</option><option value="done">Completed</option><option value="telephone">Telephone only</option><option value="video">Video only</option></select></div><p id="libcount" class="meta"></p></div><div id="liblist"></div></section>
-<section id="history" hidden><header><div class="eyebrow">Your practice</div><h1>Station history</h1></header><div id="progress" class="card"></div><div class="actions"><label class="check"><input type="checkbox" id="safetyonly"> Show safety-flagged stations only</label></div><div id="past"></div></section>
-<section id="setup" hidden><header><div class="eyebrow">SCA Studio</div><h1>Connection & audio</h1></header>
-<div class="card"><div class="row"><h3>ChatGPT connection</h3><b id="account">Disconnected</b></div><p>Your plan powers patient replies and examiner feedback. Only fictional station material and consultation text are sent. Speech processing runs on this laptop.</p>
-<div class="actions"><button class="primary" id="connect">Sign in with ChatGPT</button><button id="cancel" hidden>Cancel sign-in</button><button id="refresh">Refresh connection</button><button id="usage">Open usage settings</button></div>
-<label for="model">Model available with your plan</label><select id="model"></select><label class="check"><input type="checkbox" id="cap"> I have switched off credit use for apps or set SCA Studio’s weekly app limit below 100% in ChatGPT.</label></div>
-<div class="card"><h3>Laptop sound check</h3><label class="check"><input type="checkbox" id="protectPlayback"> Noisy room — let the patient finish each reply. Use Interrupt patient (or Esc) if you need to speak sooner.</label><label for="recogniser">Speech recognition</label><select id="recogniser"><option value="base.en">Faster English</option><option value="small">Original recogniser</option></select><label for="voice">Default patient voice for stations</label><select id="voice"><option value="auto">Voice from case (recommended)</option><option value="bf_emma">Always Emma</option><option value="bm_george">Always George</option><option value="bf_alice">Always Alice</option><option value="bm_daniel">Always Daniel</option></select><p>Preview a voice (does not change your station default), then say a short sentence to test the microphone. Works on speakers or headphones; headphones give the cleanest turn-taking.</p><div class="actions"><select id="sampleVoice" aria-label="Sample preview voice"><option value="bf_emma">Preview: Emma</option><option value="bm_george">Preview: George</option><option value="bf_alice">Preview: Alice</option><option value="bm_daniel">Preview: Daniel</option></select><button id="sample">Play sample</button><button id="testmic">Test microphone</button></div><p id="testresult" aria-live="polite"></p></div></section>
-</main><script src="audio.js"></script><script src="recorder.js"></script><script src="ui.js"></script></body></html>
+<html lang="en-GB" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' data: blob:; object-src 'none'; base-uri 'none'">
+  <title>SCA Studio</title>
+  <link rel="stylesheet" href="studio.css">
+</head>
+<body>
+  <aside>
+    <div class="brand"><span class="mark">∿</span><span>SCA Studio</span></div>
+    <nav>
+      <button data-nav="practice" class="selected">Practice room</button>
+      <button data-nav="library">Station list</button>
+      <button data-nav="history">Station history</button>
+      <button data-nav="setup">Connection &amp; audio</button>
+    </nav>
+    <div class="aside-foot">
+      <button type="button" id="themeToggle" class="theme-btn" aria-label="Switch light or dark theme">Light mode</button>
+      <small>MRCGP SCA practice</small>
+    </div>
+  </aside>
+
+  <main>
+    <div id="message" role="alert" hidden></div>
+
+    <section id="practice">
+      <header class="page-head" id="practiceHead">
+        <div>
+          <div class="eyebrow">Practice room</div>
+          <h1 id="heading">Telephone consultation</h1>
+        </div>
+      </header>
+
+      <div id="welcome" class="panel hero-panel">
+        <div class="eyebrow">Unseen station</div>
+        <h2>Take the next call.</h2>
+        <p>Read the candidate record, use the 3-minute prep timer if you like, then start your timed 12-minute consultation when you’re ready.</p>
+        <div class="facts">
+          <div><strong>12 min</strong><span>Exam timing</span></div>
+          <div><strong id="pool">—</strong><span id="poollabel">Remote stations</span></div>
+        </div>
+        <div class="actions">
+          <button class="primary btn-lg" id="new">Open candidate brief</button>
+          <select id="stationMode" aria-label="Station pool">
+            <option value="remote">All remote · Telephone &amp; Video</option>
+            <option value="telephone">Telephone only</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="station" hidden>
+        <!-- Sticky Command & Timer Bar -->
+        <div class="command-bar" id="stationBar">
+          <div class="command-top">
+            <div class="command-identity">
+              <span id="stagePill" class="stage-pill ready">READY</span>
+              <b id="stationlabel"></b>
+              <span id="patientMeta" class="patient-meta"></span>
+              <span id="enginePill" class="engine-pill" hidden></span>
+            </div>
+
+            <div class="command-clock">
+              <strong id="timer">12:00</strong>
+            </div>
+
+            <div class="command-controls">
+              <button type="button" id="quickPause" class="ctrl-warn" hidden>Pause</button>
+              <button type="button" id="quickEnd" class="ctrl-danger" hidden>End station</button>
+              <button type="button" id="quickNext" class="quiet" hidden>Next station</button>
+            </div>
+          </div>
+
+          <!-- Two-Phase Exam Pacing Bar -->
+          <div class="pacing-strip" id="pacingStrip">
+            <div class="pacing-phases">
+              <div class="phase-meter dg">
+                <div class="phase-head">
+                  <span class="phase-title"><i class="dot dg"></i>Data Gathering</span>
+                  <span class="phase-time" id="dgTime">00:00 / 06:00</span>
+                </div>
+                <div class="phase-track"><div class="phase-fill" id="dgBar"></div></div>
+              </div>
+              <div class="phase-meter cm">
+                <div class="phase-head">
+                  <span class="phase-title"><i class="dot cm"></i>Clinical Management</span>
+                  <span class="phase-time" id="cmTime">00:00 / 06:00</span>
+                </div>
+                <div class="phase-track"><div class="phase-fill" id="cmBar"></div></div>
+              </div>
+            </div>
+            <div class="pacing-foot">
+              <span>Interpersonal skills · assessed throughout the consultation</span>
+              <span id="pacingHint" class="pacing-hint"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Two-Column Station Cockpit -->
+        <div class="station-grid">
+          <div class="stage-col">
+            <!-- Pre-start / Paused Card -->
+            <div id="startbox" class="card start-card">
+              <div class="start-hero">
+                <div class="caller-avatar" id="startAvatar">PT</div>
+                <div>
+                  <div class="eyebrow" id="startEyebrow">Step 1 · Read brief &amp; prepare</div>
+                  <h3 id="startTitle">Your patient is waiting</h3>
+                  <p id="ready"></p>
+                </div>
+              </div>
+
+              <div class="actions start-primary-actions">
+                <button id="begin" class="primary btn-lg">Begin consultation</button>
+                <button type="button" id="preptimer">3:00 reading timer</button>
+                <button id="random">Random station</button>
+                <button id="endpaused" class="ctrl-danger" hidden>Finish saved station</button>
+                <button id="tosetup" class="quiet">Connection &amp; audio</button>
+              </div>
+
+              <div id="stationlength" class="start-options">
+                <div class="opt-row">
+                  <label for="minutes">Consultation time</label>
+                  <select id="minutes">
+                    <option value="12">12 minutes · exam timing</option>
+                    <option value="14">14 minutes · extra practice time</option>
+                  </select>
+                </div>
+                <label class="check">
+                  <input id="recordAudio" type="checkbox" checked>
+                  Save microphone and patient audio as an MP3 when this station ends
+                </label>
+              </div>
+
+              <details id="picker" class="sub-details">
+                <summary>Choose a specific topic or station</summary>
+                <div class="row"><input id="stationfilter" autocomplete="off" placeholder="Filter by topic, e.g. asthma, safeguarding, paediatric…"></div>
+                <div class="row"><select id="stationpick" aria-label="Choose station"></select><button type="button" id="pickload">Load station</button></div>
+              </details>
+            </div>
+
+            <!-- Live Consultation Card -->
+            <div id="livebox" class="card live-card" hidden>
+              <div class="live-head">
+                <div class="caller-wrap">
+                  <div class="caller-avatar live" id="liveAvatar">PT</div>
+                  <div>
+                    <h3 id="liveCallerName">Consultation</h3>
+                    <div class="live-sub">
+                      <span id="micstatus" class="status-tag">Microphone off</span>
+                      <span id="speed" class="speed-tag"></span>
+                    </div>
+                  </div>
+                </div>
+                <label class="check caption-toggle"><input type="checkbox" id="captions" checked> Live captions</label>
+              </div>
+
+              <div class="live-status-panel">
+                <p id="phase" aria-live="polite"></p>
+                <div id="signal"><i></i></div>
+                <p id="caption" hidden></p>
+              </div>
+
+              <div class="actions live-dock">
+                <button id="microphone" class="primary">Enable microphone</button>
+                <button id="interrupt">Interrupt patient (Esc)</button>
+                <button type="button" id="pausebtn" class="ctrl-warn">Pause</button>
+                <button class="ctrl-danger" id="end">End consultation</button>
+              </div>
+
+              <div id="recovery" class="pending" hidden>
+                <div class="actions">
+                  <button id="retry">Retry patient reply</button>
+                  <button id="editquestion">Edit saved question</button>
+                  <button id="skipquestion" class="quiet">Skip saved question</button>
+                </div>
+                <form id="replaceform" hidden>
+                  <label for="replacement">Edit or replace your saved question</label>
+                  <div class="row">
+                    <input id="replacement" autocomplete="off" maxlength="5000" required>
+                    <button class="primary">Resend</button>
+                    <button type="button" id="cancelreplace" class="quiet">Cancel</button>
+                  </div>
+                </form>
+              </div>
+
+              <div id="pendingbox" class="pending" role="status" aria-live="polite" hidden>
+                <span id="pendingtext"></span>
+                <div class="actions">
+                  <button type="button" id="sendpending" class="primary">Send saved question</button>
+                  <button type="button" id="clearpending" class="quiet">Clear</button>
+                </div>
+              </div>
+
+              <form id="form" class="type-form">
+                <label for="doctor">Type a question (optional fallback)</label>
+                <div class="row">
+                  <input id="doctor" autocomplete="off" maxlength="5000" placeholder="Type a question or just speak into your microphone…">
+                  <button class="primary">Send</button>
+                </div>
+              </form>
+            </div>
+
+            <!-- Workspace Tabs: Transcript | Feedback | Marking Scheme -->
+            <div class="workspace-bar" id="workspaceBar" hidden>
+              <button type="button" data-wtab="transcript" id="wtabTranscript" class="selected">Transcript <span id="turnBadge" class="tab-badge">0</span></button>
+              <button type="button" data-wtab="debrief" id="wtabDebrief">Feedback &amp; Audio</button>
+              <button type="button" data-wtab="scheme" id="wtabScheme">Scheme &amp; Actor</button>
+            </div>
+
+            <!-- Debrief Panel -->
+            <div id="debrief" class="card debrief-card" hidden>
+              <div class="debrief-head">
+                <div>
+                  <div class="eyebrow">Practice feedback</div>
+                  <h2>Station debrief</h2>
+                  <p id="topic"></p>
+                </div>
+                <div class="actions">
+                  <button class="primary" id="mark">Generate feedback</button>
+                  <button id="replay">Replay station</button>
+                  <button id="next">Next unseen station</button>
+                </div>
+              </div>
+              <div class="actions debrief-tools">
+                <button type="button" id="copytranscript" class="quiet">Copy transcript</button>
+                <button type="button" id="copyreview" class="quiet">Copy full review</button>
+                <button id="mp3" class="quiet">Consultation MP3</button>
+              </div>
+              <p id="mp3status" role="status" class="meta"></p>
+              <audio id="mp3player" controls hidden></audio>
+              <div id="report"></div>
+            </div>
+
+            <!-- Transcript Panel -->
+            <details class="card transcript-card" id="transcript" open hidden>
+              <summary>Consultation transcript</summary>
+              <div id="turns" class="chat-log"></div>
+            </details>
+
+            <!-- Full Marking Scheme & Actor Brief -->
+            <details class="card scheme-card" id="fullcase" open hidden>
+              <summary>Full marking scheme &amp; actor brief</summary>
+              <div id="fullcasebody"></div>
+            </details>
+          </div>
+
+          <!-- Right Sticky Inspector Column: Brief + Prep Notes -->
+          <div class="inspector-col">
+            <details id="notes" class="card inspector-card" open>
+              <summary>Doctor’s notes · Candidate record</summary>
+              <article id="brief"></article>
+            </details>
+
+            <details id="scratchpad" class="card inspector-card" open>
+              <summary>My prep notes (scratchpad)</summary>
+              <textarea id="jotting" rows="7" placeholder="Jot down opening plan, red flags, ICE, differentials, or management reminders…"></textarea>
+            </details>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="library" hidden>
+      <header class="page-head">
+        <div>
+          <div class="eyebrow">Station bank</div>
+          <h1>Station list</h1>
+        </div>
+      </header>
+      <div class="card">
+        <div class="row filter-row">
+          <input id="libsearch" autocomplete="off" placeholder="Search by topic, diagnosis, patient name, or number…">
+          <select id="libfilter" aria-label="Filter stations">
+            <option value="all">All remote</option>
+            <option value="unseen">Unseen only</option>
+            <option value="done">Completed</option>
+            <option value="telephone">Telephone only</option>
+            <option value="video">Video only</option>
+          </select>
+        </div>
+        <p id="libcount" class="meta"></p>
+      </div>
+      <div id="liblist"></div>
+    </section>
+
+    <section id="history" hidden>
+      <header class="page-head">
+        <div>
+          <div class="eyebrow">Your practice</div>
+          <h1>Station history</h1>
+        </div>
+      </header>
+      <div id="progress" class="card"></div>
+      <div class="actions"><label class="check"><input type="checkbox" id="safetyonly"> Show safety-flagged stations only</label></div>
+      <div id="past"></div>
+    </section>
+
+    <section id="setup" hidden>
+      <header class="page-head">
+        <div>
+          <div class="eyebrow">SCA Studio</div>
+          <h1>Connection &amp; audio</h1>
+        </div>
+      </header>
+      <div class="card">
+        <div class="row"><h3>ChatGPT connection</h3><b id="account">Disconnected</b></div>
+        <p>Your plan can power patient replies and examiner feedback. Only fictional station material and consultation text are sent.</p>
+        <div class="actions">
+          <button class="primary" id="connect">Sign in with ChatGPT</button>
+          <button id="cancel" hidden>Cancel sign-in</button>
+          <button id="refresh">Refresh connection</button>
+          <button id="usage">Open usage settings</button>
+        </div>
+        <label for="model">Model available with your plan</label>
+        <select id="model"></select>
+        <label class="check"><input type="checkbox" id="cap"> I have switched off credit use for apps or set SCA Studio’s weekly app limit below 100% in ChatGPT.</label>
+      </div>
+      <div class="card">
+        <h3>Local sound check &amp; defaults</h3>
+        <label class="check"><input type="checkbox" id="protectPlayback"> Noisy room — let the patient finish each reply (local mode). Use Interrupt patient (or Esc) to speak sooner.</label>
+        <label for="recogniser">Local speech recognition</label>
+        <select id="recogniser">
+          <option value="base.en">Faster English</option>
+          <option value="small">Original recogniser</option>
+        </select>
+        <label for="voice">Default patient voice for stations</label>
+        <select id="voice">
+          <option value="auto">Voice from case (recommended)</option>
+          <option value="bf_emma">Always Emma</option>
+          <option value="bm_george">Always George</option>
+          <option value="bf_alice">Always Alice</option>
+          <option value="bm_daniel">Always Daniel</option>
+        </select>
+        <p>Preview a local voice (does not change your station default), then say a short sentence to test your microphone.</p>
+        <div class="actions">
+          <select id="sampleVoice" aria-label="Sample preview voice">
+            <option value="bf_emma">Preview: Emma</option>
+            <option value="bm_george">Preview: George</option>
+            <option value="bf_alice">Preview: Alice</option>
+            <option value="bm_daniel">Preview: Daniel</option>
+          </select>
+          <button id="sample">Play sample</button>
+          <button id="testmic">Test microphone</button>
+        </div>
+        <p id="testresult" aria-live="polite"></p>
+      </div>
+    </section>
+  </main>
+  <script src="audio.js"></script>
+  <script src="recorder.js"></script>
+  <script src="ui.js"></script>
+</body>
+</html>

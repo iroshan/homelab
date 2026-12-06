@@ -26720,6 +26720,20 @@ async function handle(op, a = {}) {
       save(true);
       return state2();
     }
+    case "pause": {
+      const s = current();
+      if (!s || s.id !== a.id || s.stage !== "live") return state2();
+      firstVoice = null;
+      activeCall?.abort();
+      closeLiveGemini();
+      speech.speak.cancelQueued("reply");
+      if (s.pending) deliver(s, s.pending.id, s.pending.count, true);
+      s.remaining = Math.max(0, s.deadline - Date.now());
+      s.liveHeartbeat = Date.now();
+      s.stage = "paused";
+      save(true);
+      return state2();
+    }
     case "end": {
       const s = current();
       if (s?.id !== a.id || !["live", "paused"].includes(s?.stage)) return state2();
@@ -27281,7 +27295,7 @@ data: ${JSON.stringify(pendingAuth)}
           html = html.replace("media-src 'self' data:", "media-src 'self' data: blob:");
           content = Buffer.from(html, "utf8");
         }
-        res.writeHead(200, { "Content-Type": MIME[import_node_path6.default.extname(name)] || "application/octet-stream", "Cache-Control": name === "index.html" ? "no-cache" : "public, max-age=300" });
+        res.writeHead(200, { "Content-Type": MIME[import_node_path6.default.extname(name)] || "application/octet-stream", "Cache-Control": "no-cache" });
         res.end(content);
         return;
       }
