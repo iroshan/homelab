@@ -1,5 +1,6 @@
 (() => {
   const expiredListeners = new Set();
+  const episodeListeners = new Set();
   let authBanner = null;
 
   function hideAuthBanner() {
@@ -63,6 +64,12 @@
       } catch {}
     });
     es.addEventListener('auth-done', hideAuthBanner);
+    es.addEventListener('episode-update', (ev) => {
+      try {
+        const info = JSON.parse(ev.data);
+        for (const fn of episodeListeners) { try { fn(info); } catch {} }
+      } catch {}
+    });
   }
   connectEvents();
 
@@ -70,6 +77,10 @@
     isWeb: true,
     onExpired(fn) {
       expiredListeners.add(fn);
+    },
+    onEpisodeEvent(fn) {
+      episodeListeners.add(fn);
+      return () => episodeListeners.delete(fn);
     },
     async call(op, args = {}) {
       if (op === 'audioChunk') {

@@ -13,6 +13,7 @@
     <nav>
       <button data-nav="practice" class="selected">Practice room</button>
       <button data-nav="library">Station list</button>
+      <button data-nav="episodes" id="navEpisodes">Audio Episodes <span id="epQueueBadge" class="tab-badge" hidden></span></button>
       <button data-nav="ingest" id="navIngest">Add case</button>
       <button data-nav="history">Station history</button>
       <button data-nav="setup">Connection &amp; audio</button>
@@ -231,6 +232,7 @@
                 <button type="button" id="copytranscript" class="quiet">Copy transcript</button>
                 <button type="button" id="copyreview" class="quiet">Copy full review</button>
                 <button id="mp3" class="quiet">Consultation MP3</button>
+                <button type="button" id="debriefEpisode" class="quiet">Teaching Episode</button>
               </div>
               <p id="mp3status" role="status" class="meta"></p>
               <audio id="mp3player" controls hidden></audio>
@@ -351,6 +353,25 @@
               <textarea id="jotting" rows="7" placeholder="Jot down opening plan, red flags, ICE, differentials, or management reminders…"></textarea>
             </details>
 
+            <details id="handbookCard" class="card inspector-card handbook-card">
+              <summary>SCA Master Plan · Pocket Card</summary>
+              <div class="handbook-body">
+                <p class="hb-seq"><strong>Sequence:</strong> PRIME → PATIENT → DOCTOR → HINGE → SHARE → COMPLETE</p>
+                <p class="hb-meta"><strong>Priorities:</strong> SAFETY → RESPONSIVENESS → MANAGEMENT → COMPLEXITY → FLUENCY → STAMINA</p>
+                <p class="hb-alert"><strong>Safety Override:</strong> Risk appears → STOP → CLARIFY → DECIDE</p>
+                <ul>
+                  <li><strong>PRIME:</strong> Likely problem | Must not miss | Trap | Patient barrier + hinge</li>
+                  <li><strong>PATIENT:</strong> Story, why now, impact, fear, hope (One Breath, One Question)</li>
+                  <li><strong>DOCTOR:</strong> Utility test + acute safety check when red flags emerge</li>
+                  <li><strong>HINGE:</strong> Likely cause → danger/uncertainty left → hinge finding → urgency</li>
+                  <li><strong>SHARE:</strong> Plan A + why → pause → find barrier → agree safe adapted plan</li>
+                  <li><strong>COMPLETE (8-pt):</strong> Today, owner, when, results, interim, follow-up, failure plan, safety net</li>
+                </ul>
+                <p class="hb-meta"><strong>Pathways:</strong> Results (Result → Reaction → Meaning → Assess → Analysis → Action → Readdress) · Requests (Request → Why → Risk → View → Alternative → Contingency)</p>
+                <p class="hb-meta"><strong>Complexity Test:</strong> What did I do differently because this was THIS person? (Medication, Comorbidity, Uncertainty, Psychological, Social/work, Vulnerability, Systems)</p>
+              </div>
+            </details>
+
             <div id="coachCard" class="card coach-card" hidden>
               <div class="row">
                 <div>
@@ -393,6 +414,204 @@
         <p id="libcount" class="meta"></p>
       </div>
       <div id="liblist"></div>
+    </section>
+
+    <section id="episodes" hidden>
+      <header class="page-head">
+        <div>
+          <div class="eyebrow">SCA Master Producer · Multi-Speaker Audio</div>
+          <h1>Audio Episodes Studio</h1>
+        </div>
+        <div class="ep-subtabs">
+          <button type="button" data-ep-tab="workbench" id="epTabWorkbench" class="selected">Producer Workbench</button>
+          <button type="button" data-ep-tab="library" id="epTabLibrary">Episode Library <span id="epLibCount" class="tab-badge">0</span></button>
+          <button type="button" data-ep-tab="batch" id="epTabBatch">Batch Queue <span id="epBatchCount" class="tab-badge" hidden>0</span></button>
+        </div>
+      </header>
+
+      <!-- Sub-tab 1: Producer Workbench -->
+      <div id="epPaneWorkbench">
+        <div class="card">
+          <div class="ep-source-row">
+            <div class="tutor-mode-group">
+              <button type="button" id="epSrcStation" class="selected">From Station Bank</button>
+              <button type="button" id="epSrcPaste">Paste / Upload Script</button>
+              <button type="button" id="epSrcRawCase">From Raw Case Text</button>
+            </div>
+            <span id="epStatusMsg" class="meta" aria-live="polite" style="margin:0"></span>
+          </div>
+
+          <div id="epStationPicker" class="ep-grid-opts" style="margin-top:12px">
+            <div>
+              <label for="epStationSearch">Filter station</label>
+              <input id="epStationSearch" autocomplete="off" placeholder="Search by number, topic, or patient…">
+            </div>
+            <div>
+              <label for="epStationSelect">Station</label>
+              <select id="epStationSelect"></select>
+            </div>
+          </div>
+
+          <div id="epRawCaseBox" hidden style="margin-top:12px">
+            <label for="epRawCaseText">Raw case material (brief, actor notes, marking points)</label>
+            <textarea id="epRawCaseText" rows="6" placeholder="Paste raw SCA case notes here to produce a complete Parts A–D episode script…"></textarea>
+          </div>
+
+          <div class="ep-grid-opts" style="margin-top:12px">
+            <div>
+              <label for="epMode">Episode Mode</label>
+              <select id="epMode">
+                <option value="full">Full Consultation + Teaching (~18–21 min)</option>
+                <option value="short">Short / Core (~12–15 min)</option>
+                <option value="extended">Extended Masterclass (~25–30 min)</option>
+                <option value="exam">Exam Practice (No Spoilers)</option>
+                <option value="consult_only">Consultation Only (Clean Role-Play)</option>
+              </select>
+            </div>
+            <div>
+              <label for="epProvider">Script Producer AI</label>
+              <select id="epProvider">
+                <option value="vertex">Vertex AI · Gemini 3.1 Pro + Search (GCP Credits)</option>
+                <option value="auto">Auto (Vertex → ChatGPT → OpenAI → Gemini)</option>
+                <option value="chatgpt">ChatGPT Subscription ($0 extra)</option>
+                <option value="openai">OpenAI API</option>
+                <option value="gemini">Google AI Studio Gemini API</option>
+              </select>
+            </div>
+            <div>
+              <label for="epTtsEngine">Audio TTS Engine</label>
+              <select id="epTtsEngine">
+                <option value="gemini_flash">Gemini 2.5 Flash TTS (Default · GCP Credits)</option>
+                <option value="gemini_pro">Gemini 2.5 Pro TTS (Maximum acting · GCP Credits)</option>
+                <option value="chirp_hd">Chirp 3 HD UK (Per-line · GCP Credits)</option>
+              </select>
+            </div>
+            <div>
+              <label for="epFormats">Export Format</label>
+              <select id="epFormats">
+                <option value="m4b,mp3">M4B + MP3 (Chaptered)</option>
+                <option value="m4b">M4B Audiobook only</option>
+                <option value="mp3">MP3 only</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="actions" style="margin-top:14px">
+            <button type="button" id="epGenScriptBtn" class="primary btn-lg">Generate Script</button>
+            <button type="button" id="epImportBtn" class="primary btn-lg" hidden>Validate &amp; Load Script</button>
+            <label class="file-pick" id="epUploadLabel" hidden>Load .txt script<input type="file" id="epUploadFile" accept=".txt,.md,text/plain,text/markdown" hidden></label>
+            <button type="button" id="epAutoFixBtn" class="ctrl-warn" hidden>AI Auto-Fix Audit Issues</button>
+            <button type="button" id="epSaveScriptBtn" class="quiet" hidden>Save &amp; Re-audit</button>
+            <button type="button" id="epRenderBtn" class="primary" hidden>Render Audio</button>
+            <button type="button" id="epNewDraftBtn" class="quiet" hidden>Clear / New</button>
+          </div>
+        </div>
+
+        <div id="epAuditCard" class="card" hidden>
+          <div class="row">
+            <h3 id="epEditorTitle" style="margin:0">Episode Script</h3>
+            <div id="epAuditBadges" class="tags"></div>
+          </div>
+          <div id="epAuditDetails" class="ep-audit-list" hidden></div>
+
+          <div class="ep-editor-tabs" style="margin-top:12px">
+            <button type="button" id="epShowScriptBtn" class="selected">Audio Script (.txt)</button>
+            <button type="button" id="epShowNotesBtn">Producer Notes (.md)</button>
+            <span id="epActiveEpisodeLinks" class="ep-dl-links"></span>
+          </div>
+
+          <textarea id="epScriptArea" rows="18" class="mono-area" placeholder="Episode script with # CHAPTER: headers and [HOST_1] / [DOCTOR] / [PATIENT_F] lines…"></textarea>
+          <textarea id="epNotesArea" rows="14" class="mono-area" hidden placeholder="Producer verification notes, UK NICE/CKS citations, and 5-question Part B audit…"></textarea>
+        </div>
+      </div>
+
+      <!-- Sub-tab 2: Episode Library & Chapter Player -->
+      <div id="epPaneLibrary" hidden>
+        <div id="epPlayerCard" class="card ep-player-card" hidden>
+          <div class="row">
+            <div>
+              <div class="eyebrow" id="epPlayMeta">Now Playing</div>
+              <h2 id="epPlayTitle" style="margin:2px 0 4px">Episode</h2>
+              <span id="epActiveChapter" class="pill video">Chapter 1</span>
+            </div>
+            <div class="actions" style="margin:0">
+              <div class="ep-speed-group">
+                <button type="button" class="quiet ep-speed selected" data-rate="1">1×</button>
+                <button type="button" class="quiet ep-speed" data-rate="1.25">1.25×</button>
+                <button type="button" class="quiet ep-speed" data-rate="1.5">1.5×</button>
+              </div>
+              <button type="button" id="epPlayEditBtn" class="quiet">Edit Script</button>
+            </div>
+          </div>
+          <audio id="epPlayer" controls preload="metadata" style="width:100%;margin-top:12px"></audio>
+          <div id="epPlayDownloads" class="actions" style="margin-top:10px"></div>
+          <div id="epChapterList" class="ep-chapters"></div>
+        </div>
+
+        <div class="card">
+          <div class="row filter-row">
+            <input id="epLibSearch" autocomplete="off" placeholder="Search episodes by title, station number, or domain…">
+            <select id="epLibFilter" aria-label="Filter episodes">
+              <option value="all">All episodes</option>
+              <option value="ready">Audio ready</option>
+              <option value="script">Script only</option>
+            </select>
+          </div>
+          <p id="epLibSummary" class="meta"></p>
+          <div id="epLibraryList"></div>
+        </div>
+      </div>
+
+      <!-- Sub-tab 3: Batch Queue on Oracle main -->
+      <div id="epPaneBatch" hidden>
+        <div class="card">
+          <div class="row">
+            <div>
+              <h3 style="margin:0">Batch Queue Builder</h3>
+              <p class="meta" style="margin:4px 0 0">Queue multiple stations for serial background script generation and TTS rendering on Oracle main.</p>
+            </div>
+            <div class="actions" style="margin:0">
+              <button type="button" id="epBatchSelectShown" class="quiet">Select shown</button>
+              <button type="button" id="epBatchClearSel" class="quiet">Clear selection</button>
+            </div>
+          </div>
+          <div class="row filter-row" style="margin-top:10px">
+            <input id="epBatchSearch" autocomplete="off" placeholder="Search stations to queue…">
+            <select id="epBatchFilter">
+              <option value="no_episode">No episode yet</option>
+              <option value="all">All remote</option>
+              <option value="unseen">Unseen stations</option>
+              <option value="done">Completed stations</option>
+              <option value="custom">Custom stations</option>
+            </select>
+            <select id="epBatchAction">
+              <option value="script_and_render">Generate Script + Render Audio</option>
+              <option value="script_only">Generate Script Only</option>
+            </select>
+          </div>
+          <div id="epBatchPicker" class="ep-batch-picker"></div>
+          <div class="actions" style="margin-top:12px">
+            <button type="button" id="epBatchAddBtn" class="primary">Add Selected to Queue (0)</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="row">
+            <h3 style="margin:0">Background Queue</h3>
+            <div class="actions" style="margin:0">
+              <button type="button" id="epQueuePauseBtn" class="ctrl-warn">Pause Queue</button>
+              <button type="button" id="epQueueCancelBtn" class="ctrl-danger">Cancel Active</button>
+              <button type="button" id="epQueueRetryBtn" class="quiet">Retry Failed</button>
+              <button type="button" id="epQueueClearDoneBtn" class="quiet">Clear Finished</button>
+            </div>
+          </div>
+          <div id="epQueueList" style="margin-top:12px"></div>
+          <details class="sub-details" style="margin-top:12px">
+            <summary>Worker logs</summary>
+            <pre id="epQueueLogs" class="ep-logs"></pre>
+          </details>
+        </div>
+      </div>
     </section>
 
     <section id="ingest" hidden>

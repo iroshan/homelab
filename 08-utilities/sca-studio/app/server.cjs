@@ -87,54 +87,54 @@ var require_polyfills = __commonJS({
     }
     var chdir;
     module2.exports = patch;
-    function patch(fs4) {
+    function patch(fs5) {
       if (constants3.hasOwnProperty("O_SYMLINK") && process.version.match(/^v0\.6\.[0-2]|^v0\.5\./)) {
-        patchLchmod(fs4);
+        patchLchmod(fs5);
       }
-      if (!fs4.lutimes) {
-        patchLutimes(fs4);
+      if (!fs5.lutimes) {
+        patchLutimes(fs5);
       }
-      fs4.chown = chownFix(fs4.chown);
-      fs4.fchown = chownFix(fs4.fchown);
-      fs4.lchown = chownFix(fs4.lchown);
-      fs4.chmod = chmodFix(fs4.chmod);
-      fs4.fchmod = chmodFix(fs4.fchmod);
-      fs4.lchmod = chmodFix(fs4.lchmod);
-      fs4.chownSync = chownFixSync(fs4.chownSync);
-      fs4.fchownSync = chownFixSync(fs4.fchownSync);
-      fs4.lchownSync = chownFixSync(fs4.lchownSync);
-      fs4.chmodSync = chmodFixSync(fs4.chmodSync);
-      fs4.fchmodSync = chmodFixSync(fs4.fchmodSync);
-      fs4.lchmodSync = chmodFixSync(fs4.lchmodSync);
-      fs4.stat = statFix(fs4.stat);
-      fs4.fstat = statFix(fs4.fstat);
-      fs4.lstat = statFix(fs4.lstat);
-      fs4.statSync = statFixSync(fs4.statSync);
-      fs4.fstatSync = statFixSync(fs4.fstatSync);
-      fs4.lstatSync = statFixSync(fs4.lstatSync);
-      if (fs4.chmod && !fs4.lchmod) {
-        fs4.lchmod = function(path6, mode, cb) {
+      fs5.chown = chownFix(fs5.chown);
+      fs5.fchown = chownFix(fs5.fchown);
+      fs5.lchown = chownFix(fs5.lchown);
+      fs5.chmod = chmodFix(fs5.chmod);
+      fs5.fchmod = chmodFix(fs5.fchmod);
+      fs5.lchmod = chmodFix(fs5.lchmod);
+      fs5.chownSync = chownFixSync(fs5.chownSync);
+      fs5.fchownSync = chownFixSync(fs5.fchownSync);
+      fs5.lchownSync = chownFixSync(fs5.lchownSync);
+      fs5.chmodSync = chmodFixSync(fs5.chmodSync);
+      fs5.fchmodSync = chmodFixSync(fs5.fchmodSync);
+      fs5.lchmodSync = chmodFixSync(fs5.lchmodSync);
+      fs5.stat = statFix(fs5.stat);
+      fs5.fstat = statFix(fs5.fstat);
+      fs5.lstat = statFix(fs5.lstat);
+      fs5.statSync = statFixSync(fs5.statSync);
+      fs5.fstatSync = statFixSync(fs5.fstatSync);
+      fs5.lstatSync = statFixSync(fs5.lstatSync);
+      if (fs5.chmod && !fs5.lchmod) {
+        fs5.lchmod = function(path7, mode, cb) {
           if (cb) process.nextTick(cb);
         };
-        fs4.lchmodSync = function() {
+        fs5.lchmodSync = function() {
         };
       }
-      if (fs4.chown && !fs4.lchown) {
-        fs4.lchown = function(path6, uid, gid, cb) {
+      if (fs5.chown && !fs5.lchown) {
+        fs5.lchown = function(path7, uid, gid, cb) {
           if (cb) process.nextTick(cb);
         };
-        fs4.lchownSync = function() {
+        fs5.lchownSync = function() {
         };
       }
       if (platform === "win32") {
-        fs4.rename = typeof fs4.rename !== "function" ? fs4.rename : (function(fs$rename) {
+        fs5.rename = typeof fs5.rename !== "function" ? fs5.rename : (function(fs$rename) {
           function rename2(from, to, cb) {
             var start2 = Date.now();
             var backoff = 0;
             fs$rename(from, to, function CB(er) {
               if (er && (er.code === "EACCES" || er.code === "EPERM" || er.code === "EBUSY") && Date.now() - start2 < 6e4) {
                 setTimeout(function() {
-                  fs4.stat(to, function(stater, st) {
+                  fs5.stat(to, function(stater, st) {
                     if (stater && stater.code === "ENOENT")
                       fs$rename(from, to, CB);
                     else
@@ -150,9 +150,9 @@ var require_polyfills = __commonJS({
           }
           if (Object.setPrototypeOf) Object.setPrototypeOf(rename2, fs$rename);
           return rename2;
-        })(fs4.rename);
+        })(fs5.rename);
       }
-      fs4.read = typeof fs4.read !== "function" ? fs4.read : (function(fs$read) {
+      fs5.read = typeof fs5.read !== "function" ? fs5.read : (function(fs$read) {
         function read(fd, buffer, offset, length, position, callback_) {
           var callback;
           if (callback_ && typeof callback_ === "function") {
@@ -160,22 +160,22 @@ var require_polyfills = __commonJS({
             callback = function(er, _, __) {
               if (er && er.code === "EAGAIN" && eagCounter < 10) {
                 eagCounter++;
-                return fs$read.call(fs4, fd, buffer, offset, length, position, callback);
+                return fs$read.call(fs5, fd, buffer, offset, length, position, callback);
               }
               callback_.apply(this, arguments);
             };
           }
-          return fs$read.call(fs4, fd, buffer, offset, length, position, callback);
+          return fs$read.call(fs5, fd, buffer, offset, length, position, callback);
         }
         if (Object.setPrototypeOf) Object.setPrototypeOf(read, fs$read);
         return read;
-      })(fs4.read);
-      fs4.readSync = typeof fs4.readSync !== "function" ? fs4.readSync : /* @__PURE__ */ (function(fs$readSync) {
+      })(fs5.read);
+      fs5.readSync = typeof fs5.readSync !== "function" ? fs5.readSync : /* @__PURE__ */ (function(fs$readSync) {
         return function(fd, buffer, offset, length, position) {
           var eagCounter = 0;
           while (true) {
             try {
-              return fs$readSync.call(fs4, fd, buffer, offset, length, position);
+              return fs$readSync.call(fs5, fd, buffer, offset, length, position);
             } catch (er) {
               if (er.code === "EAGAIN" && eagCounter < 10) {
                 eagCounter++;
@@ -185,11 +185,11 @@ var require_polyfills = __commonJS({
             }
           }
         };
-      })(fs4.readSync);
-      function patchLchmod(fs5) {
-        fs5.lchmod = function(path6, mode, callback) {
-          fs5.open(
-            path6,
+      })(fs5.readSync);
+      function patchLchmod(fs6) {
+        fs6.lchmod = function(path7, mode, callback) {
+          fs6.open(
+            path7,
             constants3.O_WRONLY | constants3.O_SYMLINK,
             mode,
             function(err, fd) {
@@ -197,80 +197,80 @@ var require_polyfills = __commonJS({
                 if (callback) callback(err);
                 return;
               }
-              fs5.fchmod(fd, mode, function(err2) {
-                fs5.close(fd, function(err22) {
+              fs6.fchmod(fd, mode, function(err2) {
+                fs6.close(fd, function(err22) {
                   if (callback) callback(err2 || err22);
                 });
               });
             }
           );
         };
-        fs5.lchmodSync = function(path6, mode) {
-          var fd = fs5.openSync(path6, constants3.O_WRONLY | constants3.O_SYMLINK, mode);
+        fs6.lchmodSync = function(path7, mode) {
+          var fd = fs6.openSync(path7, constants3.O_WRONLY | constants3.O_SYMLINK, mode);
           var threw = true;
           var ret;
           try {
-            ret = fs5.fchmodSync(fd, mode);
+            ret = fs6.fchmodSync(fd, mode);
             threw = false;
           } finally {
             if (threw) {
               try {
-                fs5.closeSync(fd);
+                fs6.closeSync(fd);
               } catch (er) {
               }
             } else {
-              fs5.closeSync(fd);
+              fs6.closeSync(fd);
             }
           }
           return ret;
         };
       }
-      function patchLutimes(fs5) {
-        if (constants3.hasOwnProperty("O_SYMLINK") && fs5.futimes) {
-          fs5.lutimes = function(path6, at, mt, cb) {
-            fs5.open(path6, constants3.O_SYMLINK, function(er, fd) {
+      function patchLutimes(fs6) {
+        if (constants3.hasOwnProperty("O_SYMLINK") && fs6.futimes) {
+          fs6.lutimes = function(path7, at, mt, cb) {
+            fs6.open(path7, constants3.O_SYMLINK, function(er, fd) {
               if (er) {
                 if (cb) cb(er);
                 return;
               }
-              fs5.futimes(fd, at, mt, function(er2) {
-                fs5.close(fd, function(er22) {
+              fs6.futimes(fd, at, mt, function(er2) {
+                fs6.close(fd, function(er22) {
                   if (cb) cb(er2 || er22);
                 });
               });
             });
           };
-          fs5.lutimesSync = function(path6, at, mt) {
-            var fd = fs5.openSync(path6, constants3.O_SYMLINK);
+          fs6.lutimesSync = function(path7, at, mt) {
+            var fd = fs6.openSync(path7, constants3.O_SYMLINK);
             var ret;
             var threw = true;
             try {
-              ret = fs5.futimesSync(fd, at, mt);
+              ret = fs6.futimesSync(fd, at, mt);
               threw = false;
             } finally {
               if (threw) {
                 try {
-                  fs5.closeSync(fd);
+                  fs6.closeSync(fd);
                 } catch (er) {
                 }
               } else {
-                fs5.closeSync(fd);
+                fs6.closeSync(fd);
               }
             }
             return ret;
           };
-        } else if (fs5.futimes) {
-          fs5.lutimes = function(_a5, _b, _c, cb) {
+        } else if (fs6.futimes) {
+          fs6.lutimes = function(_a5, _b, _c, cb) {
             if (cb) process.nextTick(cb);
           };
-          fs5.lutimesSync = function() {
+          fs6.lutimesSync = function() {
           };
         }
       }
       function chmodFix(orig) {
         if (!orig) return orig;
         return function(target, mode, cb) {
-          return orig.call(fs4, target, mode, function(er) {
+          return orig.call(fs5, target, mode, function(er) {
             if (chownErOk(er)) er = null;
             if (cb) cb.apply(this, arguments);
           });
@@ -280,7 +280,7 @@ var require_polyfills = __commonJS({
         if (!orig) return orig;
         return function(target, mode) {
           try {
-            return orig.call(fs4, target, mode);
+            return orig.call(fs5, target, mode);
           } catch (er) {
             if (!chownErOk(er)) throw er;
           }
@@ -289,7 +289,7 @@ var require_polyfills = __commonJS({
       function chownFix(orig) {
         if (!orig) return orig;
         return function(target, uid, gid, cb) {
-          return orig.call(fs4, target, uid, gid, function(er) {
+          return orig.call(fs5, target, uid, gid, function(er) {
             if (chownErOk(er)) er = null;
             if (cb) cb.apply(this, arguments);
           });
@@ -299,7 +299,7 @@ var require_polyfills = __commonJS({
         if (!orig) return orig;
         return function(target, uid, gid) {
           try {
-            return orig.call(fs4, target, uid, gid);
+            return orig.call(fs5, target, uid, gid);
           } catch (er) {
             if (!chownErOk(er)) throw er;
           }
@@ -319,13 +319,13 @@ var require_polyfills = __commonJS({
             }
             if (cb) cb.apply(this, arguments);
           }
-          return options ? orig.call(fs4, target, options, callback) : orig.call(fs4, target, callback);
+          return options ? orig.call(fs5, target, options, callback) : orig.call(fs5, target, callback);
         };
       }
       function statFixSync(orig) {
         if (!orig) return orig;
         return function(target, options) {
-          var stats = options ? orig.call(fs4, target, options) : orig.call(fs4, target);
+          var stats = options ? orig.call(fs5, target, options) : orig.call(fs5, target);
           if (stats) {
             if (stats.uid < 0) stats.uid += 4294967296;
             if (stats.gid < 0) stats.gid += 4294967296;
@@ -354,16 +354,16 @@ var require_legacy_streams = __commonJS({
   "chatgpt-devkit/node_modules/graceful-fs/legacy-streams.js"(exports2, module2) {
     var Stream2 = require("stream").Stream;
     module2.exports = legacy;
-    function legacy(fs4) {
+    function legacy(fs5) {
       return {
         ReadStream,
         WriteStream
       };
-      function ReadStream(path6, options) {
-        if (!(this instanceof ReadStream)) return new ReadStream(path6, options);
+      function ReadStream(path7, options) {
+        if (!(this instanceof ReadStream)) return new ReadStream(path7, options);
         Stream2.call(this);
         var self = this;
-        this.path = path6;
+        this.path = path7;
         this.fd = null;
         this.readable = true;
         this.paused = false;
@@ -397,7 +397,7 @@ var require_legacy_streams = __commonJS({
           });
           return;
         }
-        fs4.open(this.path, this.flags, this.mode, function(err, fd) {
+        fs5.open(this.path, this.flags, this.mode, function(err, fd) {
           if (err) {
             self.emit("error", err);
             self.readable = false;
@@ -408,10 +408,10 @@ var require_legacy_streams = __commonJS({
           self._read();
         });
       }
-      function WriteStream(path6, options) {
-        if (!(this instanceof WriteStream)) return new WriteStream(path6, options);
+      function WriteStream(path7, options) {
+        if (!(this instanceof WriteStream)) return new WriteStream(path7, options);
         Stream2.call(this);
-        this.path = path6;
+        this.path = path7;
         this.fd = null;
         this.writable = true;
         this.flags = "w";
@@ -436,7 +436,7 @@ var require_legacy_streams = __commonJS({
         this.busy = false;
         this._queue = [];
         if (this.fd === null) {
-          this._open = fs4.open;
+          this._open = fs5.open;
           this._queue.push([this._open, this.path, this.flags, this.mode, void 0]);
           this.flush();
         }
@@ -471,7 +471,7 @@ var require_clone = __commonJS({
 // chatgpt-devkit/node_modules/graceful-fs/graceful-fs.js
 var require_graceful_fs = __commonJS({
   "chatgpt-devkit/node_modules/graceful-fs/graceful-fs.js"(exports2, module2) {
-    var fs4 = require("fs");
+    var fs5 = require("fs");
     var polyfills = require_polyfills();
     var legacy = require_legacy_streams();
     var clone = require_clone();
@@ -503,12 +503,12 @@ var require_graceful_fs = __commonJS({
         m = "GFS4: " + m.split(/\n/).join("\nGFS4: ");
         console.error(m);
       };
-    if (!fs4[gracefulQueue]) {
+    if (!fs5[gracefulQueue]) {
       queue = global[gracefulQueue] || [];
-      publishQueue(fs4, queue);
-      fs4.close = (function(fs$close) {
+      publishQueue(fs5, queue);
+      fs5.close = (function(fs$close) {
         function close(fd, cb) {
-          return fs$close.call(fs4, fd, function(err) {
+          return fs$close.call(fs5, fd, function(err) {
             if (!err) {
               resetQueue();
             }
@@ -520,48 +520,48 @@ var require_graceful_fs = __commonJS({
           value: fs$close
         });
         return close;
-      })(fs4.close);
-      fs4.closeSync = (function(fs$closeSync) {
+      })(fs5.close);
+      fs5.closeSync = (function(fs$closeSync) {
         function closeSync(fd) {
-          fs$closeSync.apply(fs4, arguments);
+          fs$closeSync.apply(fs5, arguments);
           resetQueue();
         }
         Object.defineProperty(closeSync, previousSymbol, {
           value: fs$closeSync
         });
         return closeSync;
-      })(fs4.closeSync);
+      })(fs5.closeSync);
       if (/\bgfs4\b/i.test(process.env.NODE_DEBUG || "")) {
         process.on("exit", function() {
-          debug(fs4[gracefulQueue]);
-          require("assert").equal(fs4[gracefulQueue].length, 0);
+          debug(fs5[gracefulQueue]);
+          require("assert").equal(fs5[gracefulQueue].length, 0);
         });
       }
     }
     var queue;
     if (!global[gracefulQueue]) {
-      publishQueue(global, fs4[gracefulQueue]);
+      publishQueue(global, fs5[gracefulQueue]);
     }
-    module2.exports = patch(clone(fs4));
-    if (process.env.TEST_GRACEFUL_FS_GLOBAL_PATCH && !fs4.__patched) {
-      module2.exports = patch(fs4);
-      fs4.__patched = true;
+    module2.exports = patch(clone(fs5));
+    if (process.env.TEST_GRACEFUL_FS_GLOBAL_PATCH && !fs5.__patched) {
+      module2.exports = patch(fs5);
+      fs5.__patched = true;
     }
-    function patch(fs5) {
-      polyfills(fs5);
-      fs5.gracefulify = patch;
-      fs5.createReadStream = createReadStream;
-      fs5.createWriteStream = createWriteStream;
-      var fs$readFile = fs5.readFile;
-      fs5.readFile = readFile;
-      function readFile(path6, options, cb) {
+    function patch(fs6) {
+      polyfills(fs6);
+      fs6.gracefulify = patch;
+      fs6.createReadStream = createReadStream;
+      fs6.createWriteStream = createWriteStream;
+      var fs$readFile = fs6.readFile;
+      fs6.readFile = readFile;
+      function readFile(path7, options, cb) {
         if (typeof options === "function")
           cb = options, options = null;
-        return go$readFile(path6, options, cb);
-        function go$readFile(path7, options2, cb2, startTime) {
-          return fs$readFile(path7, options2, function(err) {
+        return go$readFile(path7, options, cb);
+        function go$readFile(path8, options2, cb2, startTime) {
+          return fs$readFile(path8, options2, function(err) {
             if (err && (err.code === "EMFILE" || err.code === "ENFILE"))
-              enqueue([go$readFile, [path7, options2, cb2], err, startTime || Date.now(), Date.now()]);
+              enqueue([go$readFile, [path8, options2, cb2], err, startTime || Date.now(), Date.now()]);
             else {
               if (typeof cb2 === "function")
                 cb2.apply(this, arguments);
@@ -569,16 +569,16 @@ var require_graceful_fs = __commonJS({
           });
         }
       }
-      var fs$writeFile = fs5.writeFile;
-      fs5.writeFile = writeFile;
-      function writeFile(path6, data2, options, cb) {
+      var fs$writeFile = fs6.writeFile;
+      fs6.writeFile = writeFile;
+      function writeFile(path7, data2, options, cb) {
         if (typeof options === "function")
           cb = options, options = null;
-        return go$writeFile(path6, data2, options, cb);
-        function go$writeFile(path7, data3, options2, cb2, startTime) {
-          return fs$writeFile(path7, data3, options2, function(err) {
+        return go$writeFile(path7, data2, options, cb);
+        function go$writeFile(path8, data3, options2, cb2, startTime) {
+          return fs$writeFile(path8, data3, options2, function(err) {
             if (err && (err.code === "EMFILE" || err.code === "ENFILE"))
-              enqueue([go$writeFile, [path7, data3, options2, cb2], err, startTime || Date.now(), Date.now()]);
+              enqueue([go$writeFile, [path8, data3, options2, cb2], err, startTime || Date.now(), Date.now()]);
             else {
               if (typeof cb2 === "function")
                 cb2.apply(this, arguments);
@@ -586,17 +586,17 @@ var require_graceful_fs = __commonJS({
           });
         }
       }
-      var fs$appendFile = fs5.appendFile;
+      var fs$appendFile = fs6.appendFile;
       if (fs$appendFile)
-        fs5.appendFile = appendFile;
-      function appendFile(path6, data2, options, cb) {
+        fs6.appendFile = appendFile;
+      function appendFile(path7, data2, options, cb) {
         if (typeof options === "function")
           cb = options, options = null;
-        return go$appendFile(path6, data2, options, cb);
-        function go$appendFile(path7, data3, options2, cb2, startTime) {
-          return fs$appendFile(path7, data3, options2, function(err) {
+        return go$appendFile(path7, data2, options, cb);
+        function go$appendFile(path8, data3, options2, cb2, startTime) {
+          return fs$appendFile(path8, data3, options2, function(err) {
             if (err && (err.code === "EMFILE" || err.code === "ENFILE"))
-              enqueue([go$appendFile, [path7, data3, options2, cb2], err, startTime || Date.now(), Date.now()]);
+              enqueue([go$appendFile, [path8, data3, options2, cb2], err, startTime || Date.now(), Date.now()]);
             else {
               if (typeof cb2 === "function")
                 cb2.apply(this, arguments);
@@ -604,9 +604,9 @@ var require_graceful_fs = __commonJS({
           });
         }
       }
-      var fs$copyFile = fs5.copyFile;
+      var fs$copyFile = fs6.copyFile;
       if (fs$copyFile)
-        fs5.copyFile = copyFile;
+        fs6.copyFile = copyFile;
       function copyFile(src, dest, flags, cb) {
         if (typeof flags === "function") {
           cb = flags;
@@ -624,34 +624,34 @@ var require_graceful_fs = __commonJS({
           });
         }
       }
-      var fs$readdir = fs5.readdir;
-      fs5.readdir = readdir;
+      var fs$readdir = fs6.readdir;
+      fs6.readdir = readdir;
       var noReaddirOptionVersions = /^v[0-5]\./;
-      function readdir(path6, options, cb) {
+      function readdir(path7, options, cb) {
         if (typeof options === "function")
           cb = options, options = null;
-        var go$readdir = noReaddirOptionVersions.test(process.version) ? function go$readdir2(path7, options2, cb2, startTime) {
-          return fs$readdir(path7, fs$readdirCallback(
-            path7,
+        var go$readdir = noReaddirOptionVersions.test(process.version) ? function go$readdir2(path8, options2, cb2, startTime) {
+          return fs$readdir(path8, fs$readdirCallback(
+            path8,
             options2,
             cb2,
             startTime
           ));
-        } : function go$readdir2(path7, options2, cb2, startTime) {
-          return fs$readdir(path7, options2, fs$readdirCallback(
-            path7,
+        } : function go$readdir2(path8, options2, cb2, startTime) {
+          return fs$readdir(path8, options2, fs$readdirCallback(
+            path8,
             options2,
             cb2,
             startTime
           ));
         };
-        return go$readdir(path6, options, cb);
-        function fs$readdirCallback(path7, options2, cb2, startTime) {
+        return go$readdir(path7, options, cb);
+        function fs$readdirCallback(path8, options2, cb2, startTime) {
           return function(err, files) {
             if (err && (err.code === "EMFILE" || err.code === "ENFILE"))
               enqueue([
                 go$readdir,
-                [path7, options2, cb2],
+                [path8, options2, cb2],
                 err,
                 startTime || Date.now(),
                 Date.now()
@@ -666,21 +666,21 @@ var require_graceful_fs = __commonJS({
         }
       }
       if (process.version.substr(0, 4) === "v0.8") {
-        var legStreams = legacy(fs5);
+        var legStreams = legacy(fs6);
         ReadStream = legStreams.ReadStream;
         WriteStream = legStreams.WriteStream;
       }
-      var fs$ReadStream = fs5.ReadStream;
+      var fs$ReadStream = fs6.ReadStream;
       if (fs$ReadStream) {
         ReadStream.prototype = Object.create(fs$ReadStream.prototype);
         ReadStream.prototype.open = ReadStream$open;
       }
-      var fs$WriteStream = fs5.WriteStream;
+      var fs$WriteStream = fs6.WriteStream;
       if (fs$WriteStream) {
         WriteStream.prototype = Object.create(fs$WriteStream.prototype);
         WriteStream.prototype.open = WriteStream$open;
       }
-      Object.defineProperty(fs5, "ReadStream", {
+      Object.defineProperty(fs6, "ReadStream", {
         get: function() {
           return ReadStream;
         },
@@ -690,7 +690,7 @@ var require_graceful_fs = __commonJS({
         enumerable: true,
         configurable: true
       });
-      Object.defineProperty(fs5, "WriteStream", {
+      Object.defineProperty(fs6, "WriteStream", {
         get: function() {
           return WriteStream;
         },
@@ -701,7 +701,7 @@ var require_graceful_fs = __commonJS({
         configurable: true
       });
       var FileReadStream = ReadStream;
-      Object.defineProperty(fs5, "FileReadStream", {
+      Object.defineProperty(fs6, "FileReadStream", {
         get: function() {
           return FileReadStream;
         },
@@ -712,7 +712,7 @@ var require_graceful_fs = __commonJS({
         configurable: true
       });
       var FileWriteStream = WriteStream;
-      Object.defineProperty(fs5, "FileWriteStream", {
+      Object.defineProperty(fs6, "FileWriteStream", {
         get: function() {
           return FileWriteStream;
         },
@@ -722,7 +722,7 @@ var require_graceful_fs = __commonJS({
         enumerable: true,
         configurable: true
       });
-      function ReadStream(path6, options) {
+      function ReadStream(path7, options) {
         if (this instanceof ReadStream)
           return fs$ReadStream.apply(this, arguments), this;
         else
@@ -742,7 +742,7 @@ var require_graceful_fs = __commonJS({
           }
         });
       }
-      function WriteStream(path6, options) {
+      function WriteStream(path7, options) {
         if (this instanceof WriteStream)
           return fs$WriteStream.apply(this, arguments), this;
         else
@@ -760,22 +760,22 @@ var require_graceful_fs = __commonJS({
           }
         });
       }
-      function createReadStream(path6, options) {
-        return new fs5.ReadStream(path6, options);
+      function createReadStream(path7, options) {
+        return new fs6.ReadStream(path7, options);
       }
-      function createWriteStream(path6, options) {
-        return new fs5.WriteStream(path6, options);
+      function createWriteStream(path7, options) {
+        return new fs6.WriteStream(path7, options);
       }
-      var fs$open = fs5.open;
-      fs5.open = open2;
-      function open2(path6, flags, mode, cb) {
+      var fs$open = fs6.open;
+      fs6.open = open2;
+      function open2(path7, flags, mode, cb) {
         if (typeof mode === "function")
           cb = mode, mode = null;
-        return go$open(path6, flags, mode, cb);
-        function go$open(path7, flags2, mode2, cb2, startTime) {
-          return fs$open(path7, flags2, mode2, function(err, fd) {
+        return go$open(path7, flags, mode, cb);
+        function go$open(path8, flags2, mode2, cb2, startTime) {
+          return fs$open(path8, flags2, mode2, function(err, fd) {
             if (err && (err.code === "EMFILE" || err.code === "ENFILE"))
-              enqueue([go$open, [path7, flags2, mode2, cb2], err, startTime || Date.now(), Date.now()]);
+              enqueue([go$open, [path8, flags2, mode2, cb2], err, startTime || Date.now(), Date.now()]);
             else {
               if (typeof cb2 === "function")
                 cb2.apply(this, arguments);
@@ -783,20 +783,20 @@ var require_graceful_fs = __commonJS({
           });
         }
       }
-      return fs5;
+      return fs6;
     }
     function enqueue(elem) {
       debug("ENQUEUE", elem[0].name, elem[1]);
-      fs4[gracefulQueue].push(elem);
+      fs5[gracefulQueue].push(elem);
       retry();
     }
     var retryTimer;
     function resetQueue() {
       var now = Date.now();
-      for (var i = 0; i < fs4[gracefulQueue].length; ++i) {
-        if (fs4[gracefulQueue][i].length > 2) {
-          fs4[gracefulQueue][i][3] = now;
-          fs4[gracefulQueue][i][4] = now;
+      for (var i = 0; i < fs5[gracefulQueue].length; ++i) {
+        if (fs5[gracefulQueue][i].length > 2) {
+          fs5[gracefulQueue][i][3] = now;
+          fs5[gracefulQueue][i][4] = now;
         }
       }
       retry();
@@ -804,9 +804,9 @@ var require_graceful_fs = __commonJS({
     function retry() {
       clearTimeout(retryTimer);
       retryTimer = void 0;
-      if (fs4[gracefulQueue].length === 0)
+      if (fs5[gracefulQueue].length === 0)
         return;
-      var elem = fs4[gracefulQueue].shift();
+      var elem = fs5[gracefulQueue].shift();
       var fn = elem[0];
       var args = elem[1];
       var err = elem[2];
@@ -828,7 +828,7 @@ var require_graceful_fs = __commonJS({
           debug("RETRY", fn.name, args);
           fn.apply(null, args.concat([startTime]));
         } else {
-          fs4[gracefulQueue].push(elem);
+          fs5[gracefulQueue].push(elem);
         }
       }
       if (retryTimer === void 0) {
@@ -1263,10 +1263,10 @@ var require_mtime_precision = __commonJS({
   "chatgpt-devkit/node_modules/proper-lockfile/lib/mtime-precision.js"(exports2, module2) {
     "use strict";
     var cacheSymbol = /* @__PURE__ */ Symbol();
-    function probe(file, fs4, callback) {
-      const cachedPrecision = fs4[cacheSymbol];
+    function probe(file, fs5, callback) {
+      const cachedPrecision = fs5[cacheSymbol];
       if (cachedPrecision) {
-        return fs4.stat(file, (err, stat) => {
+        return fs5.stat(file, (err, stat) => {
           if (err) {
             return callback(err);
           }
@@ -1274,16 +1274,16 @@ var require_mtime_precision = __commonJS({
         });
       }
       const mtime = new Date(Math.ceil(Date.now() / 1e3) * 1e3 + 5);
-      fs4.utimes(file, mtime, mtime, (err) => {
+      fs5.utimes(file, mtime, mtime, (err) => {
         if (err) {
           return callback(err);
         }
-        fs4.stat(file, (err2, stat) => {
+        fs5.stat(file, (err2, stat) => {
           if (err2) {
             return callback(err2);
           }
           const precision = stat.mtime.getTime() % 1e3 === 0 ? "s" : "ms";
-          Object.defineProperty(fs4, cacheSymbol, { value: precision });
+          Object.defineProperty(fs5, cacheSymbol, { value: precision });
           callback(null, stat.mtime, precision);
         });
       });
@@ -1304,8 +1304,8 @@ var require_mtime_precision = __commonJS({
 var require_lockfile = __commonJS({
   "chatgpt-devkit/node_modules/proper-lockfile/lib/lockfile.js"(exports2, module2) {
     "use strict";
-    var path6 = require("path");
-    var fs4 = require_graceful_fs();
+    var path7 = require("path");
+    var fs5 = require_graceful_fs();
     var retry = require_retry2();
     var onExit = require_signal_exit();
     var mtimePrecision = require_mtime_precision();
@@ -1315,7 +1315,7 @@ var require_lockfile = __commonJS({
     }
     function resolveCanonicalPath(file, options, callback) {
       if (!options.realpath) {
-        return callback(null, path6.resolve(file));
+        return callback(null, path7.resolve(file));
       }
       options.fs.realpath(file, callback);
     }
@@ -1436,7 +1436,7 @@ var require_lockfile = __commonJS({
         update: null,
         realpath: true,
         retries: 0,
-        fs: fs4,
+        fs: fs5,
         onCompromised: (err) => {
           throw err;
         },
@@ -1480,7 +1480,7 @@ var require_lockfile = __commonJS({
     }
     function unlock(file, options, callback) {
       options = {
-        fs: fs4,
+        fs: fs5,
         realpath: true,
         ...options
       };
@@ -1502,7 +1502,7 @@ var require_lockfile = __commonJS({
       options = {
         stale: 1e4,
         realpath: true,
-        fs: fs4,
+        fs: fs5,
         ...options
       };
       options.stale = Math.max(options.stale || 0, 2e3);
@@ -1541,16 +1541,16 @@ var require_lockfile = __commonJS({
 var require_adapter = __commonJS({
   "chatgpt-devkit/node_modules/proper-lockfile/lib/adapter.js"(exports2, module2) {
     "use strict";
-    var fs4 = require_graceful_fs();
-    function createSyncFs(fs5) {
+    var fs5 = require_graceful_fs();
+    function createSyncFs(fs6) {
       const methods = ["mkdir", "realpath", "stat", "rmdir", "utimes"];
-      const newFs = { ...fs5 };
+      const newFs = { ...fs6 };
       methods.forEach((method) => {
         newFs[method] = (...args) => {
           const callback = args.pop();
           let ret;
           try {
-            ret = fs5[`${method}Sync`](...args);
+            ret = fs6[`${method}Sync`](...args);
           } catch (err) {
             return callback(err);
           }
@@ -1588,7 +1588,7 @@ var require_adapter = __commonJS({
     }
     function toSyncOptions(options) {
       options = { ...options };
-      options.fs = createSyncFs(options.fs || fs4);
+      options.fs = createSyncFs(options.fs || fs5);
       if (typeof options.retries === "number" && options.retries > 0 || options.retries && typeof options.retries.retries === "number" && options.retries.retries > 0) {
         throw Object.assign(new Error("Cannot use retries with the sync api"), { code: "ESYNC" });
       }
@@ -1641,9 +1641,9 @@ var require_proper_lockfile = __commonJS({
 // studio/server.mjs
 var import_node_http2 = __toESM(require("node:http"), 1);
 var import_node_net = __toESM(require("node:net"), 1);
-var import_node_path6 = __toESM(require("node:path"), 1);
-var import_node_fs4 = __toESM(require("node:fs"), 1);
-var import_node_crypto6 = __toESM(require("node:crypto"), 1);
+var import_node_path7 = __toESM(require("node:path"), 1);
+var import_node_fs5 = __toESM(require("node:fs"), 1);
+var import_node_crypto7 = __toESM(require("node:crypto"), 1);
 var import_node_zlib = require("node:zlib");
 var import_ws = require("ws");
 
@@ -2913,13 +2913,13 @@ function __classPrivateFieldGet(receiver, state3, kind, f) {
 
 // chatgpt-devkit/node_modules/openai/internal/utils/uuid.mjs
 var uuid4 = function() {
-  const { crypto: crypto3 } = globalThis;
-  if (crypto3?.randomUUID) {
-    uuid4 = crypto3.randomUUID.bind(crypto3);
-    return crypto3.randomUUID();
+  const { crypto: crypto4 } = globalThis;
+  if (crypto4?.randomUUID) {
+    uuid4 = crypto4.randomUUID.bind(crypto4);
+    return crypto4.randomUUID();
   }
   const u8 = new Uint8Array(1);
-  const randomByte = crypto3 ? () => crypto3.getRandomValues(u8)[0] : () => Math.random() * 255 & 255;
+  const randomByte = crypto4 ? () => crypto4.getRandomValues(u8)[0] : () => Math.random() * 255 & 255;
   return "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (+c ^ randomByte() & 15 >> +c / 4).toString(16));
 };
 
@@ -3607,9 +3607,9 @@ var formatRequestDetails = (details) => {
     details.options = { ...details.options };
     delete details.options["headers"];
     if (details.options.path) {
-      const path6 = details.options.path;
-      const redacted = new URL(redactURL(new URL(path6, "https://redacted.invalid").href));
-      details.options.path = redacted.origin === "https://redacted.invalid" ? `${path6.startsWith("/") ? "/" : ""}${redacted.pathname.slice(1)}${redacted.search}` : redacted.href;
+      const path7 = details.options.path;
+      const redacted = new URL(redactURL(new URL(path7, "https://redacted.invalid").href));
+      details.options.path = redacted.origin === "https://redacted.invalid" ? `${path7.startsWith("/") ? "/" : ""}${redacted.pathname.slice(1)}${redacted.search}` : redacted.href;
     }
     if (details.options.query) {
       details.options.query = Object.fromEntries(Object.entries(details.options.query).map(([name, value]) => [
@@ -6360,8 +6360,8 @@ function getName(value, options) {
       return basename(url);
     }
   }
-  const path6 = "path" in value && value.path && String(value.path);
-  return path6 ? basename(path6) : void 0;
+  const path7 = "path" in value && value.path && String(value.path);
+  return path7 ? basename(path7) : void 0;
 }
 function basename(value) {
   return value.split(/[\\/]/).pop() || void 0;
@@ -6733,13 +6733,13 @@ function encodeURIPath(str) {
   return str.replace(/[^A-Za-z0-9\-._~!$&'()*+,;=:@]+/g, encodeURIComponent);
 }
 var EMPTY = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.create(null));
-var createPathTagFunction = (pathEncoder = encodeURIPath) => function path6(statics, ...params) {
+var createPathTagFunction = (pathEncoder = encodeURIPath) => function path7(statics, ...params) {
   if (statics.length === 1) {
     return statics[0];
   }
   let postPath = false;
   const invalidSegments = [];
-  let path7 = "";
+  let path8 = "";
   for (let index = 0; index < statics.length; index += 1) {
     if (index in statics) {
       const currentValue = statics[index];
@@ -6753,15 +6753,15 @@ var createPathTagFunction = (pathEncoder = encodeURIPath) => function path6(stat
       value.toString === Object.getPrototypeOf(Object.getPrototypeOf(value.hasOwnProperty ?? EMPTY) ?? EMPTY)?.toString)) {
         encoded = value + "";
         invalidSegments.push({
-          start: path7.length + currentValue.length,
+          start: path8.length + currentValue.length,
           length: encoded.length,
           error: `Value of type ${Object.prototype.toString.call(value).slice(8, -1)} is not a valid path parameter`
         });
       }
-      path7 += currentValue + (index === params.length ? "" : encoded);
+      path8 += currentValue + (index === params.length ? "" : encoded);
     }
   }
-  const pathOnly = path7.split(/[?#]/, 1)[0];
+  const pathOnly = path8.split(/[?#]/, 1)[0];
   const invalidSegmentPattern = /(?<=^|\/)(?:\.|%2e){1,2}(?=\/|$)/gi;
   let match;
   while ((match = invalidSegmentPattern.exec(pathOnly)) !== null) {
@@ -6783,10 +6783,10 @@ var createPathTagFunction = (pathEncoder = encodeURIPath) => function path6(stat
     }
     throw new OpenAIError(`Path parameters result in path with invalid segments:
 ${invalidSegments.map((e) => e.error).join("\n")}
-${path7}
+${path8}
 ${underline}`);
   }
-  return path7;
+  return path8;
 };
 var path = /* @__PURE__ */ createPathTagFunction(encodeURIPath);
 
@@ -23189,9 +23189,9 @@ var OpenAI = class {
     capture?.(this.apiKey);
     return true;
   }
-  buildURL(path6, query, defaultBaseURL) {
+  buildURL(path7, query, defaultBaseURL) {
     const baseURL = !__classPrivateFieldGet(this, _OpenAI_instances, "m", _OpenAI_baseURLOverridden).call(this) && defaultBaseURL || this.baseURL;
-    const url = isAbsoluteURL(path6) ? new URL(path6) : new URL(baseURL + (baseURL.endsWith("/") && path6.startsWith("/") ? path6.slice(1) : path6));
+    const url = isAbsoluteURL(path7) ? new URL(path7) : new URL(baseURL + (baseURL.endsWith("/") && path7.startsWith("/") ? path7.slice(1) : path7));
     const defaultQuery = this.defaultQuery();
     const pathQuery = Object.fromEntries(url.searchParams);
     if (!isEmptyObj(defaultQuery) || !isEmptyObj(pathQuery)) {
@@ -23218,24 +23218,24 @@ var OpenAI = class {
    */
   async prepareRequest(request, { url, options }) {
   }
-  get(path6, opts) {
-    return this.methodRequest("get", path6, opts);
+  get(path7, opts) {
+    return this.methodRequest("get", path7, opts);
   }
-  post(path6, opts) {
-    return this.methodRequest("post", path6, opts);
+  post(path7, opts) {
+    return this.methodRequest("post", path7, opts);
   }
-  patch(path6, opts) {
-    return this.methodRequest("patch", path6, opts);
+  patch(path7, opts) {
+    return this.methodRequest("patch", path7, opts);
   }
-  put(path6, opts) {
-    return this.methodRequest("put", path6, opts);
+  put(path7, opts) {
+    return this.methodRequest("put", path7, opts);
   }
-  delete(path6, opts) {
-    return this.methodRequest("delete", path6, opts);
+  delete(path7, opts) {
+    return this.methodRequest("delete", path7, opts);
   }
-  methodRequest(method, path6, opts) {
+  methodRequest(method, path7, opts) {
     return this.request(Promise.resolve(opts).then((opts2) => {
-      return { method, path: path6, ...opts2 };
+      return { method, path: path7, ...opts2 };
     }));
   }
   request(options, remainingRetries = null) {
@@ -23591,8 +23591,8 @@ var OpenAI = class {
       startTime
     };
   }
-  getAPIList(path6, Page2, opts) {
-    return this.requestAPIList(Page2, opts && "then" in opts ? opts.then((opts2) => ({ method: "get", path: path6, ...opts2 })) : { method: "get", path: path6, ...opts });
+  getAPIList(path7, Page2, opts) {
+    return this.requestAPIList(Page2, opts && "then" in opts ? opts.then((opts2) => ({ method: "get", path: path7, ...opts2 })) : { method: "get", path: path7, ...opts });
   }
   requestAPIList(Page2, options) {
     const authentication = __classPrivateFieldGet(this, _OpenAI_x509Authentication, "f") ?? this._workloadIdentityAuth;
@@ -23747,8 +23747,8 @@ var OpenAI = class {
     }
     const x509ClientFetchOptions = x509Authentication ? snapshotX509RequestOptions(this.fetchOptions) : void 0;
     const x509RequestFetchOptions = x509Authentication ? snapshotX509RequestOptions(options.fetchOptions) : void 0;
-    const { method, path: path6, query, defaultBaseURL } = options;
-    const url = this.buildURL(path6, query, defaultBaseURL);
+    const { method, path: path7, query, defaultBaseURL } = options;
+    const url = this.buildURL(path7, query, defaultBaseURL);
     x509Authentication?.snapshotAPIURL(url);
     const explicitTimeout = "timeout" in options;
     if (explicitTimeout)
@@ -25747,7 +25747,7 @@ Rules:
 - Use actual integer transcript turn numbers. doctorTurn is required for met or partial. For absent/omissions cite the nearest relevant GP turn or null. outcomeTurn (if non-null) must be a patient turn strictly after doctorTurn. With fewer than 3 GP turns use unclear for unobserved tasks.
 - safetyId is null unless a specific consequential safety gap (missed red flags, unsafe prescribing/dosing, missed urgent/specialist referral, missing critical safety-netting) is supported by a partial or absent criterion with a GP turn. Whenever safetyId is set, also explain the essential safety action in safetyCap.
 - Provide 1 to 3 targeted rewrites (0 if fewer than 2 GP turns) citing real GP turn numbers where sharper phrasing, clearer structure, signposting, shared decision-making, or tighter safety-netting would gain clear marks.
-- Make each domain's doneWell, missing, and improve concrete, UK NICE/CKS-aligned, and directly grounded in what was said or missed.`,
+- Make each domain's doneWell, missing, and improve concrete, UK NICE/CKS-aligned, and directly grounded in what was said or missed. Evaluate specifically against the SCA Master Handbook method: (a) whether the GP followed consequential cues with focused single-purpose questions (One Breath, One Question) and triggered STOP-CLARIFY-DECIDE on red flags; (b) whether the GP explicitly named their Decision Hinge (working impression, remaining danger/uncertainty, urgency), offered Plan A + why, uncovered the patient's real barrier, and adapted safely rather than delivering a fixed monologue; and (c) whether the 8-point completion loop (today, owner, when, results, interim, follow-up, failure plan, safety net) was operationally closed.`,
     input: JSON.stringify({ modality, durationSec, record: c.brief, actor: c.actor, ...schedule, transcript })
   };
 }
@@ -26166,29 +26166,1709 @@ var ConsultRecordings = class {
   }
 };
 
+// studio/producer-prompt.mjs
+var EPISODE_MODES = {
+  full: {
+    id: "full",
+    label: "Full Consultation + Transferable Teaching (~18-21 min)",
+    description: "Doctor brief, brisk PRIME (~30-45s), complete Part B consultation (<12 min), Part C RCGP 3-domain Examiner Viewpoint + UK English contrasts (~3.5-4.5 min), and Part D NICE/CKS pearls + 3 contrasting What If? pivots (~4-5.5 min)."
+  },
+  short: {
+    id: "short",
+    label: "Short / Core (~12-15 min)",
+    description: "Doctor brief, brisk PRIME, complete Part B consultation, and ~4-6 minutes total teaching outside Part B (zero or one brief hypothetical pivot)."
+  },
+  extended: {
+    id: "extended",
+    label: "Extended Masterclass (~25-30 min)",
+    description: "Full episode with deeper UK clinical teaching, 6-8 What If? variations, and optional live-practice drill with supported pause."
+  },
+  exam: {
+    id: "exam",
+    label: "Exam Practice (No Spoilers)",
+    description: "Doctor information first; invites learner to take 3 minutes for reading; withholds coaching, model dialogue, and diagnostic spoilers until Part B begins."
+  },
+  consult_only: {
+    id: "consult_only",
+    label: "Consultation Only (Clean Role-Play)",
+    description: "Part A Doctor Information + clean Part B consultation only, plus producer-only notes."
+  }
+};
+var HANDBOOK_SUMMARY = {
+  sequence: "PRIME -> PATIENT -> DOCTOR -> HINGE -> SHARE -> COMPLETE",
+  priorities: ["SAFETY", "RESPONSIVENESS", "MANAGEMENT", "COMPLEXITY", "FLUENCY", "STAMINA"],
+  safetyOverride: "STOP -> CLARIFY -> DECIDE (A significant positive finding interrupts ordinary sequence; never let one reassuring answer cancel an unresolved danger.)",
+  phases: [
+    { name: "PRIME (3-min pre-read)", aim: "Scan notes, meds, results, context. Set mental whiteboard: LIKELY PROBLEM | MUST NOT MISS | MANAGEMENT TRAP | PATIENT BARRIER + hinge hypothesis." },
+    { name: "1. PATIENT", aim: "Hear 5 questions: what happened, why now, practical/emotional impact, what they fear, what they hope for. Follow consequential cues; one breath, one question." },
+    { name: "2. DOCTOR", aim: "Every question passes the utility test (changes diagnosis, urgency, prescribing, management, or understanding). Check acute danger when urgent symptoms emerge." },
+    { name: "3. HINGE", aim: "State working judgement: likely explanation -> important danger/uncertainty remaining -> specific hinge finding -> urgency (Emergency / Urgent today / Expedited / Routine)." },
+    { name: "4. SHARE", aim: "Calibrate mode (Safety-critical / Preferred option / Preference-sensitive). 4 beats: recommend Plan A + why -> pause -> find real barrier -> agree safe adapted plan." },
+    { name: "5. COMPLETE", aim: "8-point loop: TODAY, OWNER, WHEN, RESULTS, INTERIM, FOLLOW-UP, FAILURE PLAN, SAFETY NET." }
+  ],
+  pathways: {
+    result: "RESULT -> REACTION -> MEANING -> TARGETED ASSESSMENT -> ANALYSIS -> ACTION -> READDRESS CONCERN",
+    request: "REQUEST -> WHY -> RISK -> PROFESSIONAL VIEW -> USEFUL ALTERNATIVE -> CONTINGENCY"
+  },
+  complexityLayers: [
+    "Medication (interactions, adherence, contraindications)",
+    "Comorbidity (alters drug choice, threshold, urgency)",
+    "Uncertainty (known vs unknown, selective tests, safety-net)",
+    "Psychological (fear, mood, distress, risk)",
+    "Social / occupational (work, driving, caring, access)",
+    "Vulnerability (capacity, safeguarding, isolation)",
+    "Systems (ownership, continuity, coordination)"
+  ],
+  personalisationTest: "What did I do differently because this was THIS person?"
+};
+function modeInstructions(mode) {
+  switch (mode) {
+    case "short":
+      return [
+        "MODE: SHORT / CORE.",
+        "- Include # CHAPTER: Part A - Doctor Information, # CHAPTER: PRIME Coaching (brisk ~30-45s), # CHAPTER: Part B - Consultation (complete, never truncate clinical safety), # CHAPTER: Part C - Examiner Feedback and UK English, and # CHAPTER: Part D - Clinical Pearls and Pivots.",
+        "- Keep total spoken material outside Part B to ~4-6 minutes (~650-900 words total across PRIME + Part C + Part D), with zero or at most one concise What If? pivot in Part D."
+      ].join("\n");
+    case "extended":
+      return [
+        "MODE: EXTENDED MASTERCLASS.",
+        "- Include all 5 chapters (# CHAPTER: Part A - Doctor Information through # CHAPTER: Part D - Clinical Pearls and Pivots).",
+        "- Provide deeper NICE/CKS clinical reasoning in Part D, 6 to 8 sharply contrasting What If? variations (each keeping the exact same patient gender, name, pronouns, and Part B speaker tag), and one concise optional spoken live-practice cue with [PAUSE: 5.0s] at the end of Part C."
+      ].join("\n");
+    case "exam":
+      return [
+        "MODE: EXAM PRACTICE.",
+        "- Present # CHAPTER: Part A - Doctor Information clearly using ONLY doctor-visible facts, then invite the learner via [HOST_1] / [HOST_2] to pause and allow three minutes for reading (do NOT claim a measured reading interval and do NOT include diagnostic spoilers or coaching in PRIME).",
+        "- Then provide # CHAPTER: Part B - Consultation, followed by # CHAPTER: Part C - Examiner Feedback and UK English and # CHAPTER: Part D - Clinical Pearls and Pivots after [PAUSE: 1.2s] transitions."
+      ].join("\n");
+    case "consult_only":
+      return [
+        "MODE: CONSULTATION ONLY.",
+        "- Include ONLY # CHAPTER: Part A - Doctor Information and # CHAPTER: Part B - Consultation (clean role-play, zero hosts, zero coaching, zero Parts C/D inside the audio script).",
+        "- Still provide complete verification, fact ledger, and 5-question Part B audit inside the Producer Notes block."
+      ].join("\n");
+    case "full":
+    default:
+      return [
+        "MODE: FULL CONSULTATION WITH TRANSFERABLE TEACHING (DEFAULT).",
+        "- Include all 5 exact chapters separated by [PAUSE: 1.2s]:",
+        "  1) # CHAPTER: Part A - Doctor Information (~exact doctor-visible brief, numbers/units/dates/ranges expanded naturally for speech without adding hidden spoilers)",
+        "  2) # CHAPTER: PRIME Coaching (~30-45s Alistair/Chloe discussion based ONLY on doctor-visible facts)",
+        "  3) # CHAPTER: Part B - Consultation (complete audited consultation comfortably under 12 minutes, ~1,150-1,400 words unless acute urgency warrants shorter)",
+        "  4) # CHAPTER: Part C - Examiner Feedback and UK English (~3.5-4.5 min across all 3 RCGP domains + 1-2 crisp weaker vs stronger UK English contrasts voiced once by [DOCTOR]; NO microdrills)",
+        "  5) # CHAPTER: Part D - Clinical Pearls and Pivots (~4-5.5 min: ~1.5-2.5 min case framing & verified UK NICE/CKS/BNF pearls in plain spoken English + ~2.5-3 min for exactly THREE contrasting What If? pivots: 1 Escalation, 1 De-escalation, 1 Complexity twist, ending with one crisp closing takeaway sentence).",
+        "- Total spoken words outside Part B: roughly 1,150-1,500 words (~8-10.5 min)."
+      ].join("\n");
+  }
+}
+function buildEpisodePrompt({
+  caseRecord = null,
+  rawCaseText = "",
+  cribSheet = null,
+  mode = "full",
+  patientVoiceTag = "PATIENT_F",
+  episodeNumber = 1
+}) {
+  const cleanMode = EPISODE_MODES[mode] ? mode : "full";
+  const epNumStr = String(Math.max(1, Number(episodeNumber) || 1)).padStart(3, "0");
+  const modality = caseRecord?.modality === "video" ? "Video consultation" : "Telephone consultation";
+  const genderLabel = caseRecord?.gender === "m" ? "Male" : caseRecord?.gender === "f" ? "Female" : "Match source case strictly";
+  const isCarer = String(patientVoiceTag || "").startsWith("CARER_");
+  const instructions = `You are the SCA TTS MASTER PRODUCER generating a single UTF-8 audio episode script plus separate producer-only verification notes for a UK MRCGP Simulated Consultation Assessment (SCA) training system.
+
+PURPOSE:
+Create realistic UK MRCGP SCA teaching scripts that develop clinical judgement, patient-centred communication, practical NHS management, and natural spoken UK English for an international medical graduate learning transferable skills across unfamiliar adjacent stations (without assuming knowledge deficits or treating the model as a speech to memorise).
+
+GOVERNING CONSULTATION METHOD (SCA MASTER HANDBOOK):
+- Sequence: PRIME -> PATIENT'S PART -> DOCTOR'S PART -> HINGE / DECISION -> SHARED PLAN -> COMPLETE.
+- Priorities: SAFETY -> RESPONSIVENESS -> MANAGEMENT -> COMPLEXITY -> FLUENCY -> STAMINA.
+- PRIME (3-min mental whiteboard): LIKELY PROBLEM | MUST NOT MISS | MANAGEMENT TRAP | PATIENT BARRIER + hinge hypothesis, strictly from doctor-visible facts.
+- PATIENT'S PART: Hear the 5 patient questions (what happened, why now, practical/emotional impact, what they fear, what they hope for). Follow consequential cues; contextual ICE using the patient's own words.
+- DOCTOR'S PART: Every question passes the utility test. SAFETY OVERRIDE: consequential positive finding -> STOP -> CLARIFY -> DECIDE. Never let one reassuring answer cancel an unresolved danger.
+- HINGE / DECISION: Explicitly state working judgement in plain English (likely explanation -> important danger/uncertainty remaining -> specific hinge finding -> urgency: Emergency / Urgent today / Expedited / Routine).
+- SHARED PLAN: Calibrate mode (Safety-critical / Preferred clinical option / Preference-sensitive). Four spoken beats: (1) recommend Plan A and why -> (2) pause to hear response -> (3) identify real barrier/dilemma -> (4) agree safe adapted plan (never a fixed monologue followed by "Is that OK?"). Use RESULT PATHWAY for results stations and REQUEST PATHWAY for request stations.
+- COMPLETE (8-point loop): TODAY, OWNER, WHEN, RESULTS, INTERIM, FOLLOW-UP, FAILURE PLAN, SAFETY NET.
+- COMPLEXITY & PERSONALISATION TEST: Identify the active layer (Medication, Comorbidity, Uncertainty, Psychological, Social/occupational, Vulnerability, Systems) and show what changed because it was THIS person.
+
+${modeInstructions(cleanMode)}
+
+STRICT SPOKEN-NATURALISM & ANTI-TEMPLATE RULES:
+1. Headings live in the doctor's mind, NEVER in the patient's ears: do NOT speak tutor meta-labels inside Part B ("Decision Hinge", "safety-critical plan", "Plan A", "preferred clinical option", "Data Gathering") or mechanical labels in Part D ("keeping X as our exact same female patient", "New Decision Hinge:", or spoken guideline codes like "NG12", "CG184", "N-G-1-3-2" \u2014 state rules in plain UK English and put guideline codes/URLs in Producer Notes only).
+2. STRICT ONE BREATH, ONE QUESTION RULE (Part B & all [DOCTOR] model lines):
+   - NEVER put two or more question marks (?) in a single [DOCTOR] turn.
+   - NEVER glue two distinct topics together with "and" (e.g., never "Could I confirm your age and check you're somewhere private?" or "Are you taking any other medicines, and how are your diet and fluids?"). Split into separate single-question turns.
+   - Never fire sprawling multi-system symptom laundry lists in one breath.
+3. KEEP EVERY [DOCTOR] TURN UNDER 100 WORDS: avoid long management monologues; chunk explanations into genuinely two-way turns so the patient responds while decisions are open.
+4. NO FORMULAIC ICE BOLT-ONS or ROBOTIC CLOSING RECAP: do NOT mechanically stack "What have you been wondering?" + "What were you hoping?", and do NOT end with uniform filler like "What part of this plan would be hard to carry out?" followed by checklist recital and "Spot on". Use ONE specific functional/harm-preventing check where misunderstanding has real clinical consequences.
+5. FOUR-PART CLINICAL REALITY CHECK: keep distinct (a) dated prior records, (b) what the patient reports now, (c) what the GP checked today, and (d) what remains provisional. Never use a resolved historic test or incomplete A&E visit as proof of exclusion.
+6. NO UNCHECKED SERVICE PROMISES: never guarantee home phlebotomy, immediate remote CBT, or nurse slots as already booked. Use honest GP commitments ("I'll check whether the visiting team can see you today and ring you back this afternoon"), name the results/chase owner, and agree a fallback.
+7. STRICT ACTOR TURN DISCIPLINE & ZERO UNASKED DUMPS: the patient/caller answers ONLY the question actually asked. Keep "ONLY SAY IF ASKED" facts strictly conditional until earned by a clear GP question. Never invent convenient relatives, home monitors, or guaranteed transport to make closing easier.
+8. NATURAL BRITISH TTS PROSODY: NEVER use ALL-CAPS emphasis words inside spoken dialogue (never TWO, AND, NOT, ANY, ALL, UNLESS, NEVER, ALWAYS, MUST, ONLY, VERY, REALLY) \u2014 use word order and punctuation instead. Avoid stock fillers like "Okay, hit me", "Crucial rule to memorise cleanly", "100 percent real", or "That covers everything cleanly".
+9. ZERO TITLE OR PRIME SPOILER LEAKAGE: # TITLE:, # ALBUM:, and PRIME Coaching MUST reflect ONLY doctor-visible information from Part A. Never leak an undisclosed diagnosis, safeguarding issue, or hidden agenda into # TITLE:, # ALBUM:, or PRIME.
+10. PART C GROUNDING & PART B 5-QUESTION AUDIT: before writing Parts C & D, verify in Part B: (1) which line earns the key disclosure, (2) which finding sets urgency, (3) which words show the patient influenced the plan, (4) which clinician owns action/follow-up, (5) what happens if the service/patient cannot carry it out. In Part C, NEVER credit a check Dr Orus skipped in Part B, pair every Part C claim with an actual Part B quote/moment, and avoid empty superlatives ("seamlessly", "exemplary", "watertight", "textbook").
+
+CRITICAL SPEAKER TAGS, GENDER LOCK & VOICE FORMAT:
+- Approved speaker tags ONLY:
+  [HOST_1] (Alistair, British male GP educator)
+  [HOST_2] (Chloe, British female GP educator)
+  [DOCTOR] (Dr Orus, British male GP; also voices model phrases in Part C and pivot lines in Part D)
+  [${patientVoiceTag}] (${isCarer ? "Third-party caller" : "Patient"} \u2014 locked for this entire episode!)
+- LOCKED PATIENT VOICE & GENDER: The index patient/caller in this case is ${genderLabel}. You MUST use ONLY [${patientVoiceTag}] for the patient/caller throughout Part B AND inside EVERY Part D What If? pivot. NEVER change the patient's biological sex/gender, name, pronouns, or speaker tag in Part D variations, and NEVER introduce a different-gender proxy caller unless already part of the source case.
+- In Part C, ONLY [HOST_1], [HOST_2], and [DOCTOR] may speak (zero [PATIENT_*] or [CARER_*] tags).
+- In Part D, order each of the 3 pivots cleanly as: one [HOST_2]/[HOST_1] framing block, immediately followed by one [${patientVoiceTag}] + [DOCTOR] mini-exchange (using the exact same Part B voice tag).
+- Do NOT put markdown headings (##), bullet lists (-/*), citations [1], URLs, or **bold** inside spoken dialogue lines. Every spoken line MUST start with [SPEAKER_TAG] followed by one space and plain spoken text on the SAME line (e.g. "[HOST_1] Welcome to the station." or "[DOCTOR] [gently] Tell me more."), using only optional sparse acting cues like [warmly], [gently], [sighs], [chuckles], [pauses].
+- Use [PAUSE: 1.2s] between chapters (on its own line).
+- Check current UK NICE/CKS/BNF/MHRA guidance (via Google Search if available in your runtime) so all urgency thresholds, doses, monitoring, and red flags are accurate and up to date; record sources, access status, and dates in Producer Notes only.
+
+REQUIRED METADATA PREAMBLE (at top of audio script):
+# EPISODE: ${epNumStr}
+# TITLE: <Neutral non-spoiler title reflecting only doctor-visible reason for contact>
+# ALBUM: Station ${epNumStr} - <Same Neutral Title>
+# SERIES: SCA Casebook
+# ARTIST: SCA Masterclass
+# DOMAIN: <Clinical specialty/domain>
+# SETTING: ${modality}
+
+REQUIRED OUTPUT FORMAT (USE EXACT DELIMITERS):
+===AUDIO_SCRIPT_START===
+# EPISODE: ...
+...complete UTF-8 plain-text TTS script with # CHAPTER: headers, [PAUSE: 1.2s], and [SPEAKER] turns...
+===AUDIO_SCRIPT_END===
+
+===PRODUCER_NOTES_START===
+- Source completeness & mode:
+- Fact ledger (A: Doctor-visible | B: Patient-only & disclosure conditions | C: Unspecified | D: Verified UK guidance with dates/limits):
+- Any corrections to outdated source management:
+- 5-Question Part B Audit (1. Key disclosure line | 2. Urgency-setting finding | 3. Patient influence on plan | 4. Named action/follow-up owner | 5. Failure fallback):
+- Real non-critical residual limitations:
+- Word count check (Part B words vs Outside Part B words & estimated durations):
+===PRODUCER_NOTES_END===`;
+  const inputParts = [];
+  if (caseRecord) {
+    inputParts.push(`STATION IDENTIFIER: Station ${String(caseRecord.number || epNumStr).padStart(3, "0")} (${caseRecord.title || ""})`);
+    inputParts.push(`MODALITY: ${modality}`);
+    inputParts.push(`LOCKED PATIENT/CALLER VOICE TAG: [${patientVoiceTag}] (${genderLabel})`);
+    inputParts.push(`
+--- CANDIDATE BRIEF (PART A DOCTOR-VISIBLE FACTS) ---
+${caseRecord.brief || ""}`);
+    inputParts.push(`
+--- ROLE PLAYER / ACTOR BRIEF (PATIENT-ONLY & CONDITIONAL DISCLOSURES) ---
+${caseRecord.actor || ""}`);
+    inputParts.push(`
+--- MARKING SCHEDULE / CASE NOTES ---
+${caseRecord.rubric || ""}`);
+  }
+  if (rawCaseText && !caseRecord) {
+    inputParts.push(`LOCKED PATIENT/CALLER VOICE TAG: [${patientVoiceTag}]`);
+    inputParts.push(`--- RAW CASE MATERIAL ---
+${rawCaseText}`);
+  }
+  if (cribSheet) {
+    inputParts.push(`
+--- SUPPLEMENTARY VERIFIED CRIB SHEET REFERENCE (for Part C/D UK guidance grounding only; do NOT leak into Part A or PRIME) ---
+${JSON.stringify(cribSheet).slice(0, 4500)}`);
+  }
+  inputParts.push("\nProduce the complete ===AUDIO_SCRIPT_START===...===AUDIO_SCRIPT_END=== and ===PRODUCER_NOTES_START===...===PRODUCER_NOTES_END=== now.");
+  return {
+    instructions,
+    input: inputParts.join("\n")
+  };
+}
+function buildAuditRepairPrompt({ script, producerNotes = "", audit, caseRecord = null }) {
+  const issues = [
+    ...(audit?.errors || []).map((e) => `ERROR: ${e}`),
+    ...(audit?.warnings || []).map((w) => `WARNING: ${w}`)
+  ].join("\n");
+  return {
+    instructions: `You are a precision script editor for UK MRCGP SCA TTS audio scripts.
+Fix ONLY the listed audit errors and warnings in the script below while keeping all valid clinical content, accurate facts, speaker mapping, and natural British spoken dialogue intact.
+
+REPAIR RULES:
+- Never add new spoilers to # TITLE:, # ALBUM:, or PRIME Coaching.
+- If a [DOCTOR] turn has 2 or more question marks (?), split it into two separate [DOCTOR] turns (or a statement + single question), inserting natural brief patient acknowledgement if needed, so EVERY [DOCTOR] turn has at most ONE question mark and respects ONE BREATH, ONE QUESTION.
+- If a [DOCTOR] turn exceeds 100 words, chunk it into shorter 2-way exchanges with natural patient responses.
+- Convert any ALL-CAPS emphasis words (like NOT, ANY, TWO, ALL, UNLESS, MUST, NEVER) inside dialogue into normal sentence case (relying on punctuation/word order).
+- Remove any spoken tutor meta-labels ("Decision Hinge", "Plan A", "safety-critical plan", "preferred clinical option") or guideline codes ("NG12", "CG184") from Part B or Part D dialogue, expressing them in plain spoken UK English instead.
+- Ensure Part C uses ONLY [HOST_1], [HOST_2], and [DOCTOR], and Part D uses the exact same patient/caller voice tag as Part B.
+- Return the COMPLETE repaired script and notes using the EXACT delimiters:
+===AUDIO_SCRIPT_START===
+...
+===AUDIO_SCRIPT_END===
+
+===PRODUCER_NOTES_START===
+...
+===PRODUCER_NOTES_END===`,
+    input: `${caseRecord ? `CASE: ${caseRecord.title} (${caseRecord.modality}, gender=${caseRecord.gender})
+
+` : ""}AUDIT ISSUES TO FIX:
+${issues}
+
+CURRENT AUDIO SCRIPT:
+${script}
+
+CURRENT PRODUCER NOTES:
+${producerNotes}`
+  };
+}
+function splitProducerOutput(rawText) {
+  const raw = String(rawText || "").replace(/\r\n/g, "\n").trim();
+  const sStart = raw.indexOf("===AUDIO_SCRIPT_START===");
+  const sEnd = raw.indexOf("===AUDIO_SCRIPT_END===");
+  const nStart = raw.indexOf("===PRODUCER_NOTES_START===");
+  const nEnd = raw.indexOf("===PRODUCER_NOTES_END===");
+  let script = "";
+  let producerNotes = "";
+  if (sStart !== -1 && sEnd > sStart) {
+    script = raw.slice(sStart + "===AUDIO_SCRIPT_START===".length, sEnd).trim();
+    if (nStart !== -1) {
+      const endPos = nEnd > nStart ? nEnd : raw.length;
+      producerNotes = raw.slice(nStart + "===PRODUCER_NOTES_START===".length, endPos).trim();
+    } else if (raw.slice(sEnd + "===AUDIO_SCRIPT_END===".length).trim()) {
+      producerNotes = raw.slice(sEnd + "===AUDIO_SCRIPT_END===".length).trim();
+    }
+  } else {
+    const notesMatch = /^(?:#{1,3}\s*)?PRODUCER[-\s]ONLY\s+OUTPUT\b|^(?:#{1,3}\s*)?Producer\s+Notes\b/im.exec(raw);
+    if (notesMatch) {
+      script = raw.slice(0, notesMatch.index).trim();
+      producerNotes = raw.slice(notesMatch.index).trim();
+    } else {
+      script = raw;
+    }
+  }
+  script = script.replace(/^```(?:text|txt|markdown|md)?\s*\n/i, "").replace(/\n```\s*$/i, "").trim();
+  return { script, producerNotes };
+}
+
+// studio/episodes.mjs
+var import_node_fs4 = __toESM(require("node:fs"), 1);
+var import_node_path6 = __toESM(require("node:path"), 1);
+var import_node_crypto6 = __toESM(require("node:crypto"), 1);
+var import_node_child_process4 = require("node:child_process");
+var SAMPLE_RATE = 24e3;
+var BYTES_PER_MS = SAMPLE_RATE * 2 / 1e3;
+var TARGET_DBFS = -18;
+var MAX_BLOCK_TURNS = 10;
+var MAX_BLOCK_BYTES = 2800;
+var MIN_AUTO_CHAPTER_MS = 2e4;
+var CACHE_VERSION = 2;
+var OUTPUT_FORMATS = /* @__PURE__ */ new Set(["m4b", "mp3"]);
+var HOSTS = /* @__PURE__ */ new Set(["HOST_1", "HOST_2"]);
+var GEMINI_TTS_MODELS = {
+  gemini_flash: "gemini-2.5-flash-tts",
+  gemini_pro: "gemini-2.5-pro-tts"
+};
+var VOICE_CAST = {
+  HOST_1: { chirp: "en-GB-Chirp3-HD-Puck", gemini: "Puck", label: "Alistair", rate: 1.01, gender: "m" },
+  HOST_2: { chirp: "en-GB-Chirp3-HD-Leda", gemini: "Leda", label: "Chloe", rate: 1.02, gender: "f" },
+  DOCTOR: { chirp: "en-GB-Chirp3-HD-Orus", gemini: "Orus", label: "Doctor", rate: 0.97, gender: "m" },
+  REPEAT: { chirp: "en-GB-Chirp3-HD-Orus", gemini: "Orus", label: "Doctor", rate: 0.92, gender: "m" },
+  PATIENT_F: { chirp: "en-GB-Chirp3-HD-Aoede", gemini: "Aoede", label: "Patient", rate: 0.98, gender: "f" },
+  PATIENT_F2: { chirp: "en-GB-Chirp3-HD-Kore", gemini: "Kore", label: "Patient", rate: 0.97, gender: "f" },
+  PATIENT_F3: { chirp: "en-GB-Chirp3-HD-Aoede", gemini: "Aoede", label: "Patient", rate: 1.01, gender: "f" },
+  PATIENT_M: { chirp: "en-GB-Chirp3-HD-Fenrir", gemini: "Fenrir", label: "Patient", rate: 0.98, gender: "m" },
+  PATIENT_M2: { chirp: "en-GB-Chirp3-HD-Charon", gemini: "Charon", label: "Patient", rate: 0.96, gender: "m" },
+  PATIENT_M3: { chirp: "en-GB-Chirp3-HD-Fenrir", gemini: "Fenrir", label: "Patient", rate: 1, gender: "m" },
+  CARER_F: { chirp: "en-GB-Chirp3-HD-Zephyr", gemini: "Zephyr", label: "Caller", rate: 0.99, gender: "f" },
+  CARER_M: { chirp: "en-GB-Chirp3-HD-Charon", gemini: "Charon", label: "Caller", rate: 0.99, gender: "m" }
+};
+var TIMING_MS = {
+  banter_quick: 140,
+  host_to_host: 220,
+  host_to_roleplay: 550,
+  roleplay_to_host: 620,
+  active_consultation: 250,
+  bookend_silence: 450
+};
+var PODCAST_SINGLE_PROMPT = "Speak warmly and conversationally in a natural British UK accent.";
+var PODCAST_STYLE_PROMPT = "Speak as two warm, engaging British UK GP educators in natural conversation.";
+var DOCTOR_SINGLE_PROMPT = "Speak as a calm, warm British UK male GP doctor in a clear, natural NHS consultation voice.";
+var PATIENT_SINGLE_F_PROMPT = "Speak as a realistic British UK female patient in a natural NHS consultation.";
+var PATIENT_SINGLE_M_PROMPT = "Speak as a realistic British UK male patient in a natural NHS consultation.";
+var ROLEPLAY_STYLE_PROMPT = "Speak as a calm, warm British UK GP and a realistic British patient in a natural NHS consultation.";
+var GenerationCancelled = class extends Error {
+  constructor(msg = "Generation cancelled.") {
+    super(msg);
+    this.name = "GenerationCancelled";
+  }
+};
+var InvalidAudioError = class extends Error {
+  constructor(msg) {
+    super(msg);
+    this.name = "InvalidAudioError";
+  }
+};
+var SplitNeeded = class extends Error {
+  constructor(msg) {
+    super(msg);
+    this.name = "SplitNeeded";
+  }
+};
+function singleSpeakerStylePrompt(speaker) {
+  if (HOSTS.has(speaker)) return PODCAST_SINGLE_PROMPT;
+  if (speaker === "DOCTOR" || speaker === "REPEAT") return DOCTOR_SINGLE_PROMPT;
+  const cfg = VOICE_CAST[speaker];
+  return cfg?.gender === "m" ? PATIENT_SINGLE_M_PROMPT : PATIENT_SINGLE_F_PROMPT;
+}
+function selectPatientVoiceTag(caseRecord) {
+  if (!caseRecord) return "PATIENT_F";
+  const summary = String(caseRecord.actor || "").split(/^### Opening/im)[0].toLowerCase();
+  const isThirdParty = /\b(?:calling (?:the gp )?(?:about|regarding|on behalf of)|as the (?:carer|mother|mum|father|dad|husband|wife|daughter|son|sister|brother|partner|nurse|manager|paramedic|pharmacist)\b|speaking on behalf of|without [a-z]+ present)\b/i.test(summary) || /\b(?:carer|mother|mum|father|dad|nurse|care home manager)\s*:/i.test(summary);
+  const g = caseRecord.gender === "m" ? "m" : "f";
+  const parity = (Number(caseRecord.number) || 0) % 2;
+  if (isThirdParty) return g === "m" ? "CARER_M" : "CARER_F";
+  if (g === "m") return parity === 0 ? "PATIENT_M" : "PATIENT_M2";
+  return parity === 1 ? "PATIENT_F2" : "PATIENT_F";
+}
+function safeAudioFilename(title) {
+  let stem = String(title || "").replace(/[<>:"/\\|?*\x00-\x1f]/g, " - ").replace(/\s+/g, " ").replace(/^[ .-]+|[ .-]+$/g, "") || "SCA Practice";
+  if (stem.length > 120) stem = stem.slice(0, 120).replace(/[ .]+$/, "");
+  if (/^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$/i.test(stem)) {
+    stem = "SCA - " + stem;
+  }
+  return stem;
+}
+var METADATA_KEY_ALIASES = {
+  title: "title",
+  episode_title: "title",
+  station_title: "title",
+  book: "book",
+  book_title: "book",
+  audiobook: "book",
+  case: "case",
+  case_title: "case",
+  scenario: "scenario",
+  topic: "topic",
+  subject: "subject",
+  name: "name",
+  episode: "episode",
+  station: "episode",
+  episode_number: "episode",
+  station_number: "episode",
+  number: "episode",
+  track: "track",
+  part: "part",
+  album: "album",
+  book_name: "album",
+  series: "grouping",
+  collection: "grouping",
+  course: "grouping",
+  module: "grouping",
+  grouping: "grouping",
+  podcast: "grouping",
+  show: "grouping",
+  artist: "artist",
+  author: "artist",
+  narrator: "artist",
+  hosts: "artist",
+  host: "artist",
+  presenter: "artist",
+  presenters: "artist",
+  speakers: "artist",
+  speaker: "artist",
+  by: "artist",
+  creator: "artist",
+  album_artist: "album_artist",
+  albumartist: "album_artist",
+  genre: "genre",
+  domain: "domain",
+  clinical_domain: "domain",
+  specialty: "domain",
+  speciality: "domain",
+  category: "domain",
+  date: "date",
+  year: "date",
+  recorded: "date",
+  published: "date",
+  subtitle: "subtitle",
+  description: "description",
+  summary: "summary",
+  comment: "comment",
+  notes: "notes",
+  note: "notes",
+  setting: "setting",
+  consultation_type: "setting",
+  mode: "setting",
+  patient: "patient",
+  focus: "focus",
+  objectives: "focus",
+  learning_objectives: "focus",
+  theme: "theme"
+};
+var PREAMBLE_ONLY_FIELDS = /* @__PURE__ */ new Set(["subtitle", "description", "summary", "comment", "notes", "setting", "patient", "focus", "theme"]);
+var GENERIC_TITLES = /* @__PURE__ */ new Set([
+  "script",
+  "transcript",
+  "audio script",
+  "metadata",
+  "notes",
+  "note",
+  "introduction",
+  "intro",
+  "opening",
+  "consultation",
+  "debrief",
+  "repeat practice",
+  "summary",
+  "conclusion",
+  "dialogue"
+]);
+function cleanMetadataValue(value) {
+  let v = String(value || "").trim();
+  v = v.replace(/^\*\*(.+)\*\*$/, "$1").replace(/^__(.+)__$/, "$1").replace(/^\*(.+)\*$/, "$1");
+  return v.replace(/\s+/g, " ").trim();
+}
+function parseMetadataLine(stripped, inPreamble) {
+  if (!stripped || /^#+\s*CHAPTER\s*:.*$/i.test(stripped)) return null;
+  const hasHash = stripped.startsWith("#");
+  if (!hasHash && !inPreamble) return null;
+  const candidate = hasHash ? stripped.replace(/^#+\s*/, "") : stripped;
+  const match = /^(?:\*\*|__|\*)?\s*([A-Za-z][A-Za-z0-9 _-]{0,30}?)\s*(?:\*\*|__|\*)?\s*:\s*(?:\*\*|__|\*)?\s*(.+)$/.exec(candidate);
+  if (!match) return null;
+  const rawKey2 = match[1].trim().toLowerCase().replace(/[\s-]+/g, "_");
+  const field = METADATA_KEY_ALIASES[rawKey2];
+  if (!field) return null;
+  if (!inPreamble && PREAMBLE_ONLY_FIELDS.has(field)) return null;
+  const value = cleanMetadataValue(match[2]);
+  if (!value) return null;
+  return { field, value, hasHash };
+}
+function parseEpisodeCode(value) {
+  const cleaned = cleanMetadataValue(value);
+  const codeMatch = /^(?:(?:episode|ep|station|chapter|ch|part|case|no)\.?[\s_-]*|#\s*)?([0-9]+[A-Za-z]?)$/i.exec(cleaned);
+  if (codeMatch) return [codeMatch[1], ""];
+  const titledMatch = /^(?:episode|ep\.?|station|chapter|ch\.?|case)\s*([0-9]+[A-Za-z]?)\s*[:\-–—]\s*(.+)$/i.exec(cleaned);
+  if (titledMatch) return [titledMatch[1], titledMatch[2].trim()];
+  return ["", cleaned];
+}
+function inferSpeakersArtist(bodyLines) {
+  const seen = [];
+  for (const line of bodyLines) {
+    const m = /^\[([A-Za-z0-9_]+)\]\s*(.*)$/.exec(line.trim());
+    if (m) {
+      const spk = m[1].toUpperCase();
+      if (VOICE_CAST[spk] && !seen.includes(spk)) seen.push(spk);
+    }
+  }
+  const hostsPresent = ["HOST_1", "HOST_2"].filter((h) => seen.includes(h)).map((h) => VOICE_CAST[h].label);
+  if (hostsPresent.length) return hostsPresent.join(" & ");
+  const labels = [];
+  for (const spk of seen) {
+    const lbl = VOICE_CAST[spk].label;
+    if (!labels.includes(lbl)) labels.push(lbl);
+  }
+  if (!labels.length) return "SCA Practice";
+  if (labels.length === 1) return labels[0];
+  if (labels.length === 2) return `${labels[0]} & ${labels[1]}`;
+  return `${labels.slice(0, -1).join(", ")} & ${labels[labels.length - 1]}`;
+}
+function isGenericHeading(text) {
+  const lowered = String(text || "").trim().toLowerCase();
+  if (!lowered || GENERIC_TITLES.has(lowered)) return true;
+  if (/^[-=*_~•·\s]+$/.test(lowered)) return true;
+  if (/^(?:part|chapter|section)\s+[0-9ivx]+$/.test(lowered)) return true;
+  return false;
+}
+function extractAudiobookMetadata(rawText, now = /* @__PURE__ */ new Date()) {
+  const fields = {};
+  const preambleHeadings = [];
+  const chapterTitles = [];
+  const bodyLines = [];
+  let inPreamble = true;
+  const lines = String(rawText || "").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim().split("\n");
+  for (const line of lines) {
+    const stripped = line.trim();
+    if (inPreamble && (/^#+\s*CHAPTER\s*:\s*(.+)$/i.test(stripped) || /^\[PAUSE:\s*[^\]]+\]$/i.test(stripped) || /^\[[A-Za-z0-9_]+\]\s*.*$/.test(stripped))) {
+      inPreamble = false;
+    }
+    const chapterMatch = /^#+\s*CHAPTER\s*:\s*(.+)$/i.exec(stripped);
+    if (chapterMatch) {
+      chapterTitles.push(cleanMetadataValue(chapterMatch[1]));
+      bodyLines.push(line);
+      continue;
+    }
+    const parsed = parseMetadataLine(stripped, inPreamble);
+    if (parsed) {
+      if (!(parsed.field in fields)) fields[parsed.field] = parsed.value;
+      continue;
+    }
+    if (inPreamble && stripped.startsWith("#")) {
+      const heading = cleanMetadataValue(stripped.replace(/^#+\s*/, ""));
+      if (heading && !isGenericHeading(heading)) preambleHeadings.push(heading);
+      continue;
+    }
+    bodyLines.push(line);
+  }
+  let epNum = "";
+  let epFallbackTitle = "";
+  if (fields.episode) [epNum, epFallbackTitle] = parseEpisodeCode(fields.episode);
+  else if (fields.part) [epNum] = parseEpisodeCode(fields.part);
+  let epTitle = "";
+  let titleSource = "";
+  for (const key of ["title", "book", "case", "scenario", "topic", "subject", "name"]) {
+    if (fields[key]) {
+      epTitle = fields[key];
+      titleSource = key;
+      break;
+    }
+  }
+  if (!epTitle && epFallbackTitle) {
+    epTitle = epFallbackTitle;
+    titleSource = "episode";
+  }
+  if (!epTitle && preambleHeadings.length) {
+    epTitle = preambleHeadings[0];
+    titleSource = "heading";
+  }
+  if (!epTitle) {
+    for (const chTitle of chapterTitles) {
+      const cleanedCh = chTitle.replace(/^\d+[.):\-]\s+/, "").trim();
+      if (cleanedCh && !isGenericHeading(cleanedCh)) {
+        epTitle = cleanedCh;
+        titleSource = "chapter";
+        break;
+      }
+    }
+  }
+  if (!epNum && epTitle) {
+    const m = /(?:Episode|Chapter|Station)\s*([0-9]+[A-Za-z]?)/i.exec(epTitle);
+    if (m) epNum = m[1];
+  }
+  if (/^\d+$/.test(epNum)) epNum = epNum.padStart(2, "0");
+  let displayTitle;
+  if (!epTitle) {
+    const stamp = now.toISOString().replace(/[:T]/g, "-").slice(0, 19);
+    displayTitle = epNum ? `SCA Practice - Station ${epNum}` : `SCA Practice - ${stamp}`;
+  } else {
+    const identifiesStation = /(?:Episode|Chapter|Station)\s*[0-9]+[A-Za-z]?/i.test(epTitle);
+    displayTitle = epNum && !identifiesStation ? `Station ${epNum} - ${epTitle}` : epTitle;
+  }
+  const album = fields.album || displayTitle;
+  const artist = fields.artist || inferSpeakersArtist(bodyLines);
+  const albumArtist = fields.album_artist || artist;
+  const genre = fields.genre || fields.domain || "Audiobook";
+  let track = "";
+  if (fields.track) {
+    const tm = /\d+/.exec(fields.track);
+    if (tm) track = String(Number(tm[0]));
+  } else if (epNum) {
+    const tm = /^(\d+)/.exec(epNum);
+    if (tm) track = String(Number(tm[1]));
+  }
+  const notesParts = [];
+  const seenNotes = /* @__PURE__ */ new Set([displayTitle.toLowerCase(), epTitle.toLowerCase(), album.toLowerCase()]);
+  const addNote = (label, val) => {
+    const v = String(val || "").trim();
+    if (!v || seenNotes.has(v.toLowerCase())) return;
+    seenNotes.add(v.toLowerCase());
+    notesParts.push(label ? `${label}: ${v}` : v);
+  };
+  for (const [key, label] of [
+    ["subtitle", null],
+    ["summary", null],
+    ["description", null],
+    ["comment", null],
+    ["notes", null],
+    ["case", "Case"],
+    ["scenario", "Scenario"],
+    ["topic", "Topic"],
+    ["subject", "Subject"],
+    ["theme", "Theme"],
+    ["setting", "Setting"],
+    ["patient", "Patient"],
+    ["focus", "Focus"]
+  ]) {
+    if (key !== titleSource && fields[key]) addNote(label, fields[key]);
+  }
+  if (fields.genre && fields.domain) addNote("Domain", fields.domain);
+  if (epFallbackTitle && titleSource !== "episode") addNote(null, epFallbackTitle);
+  if (titleSource === "heading" && preambleHeadings.length > 1) addNote(null, preambleHeadings[1]);
+  const metadata = {
+    title: displayTitle,
+    album,
+    artist,
+    album_artist: albumArtist,
+    genre
+  };
+  if (track) metadata.track = track;
+  if (fields.date) metadata.date = fields.date;
+  if (fields.grouping) metadata.grouping = fields.grouping;
+  if (notesParts.length) {
+    const joined = notesParts.join(" | ");
+    metadata.comment = joined;
+    metadata.description = joined;
+  }
+  return { stem: safeAudioFilename(displayTitle), metadata, body: bodyLines.join("\n") };
+}
+function normalizeText(text, keepActingCues = false) {
+  let out = String(text || "");
+  out = out.replace(/\*\*(.+?)\*\*/g, "$1");
+  out = out.replace(/\*(.+?)\*/g, "$1");
+  out = out.replace(/\[[0-9,\s–-]+\]/g, "");
+  if (!keepActingCues) {
+    out = out.replace(/[\[(](?:laughs|chuckles|sighs?|warmly|gently|surprised|excited|pauses)[\])]/gi, "");
+  }
+  const replacements = [
+    [/\b999\b/g, "nine nine nine"],
+    [/\b111\b/g, "one one one"],
+    [/\bA&E\b/g, "A and E"],
+    [/\be\.g\./g, "for example"],
+    [/\bi\.e\./g, "that is"],
+    [/\bNICE\b/g, "Nice"],
+    [/\bMART\b/g, "Mart"],
+    [/\bNT-proBNP\b/g, "N-T-pro-B-N-P"],
+    [/\bECG\b/g, "E-C-G"],
+    [/\bCMPA\b/g, "C-M-P-A"],
+    [/\bCOPD\b/g, "C-O-P-D"],
+    [/\bITU\b/g, "I-T-U"],
+    [/\bPSA\b/g, "P-S-A"],
+    [/\bFIT\b/g, "F-I-T"],
+    [/\bSCA\b/g, "S C A"],
+    [/\bRCGP\b/g, "R C G P"],
+    [/\bGMC\b/g, "G M C"],
+    [/\bBNF\b/g, "B N F"],
+    [/\bIMG\b/g, "I M G"],
+    [/\bDVT\b/g, "D V T"],
+    [/\bUTI\b/g, "U T I"],
+    [/\bPPI\b/g, "P P I"],
+    [/\bNSAIDs\b/g, "N-SAIDs"],
+    [/\bNSAID\b/g, "N-SAID"],
+    [/\bOOH\b/g, "out of hours"],
+    [/\beGFR\b/g, "e-G-F-R"],
+    [/\bHbA1c\b/g, "H-b-A-1-c"],
+    [/\bFBC\b/g, "F-B-C"],
+    [/\bCRP\b/g, "C-R-P"],
+    [/\bLFTs\b/g, "L-F-Ts"],
+    [/\bTFTs\b/g, "T-F-Ts"],
+    [/(\d+)\s?mg\b/g, "$1 milligrams"],
+    [/(\d+)\s?mcg\b/g, "$1 micrograms"],
+    [/(\d+)\s?ml\b/g, "$1 millilitres"]
+  ];
+  for (const [pattern, repl] of replacements) out = out.replace(pattern, repl);
+  return out.replace(/\s+/g, " ").trim();
+}
+function getTransitionPauseMs(prevSpeaker, prevText, currSpeaker) {
+  if (prevSpeaker === "REPEAT") return 260;
+  const prevHost = HOSTS.has(prevSpeaker);
+  const currHost = HOSTS.has(currSpeaker);
+  const prevRole = !prevHost && prevSpeaker !== "REPEAT" && Boolean(VOICE_CAST[prevSpeaker]);
+  const currRole = !currHost && currSpeaker !== "REPEAT" && Boolean(VOICE_CAST[currSpeaker]);
+  if (prevHost && currHost) {
+    if (/[?!—]$|\.\.\.$/.test(String(prevText || "").trimEnd())) return TIMING_MS.banter_quick;
+    return TIMING_MS.host_to_host;
+  }
+  if (prevHost && currRole) return TIMING_MS.host_to_roleplay;
+  if (prevRole && currHost) return TIMING_MS.roleplay_to_host;
+  if (prevRole && currRole) return TIMING_MS.active_consultation;
+  return 350;
+}
+var ACTING_CUE_TAGS = /* @__PURE__ */ new Set(["LAUGHS", "CHUCKLES", "SIGH", "SIGHS", "WARMLY", "GENTLY", "SURPRISED", "EXCITED", "PAUSES"]);
+function parseScript(script) {
+  const events = [];
+  let pendingSpeaker = null;
+  const flushPending = () => {
+    if (pendingSpeaker) {
+      throw Error(`Line ${pendingSpeaker.line}: empty dialogue for [${pendingSpeaker.speaker}].`);
+    }
+  };
+  const lines = String(script || "").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const number = i + 1;
+    const raw = lines[i];
+    const line = raw.trim();
+    const chapter = /^#+\s*CHAPTER\s*:\s*(.+)$/i.exec(line);
+    if (chapter) {
+      flushPending();
+      events.push({ type: "CHAPTER", value: chapter[1].trim(), line: number });
+      continue;
+    }
+    if (!line || line.startsWith("#") || line === "```" || line === "```text" || line === "```txt") {
+      continue;
+    }
+    const pause = /^\[PAUSE:\s*(\d+(?:\.\d+)?)s?\]$/i.exec(line);
+    if (pause) {
+      flushPending();
+      const seconds = Number(pause[1]);
+      if (!Number.isFinite(seconds) || seconds < 0 || seconds > 600) {
+        throw Error(`Line ${number}: pause must be between 0 and 600 seconds.`);
+      }
+      events.push({ type: "PAUSE", value: Math.round(seconds * 1e3), line: number });
+      continue;
+    }
+    const turn = /^\[([A-Za-z0-9_]+)\]\s*(.*)$/.exec(line);
+    if (turn && !ACTING_CUE_TAGS.has(turn[1].toUpperCase())) {
+      flushPending();
+      const speaker = turn[1].toUpperCase();
+      const text = turn[2].trim();
+      if (!VOICE_CAST[speaker]) {
+        throw Error(`Line ${number}: unknown speaker [${speaker}]: ${line.slice(0, 70)}`);
+      }
+      if (!text) {
+        pendingSpeaker = { speaker, line: number };
+      } else {
+        if (!normalizeText(text, false)) {
+          throw Error(`Line ${number}: empty dialogue for [${speaker}]: ${line.slice(0, 70)}`);
+        }
+        events.push({ type: "TURN", speaker, text, line: number });
+      }
+      continue;
+    }
+    if (pendingSpeaker) {
+      events.push({ type: "TURN", speaker: pendingSpeaker.speaker, text: line, line: pendingSpeaker.line });
+      pendingSpeaker = null;
+      continue;
+    }
+    const last = events[events.length - 1];
+    if (last?.type === "TURN" && (!line.startsWith("[") || turn && ACTING_CUE_TAGS.has(turn[1].toUpperCase()))) {
+      last.text = `${last.text} ${line}`;
+      continue;
+    }
+    throw Error(
+      `Line ${number}: unrecognised text: ${line.slice(0, 70)}
+Use [DOCTOR], [PATIENT_F], [HOST_1], etc.; prefix notes with #.`
+    );
+  }
+  flushPending();
+  for (const ev of events) {
+    if (ev.type === "TURN" && !normalizeText(ev.text, false)) {
+      throw Error(`Line ${ev.line}: empty dialogue for [${ev.speaker}].`);
+    }
+  }
+  if (!events.some((e) => e.type === "TURN")) {
+    throw Error("No dialogue found. Add a speaker tag, such as [DOCTOR].");
+  }
+  return events;
+}
+function splitText(text, maxBytes = 2400) {
+  const pieces = [];
+  let current2 = "";
+  const sentences = String(text || "").split(/(?<=[.!?])\s+/);
+  for (const sentence of sentences) {
+    const units = Buffer.byteLength(sentence, "utf8") <= maxBytes ? [sentence] : sentence.split(/\s+/);
+    for (const unit of units) {
+      if (!unit) continue;
+      if (Buffer.byteLength(unit, "utf8") > maxBytes) {
+        throw Error("A single word is too long for speech synthesis. Check the script.");
+      }
+      const combined = current2 ? `${current2} ${unit}` : unit;
+      if (Buffer.byteLength(combined, "utf8") > maxBytes && current2) {
+        pieces.push(current2);
+        current2 = unit;
+      } else {
+        current2 = combined;
+      }
+    }
+  }
+  if (current2) pieces.push(current2);
+  return pieces;
+}
+function buildBlocks(events, engine = "gemini_flash") {
+  const isGemini = String(engine || "").startsWith("gemini");
+  const blocks = [];
+  let turns = [];
+  let speakers = /* @__PURE__ */ new Set();
+  const flush = () => {
+    if (turns.length) blocks.push({ kind: "DIALOGUE", turns });
+    turns = [];
+    speakers = /* @__PURE__ */ new Set();
+  };
+  for (const ev of events) {
+    if (ev.type === "PAUSE" || ev.type === "CHAPTER") {
+      flush();
+      blocks.push({ kind: ev.type, payload: ev.value });
+      continue;
+    }
+    const clean = normalizeText(ev.text, isGemini);
+    if (!clean) continue;
+    if (ev.speaker === "REPEAT") {
+      flush();
+      blocks.push({ kind: "REPEAT", turns: splitText(clean).map((part) => [ev.speaker, part]) });
+      continue;
+    }
+    for (const part of splitText(clean)) {
+      const isHost = HOSTS.has(ev.speaker);
+      const prevHost = [...speakers].every((s) => HOSTS.has(s));
+      const byteSum = turns.reduce((acc, [, t]) => acc + Buffer.byteLength(t, "utf8"), 0);
+      if (turns.length && (!isGemini || turns.length >= MAX_BLOCK_TURNS || !speakers.has(ev.speaker) && speakers.size === 2 || isHost !== prevHost || byteSum + Buffer.byteLength(part, "utf8") > MAX_BLOCK_BYTES)) {
+        flush();
+      }
+      turns.push([ev.speaker, part]);
+      speakers.add(ev.speaker);
+    }
+  }
+  flush();
+  return blocks;
+}
+function blockCategory(kind, turns) {
+  if (kind === "REPEAT") return "repeat";
+  return turns.every(([s]) => HOSTS.has(s)) ? "hosts" : "roleplay";
+}
+function buildChapters(explicitMarks, autoMarks, totalMs, episodeTitle) {
+  let cleaned = [];
+  if (explicitMarks.length) {
+    const items = [...explicitMarks];
+    if (items[0][0] > 1500) items.unshift([0, "Introduction"]);
+    for (const [start2, title] of items) {
+      if (cleaned.length && start2 - cleaned[cleaned.length - 1][0] < 500) {
+        cleaned[cleaned.length - 1] = [cleaned[cleaned.length - 1][0], title];
+      } else {
+        cleaned.push([start2, title]);
+      }
+    }
+    cleaned[0] = [0, cleaned[0][1]];
+  } else {
+    const merged = [];
+    for (let i = 0; i < autoMarks.length; i++) {
+      const [start2, category] = autoMarks[i];
+      const end = i + 1 < autoMarks.length ? autoMarks[i + 1][0] : totalMs;
+      if (merged.length && (end - start2 < MIN_AUTO_CHAPTER_MS || merged[merged.length - 1][1] === category)) {
+        continue;
+      }
+      merged.push([start2, category]);
+    }
+    if (merged.length > 1 && merged[1][0] - merged[0][0] < MIN_AUTO_CHAPTER_MS) merged.shift();
+    if (merged.length <= 1) return [{ startMs: 0, endMs: totalMs, title: episodeTitle }];
+    merged[0][0] = 0;
+    const names = [];
+    let seenRoleplay = false;
+    for (const [, category] of merged) {
+      if (category === "roleplay") {
+        names.push("Consultation");
+        seenRoleplay = true;
+      } else if (category === "repeat") names.push("Repeat practice");
+      else names.push(seenRoleplay ? "Debrief" : "Introduction");
+    }
+    const totals = {};
+    for (const n of names) totals[n] = (totals[n] || 0) + 1;
+    const counters = {};
+    cleaned = merged.map(([start2], idx) => {
+      const name = names[idx];
+      counters[name] = (counters[name] || 0) + 1;
+      return [start2, totals[name] > 1 ? `${name} ${counters[name]}` : name];
+    });
+  }
+  return cleaned.map(([start2, title], idx) => ({
+    startMs: Math.round(start2),
+    endMs: Math.round(idx + 1 < cleaned.length ? cleaned[idx + 1][0] : totalMs),
+    title
+  }));
+}
+function spokenWordCount(text) {
+  return String(text || "").replace(/\[[^\]]*\]|\([^)]*\)/g, " ").trim().split(/\s+/).filter(Boolean).length;
+}
+var CAPS_EMPHASIS_RE = /\b(?:TWO|AND|NOT|ANY|ALL|UNLESS|NEVER|ALWAYS|MUST|ONLY|VERY|REALLY|BOTH|EITHER|NEITHER|BEFORE|AFTER|NOW|TODAY)\b/g;
+var META_LABEL_RE = /\b(?:Decision Hinge|safety-critical plan|preferred clinical option|preference-sensitive|Plan A|Data Gathering|Clinical Management|Relating to Others)\b/i;
+var GUIDELINE_CODE_RE = /\b(?:NG|CG|QS|TA)\s*-?\s*\d{1,3}\b|\b[A-Z]\s*-\s*[A-Z]\s*-\s*\d/;
+function validateEpisodeScript(rawScript, { expectedGender = null, expectedTag = null, engine = "gemini_flash" } = {}) {
+  const errors = [];
+  const warnings = [];
+  let parsedMeta = { stem: "SCA Practice", metadata: { title: "SCA Practice" }, body: "" };
+  let events = [];
+  let blocks = [];
+  try {
+    parsedMeta = extractAudiobookMetadata(rawScript);
+    events = parseScript(parsedMeta.body);
+    blocks = buildBlocks(events, engine);
+  } catch (e) {
+    return {
+      ok: false,
+      errors: [e.message || "Invalid script format."],
+      warnings: [],
+      stats: {
+        title: parsedMeta.metadata.title || "SCA Practice",
+        turns: 0,
+        blocks: 0,
+        partBWords: 0,
+        outsidePartBWords: 0,
+        totalWords: 0,
+        estPartBMin: 0,
+        estTotalMin: 0,
+        speakers: [],
+        chapters: [],
+        charCount: 0,
+        estCostUsd: 0
+      }
+    };
+  }
+  let currentChapter = "Intro";
+  let partBWords = 0;
+  let outsidePartBWords = 0;
+  let partBPauseMs = 0;
+  let outsidePauseMs = 0;
+  let charCount = 0;
+  let turnCount = 0;
+  const chapters = [];
+  const speakerSet = /* @__PURE__ */ new Set();
+  const partBPatients = /* @__PURE__ */ new Set();
+  const partDPatients = /* @__PURE__ */ new Set();
+  const partCPatients = /* @__PURE__ */ new Set();
+  let stackedQuestions = 0;
+  let longDoctorTurns = 0;
+  let capsHits = 0;
+  let metaLeakHits = 0;
+  for (const ev of events) {
+    if (ev.type === "CHAPTER") {
+      currentChapter = ev.value;
+      chapters.push(ev.value);
+      continue;
+    }
+    if (ev.type === "PAUSE") {
+      if (/part\s*b|consultation/i.test(currentChapter)) partBPauseMs += ev.value;
+      else outsidePauseMs += ev.value;
+      continue;
+    }
+    turnCount++;
+    const words = spokenWordCount(ev.text);
+    charCount += ev.text.length;
+    speakerSet.add(ev.speaker);
+    const inPartB = /\bpart\s*b\b|\bconsultation\b/i.test(currentChapter);
+    const inPartC = /\bpart\s*c\b|\bexaminer\s+feedback\b/i.test(currentChapter);
+    const inPartD = /\bpart\s*d\b|\bclinical\s+pearls\b|\bpivots\b/i.test(currentChapter);
+    if (inPartB) partBWords += words;
+    else outsidePartBWords += words;
+    const isPatientTag = ev.speaker.startsWith("PATIENT_") || ev.speaker.startsWith("CARER_");
+    if (isPatientTag) {
+      if (inPartB) partBPatients.add(ev.speaker);
+      if (inPartC) partCPatients.add(ev.speaker);
+      if (inPartD) partDPatients.add(ev.speaker);
+    }
+    if (ev.speaker === "DOCTOR") {
+      const qCount = (ev.text.match(/\?/g) || []).length;
+      if (qCount >= 2) {
+        stackedQuestions++;
+        if (stackedQuestions <= 4) {
+          warnings.push(`Line ${ev.line}: [DOCTOR] has ${qCount} question marks (violates One Breath, One Question).`);
+        }
+      }
+      if (words > 100 && (inPartB || inPartD)) {
+        longDoctorTurns++;
+        if (longDoctorTurns <= 4) {
+          warnings.push(`Line ${ev.line}: [DOCTOR] turn is ${words} words (>100 word limit).`);
+        }
+      }
+    }
+    const capsMatch = ev.text.match(CAPS_EMPHASIS_RE);
+    if (capsMatch) {
+      capsHits++;
+      if (capsHits <= 4) {
+        warnings.push(`Line ${ev.line}: ALL-CAPS emphasis "${capsMatch[0]}" (Gemini TTS overstresses capitalised words).`);
+      }
+    }
+    if (inPartB || inPartC || inPartD) {
+      const metaHit = inPartB || inPartD ? META_LABEL_RE.exec(ev.text) : null;
+      const codeHit = GUIDELINE_CODE_RE.exec(ev.text);
+      if (metaHit || codeHit) {
+        metaLeakHits++;
+        if (metaLeakHits <= 4) {
+          const where = inPartB ? "Part B" : inPartC ? "Part C" : "Part D";
+          warnings.push(`Line ${ev.line}: Spoken meta/code label "${(metaHit || codeHit)[0]}" inside ${where} dialogue.`);
+        }
+      }
+    }
+  }
+  if (stackedQuestions > 4) warnings.push(`+${stackedQuestions - 4} more [DOCTOR] turns with multiple question marks.`);
+  if (longDoctorTurns > 4) warnings.push(`+${longDoctorTurns - 4} more [DOCTOR] turns exceeding 100 words.`);
+  if (capsHits > 4) warnings.push(`+${capsHits - 4} more ALL-CAPS emphasis hits.`);
+  if (metaLeakHits > 4) warnings.push(`+${metaLeakHits - 4} more spoken meta-label / code hits.`);
+  if (!chapters.some((c) => /part\s*b|consultation/i.test(c))) {
+    warnings.push('No "# CHAPTER: Part B - Consultation" header found.');
+  }
+  if (partCPatients.size) {
+    errors.push(`Part C must use ONLY [HOST_1], [HOST_2], and [DOCTOR] \u2014 found ${[...partCPatients].join(", ")}.`);
+  }
+  const allPatientTags = [.../* @__PURE__ */ new Set([...partBPatients, ...partDPatients])];
+  if (allPatientTags.length > 1) {
+    errors.push(`Patient/caller voice tag drifted across script (${allPatientTags.join(" vs ")}). Keep the exact same Part B tag across all Part D pivots.`);
+  }
+  if (expectedGender && allPatientTags.length) {
+    for (const tag2 of allPatientTags) {
+      const g = VOICE_CAST[tag2]?.gender;
+      if (g && g !== expectedGender) {
+        errors.push(`Speaker tag [${tag2}] (${g === "m" ? "male" : "female"}) mismatches case gender (${expectedGender === "m" ? "male" : "female"}).`);
+      }
+    }
+  }
+  if (expectedTag && partBPatients.size && !partBPatients.has(expectedTag)) {
+    warnings.push(`Expected [${expectedTag}] from station metadata, script uses [${[...partBPatients].join(", ")}].`);
+  }
+  for (const [a, b] of [["PATIENT_F", "PATIENT_F3"], ["PATIENT_M", "PATIENT_M3"], ["PATIENT_M2", "CARER_M"]]) {
+    if (speakerSet.has(a) && speakerSet.has(b)) {
+      errors.push(`Colliding voice pair detected: [${a}] and [${b}] share the same underlying voice.`);
+    }
+  }
+  const totalWords = partBWords + outsidePartBWords;
+  const estPartBMin = Number((partBWords / 150 + partBPauseMs / 6e4).toFixed(1));
+  const estTotalMin = Number((totalWords / 150 + (partBPauseMs + outsidePauseMs) / 6e4).toFixed(1));
+  if (estPartBMin > 11.8) {
+    warnings.push(`Estimated Part B length is ~${estPartBMin} min (risk of exceeding 12-minute SCA limit).`);
+  }
+  const ratePer1M = engine === "chirp_hd" ? 30 : engine === "gemini_pro" ? 20 : 12;
+  const estCostUsd = Number((charCount / 1e6 * ratePer1M).toFixed(3));
+  return {
+    ok: errors.length === 0,
+    errors,
+    warnings,
+    stats: {
+      title: parsedMeta.metadata.title,
+      album: parsedMeta.metadata.album,
+      turns: turnCount,
+      blocks: blocks.filter((b) => b.kind === "DIALOGUE" || b.kind === "REPEAT").length,
+      partBWords,
+      outsidePartBWords,
+      totalWords,
+      estPartBMin,
+      estTotalMin,
+      speakers: [...speakerSet],
+      chapters,
+      charCount,
+      estCostUsd
+    }
+  };
+}
+function pcmToWav(pcmBuf, sampleRate = SAMPLE_RATE) {
+  const buf = Buffer.isBuffer(pcmBuf) ? pcmBuf : Buffer.from(pcmBuf);
+  const header = Buffer.alloc(44);
+  header.write("RIFF", 0);
+  header.writeUInt32LE(36 + buf.length, 4);
+  header.write("WAVE", 8);
+  header.write("fmt ", 12);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(sampleRate * 2, 28);
+  header.writeUInt16LE(2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write("data", 36);
+  header.writeUInt32LE(buf.length, 40);
+  return Buffer.concat([header, buf]);
+}
+function locateFfmpeg() {
+  const candidates = [
+    process.env.FFMPEG_BINARY,
+    "/usr/bin/ffmpeg",
+    "ffmpeg"
+  ].filter(Boolean);
+  for (const bin of candidates) {
+    const res = (0, import_node_child_process4.spawnSync)(bin, ["-version"], { stdio: "ignore", timeout: 4e3 });
+    if (res.status === 0) return bin;
+  }
+  throw Error("FFmpeg binary not found on this host.");
+}
+function wavToPcm24k(rawBuf, ffmpegBin = null) {
+  const buf = Buffer.isBuffer(rawBuf) ? rawBuf : Buffer.from(rawBuf);
+  if (buf.length >= 44 && buf.subarray(0, 4).toString("ascii") === "RIFF" && buf.subarray(8, 12).toString("ascii") === "WAVE") {
+    let offset = 12;
+    let audioFormat = 1, channels = 1, sampleRate = SAMPLE_RATE, bits = 16;
+    let dataOffset = -1, dataSize = 0;
+    while (offset + 8 <= buf.length) {
+      const id = buf.subarray(offset, offset + 4).toString("ascii");
+      const size = buf.readUInt32LE(offset + 4);
+      const bodyStart = offset + 8;
+      if (id === "fmt " && bodyStart + 16 <= buf.length) {
+        audioFormat = buf.readUInt16LE(bodyStart);
+        channels = buf.readUInt16LE(bodyStart + 2);
+        sampleRate = buf.readUInt32LE(bodyStart + 4);
+        bits = buf.readUInt16LE(bodyStart + 14);
+      } else if (id === "data") {
+        dataOffset = bodyStart;
+        dataSize = Math.min(size, buf.length - bodyStart);
+        break;
+      }
+      offset = bodyStart + size + size % 2;
+    }
+    if (dataOffset >= 0 && audioFormat === 1 && channels === 1 && sampleRate === SAMPLE_RATE && bits === 16) {
+      const pcm = buf.subarray(dataOffset, dataOffset + dataSize);
+      return pcm.length % 2 === 0 ? pcm : pcm.subarray(0, pcm.length - 1);
+    }
+  }
+  const ff = ffmpegBin || locateFfmpeg();
+  const res = (0, import_node_child_process4.spawnSync)(ff, [
+    "-hide_banner",
+    "-loglevel",
+    "error",
+    "-f",
+    "wav",
+    "-i",
+    "pipe:0",
+    "-f",
+    "s16le",
+    "-ar",
+    String(SAMPLE_RATE),
+    "-ac",
+    "1",
+    "pipe:1"
+  ], { input: buf, maxBuffer: 64 * 1024 * 1024, timeout: 3e4 });
+  if (res.status !== 0 || !res.stdout?.length) {
+    throw new InvalidAudioError("Unreadable WAV audio returned by provider.");
+  }
+  return Buffer.from(res.stdout);
+}
+function pcmStats(pcmBuf) {
+  const samples = Math.floor(pcmBuf.length / 2);
+  if (!samples) return { rmsDbfs: -Infinity, peakDbfs: -Infinity, durationMs: 0 };
+  let sumSq = 0;
+  let peak = 0;
+  for (let i = 0; i < samples; i++) {
+    const s = pcmBuf.readInt16LE(i * 2);
+    const abs = s < 0 ? -s : s;
+    if (abs > peak) peak = abs;
+    sumSq += s * s;
+  }
+  const rms = Math.sqrt(sumSq / samples);
+  const rmsDbfs = rms > 0 ? 20 * Math.log10(rms / 32768) : -Infinity;
+  const peakDbfs = peak > 0 ? 20 * Math.log10(peak / 32768) : -Infinity;
+  return { rmsDbfs, peakDbfs, durationMs: pcmBuf.length / BYTES_PER_MS };
+}
+function trimSilencePcm(pcmBuf, thresholdDb = -50, keepPadMs = 85) {
+  const chunkMs = 10;
+  const chunkBytes = BYTES_PER_MS * chunkMs;
+  const totalChunks = Math.floor(pcmBuf.length / chunkBytes);
+  if (!totalChunks) return pcmBuf;
+  const isAudible = (chunkIdx) => {
+    const start2 = chunkIdx * chunkBytes;
+    const samples = chunkBytes / 2;
+    let sumSq = 0;
+    for (let i = 0; i < samples; i++) {
+      const s = pcmBuf.readInt16LE(start2 + i * 2);
+      sumSq += s * s;
+    }
+    const rms = Math.sqrt(sumSq / samples);
+    if (rms <= 0) return false;
+    return 20 * Math.log10(rms / 32768) > thresholdDb;
+  };
+  let first = 0;
+  while (first < totalChunks && !isAudible(first)) first++;
+  if (first >= totalChunks) return Buffer.alloc(0);
+  let last = totalChunks - 1;
+  while (last > first && !isAudible(last)) last--;
+  const padChunks = Math.floor(keepPadMs / chunkMs);
+  const startByte = Math.max(0, first - padChunks) * chunkBytes;
+  const endByte = Math.min(pcmBuf.length, (last + 1 + padChunks) * chunkBytes);
+  return pcmBuf.subarray(startByte, endByte);
+}
+function normalizeAmplitudePcm(pcmBuf, targetDbfs = TARGET_DBFS) {
+  const { rmsDbfs, peakDbfs } = pcmStats(pcmBuf);
+  if (!Number.isFinite(rmsDbfs)) return pcmBuf;
+  const gainDb = Math.min(targetDbfs - rmsDbfs, -1 - peakDbfs);
+  if (Math.abs(gainDb) < 0.05) return pcmBuf;
+  const mult = Math.pow(10, gainDb / 20);
+  const samples = Math.floor(pcmBuf.length / 2);
+  const out = Buffer.allocUnsafe(samples * 2);
+  for (let i = 0; i < samples; i++) {
+    const scaled = Math.round(pcmBuf.readInt16LE(i * 2) * mult);
+    out.writeInt16LE(Math.max(-32768, Math.min(32767, scaled)), i * 2);
+  }
+  return out;
+}
+function prepareAudioPcm(rawWavBuf, ffmpegBin = null) {
+  const rawPcm = wavToPcm24k(rawWavBuf, ffmpegBin);
+  const { rmsDbfs } = pcmStats(rawPcm);
+  if (!rawPcm.length || !Number.isFinite(rmsDbfs)) {
+    throw new InvalidAudioError("The provider returned empty or silent audio.");
+  }
+  const trimmed = trimSilencePcm(rawPcm, -50, 85);
+  const tStats = pcmStats(trimmed);
+  if (!trimmed.length || !Number.isFinite(tStats.rmsDbfs)) {
+    throw new InvalidAudioError("No audible speech returned.");
+  }
+  return normalizeAmplitudePcm(trimmed, TARGET_DBFS);
+}
+function speechDurationProblem(pcmBuf, text) {
+  const words = spokenWordCount(text);
+  const seconds = pcmBuf.length / (BYTES_PER_MS * 1e3);
+  if (words >= 8 && seconds < words / 5) {
+    return `Audio too short for text (${seconds.toFixed(0)}s for ${words} words); likely cut off.`;
+  }
+  if (seconds > words / 1.2 + 8) {
+    return `Audio far too long for text (${seconds.toFixed(0)}s for ${words} words); extra speech likely.`;
+  }
+  return null;
+}
+function sleepAbortable(ms, signal) {
+  if (signal?.aborted) return Promise.reject(new GenerationCancelled());
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => {
+      cleanup();
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(t);
+      cleanup();
+      reject(new GenerationCancelled());
+    };
+    const cleanup = () => signal?.removeEventListener("abort", onAbort);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+function parseRetryDelayMs(err) {
+  let ms = 0;
+  if (err?.retryAfter) {
+    const n = Number(err.retryAfter);
+    if (Number.isFinite(n) && n > 0) ms = n * 1e3;
+  }
+  return Math.min(18e4, ms);
+}
+async function callCloudTts(bodyObj, getAuthHeaders, signal) {
+  const { headers: authHeaders, apiKey, refresh } = await getAuthHeaders(false);
+  const url = apiKey ? `https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(apiKey)}` : "https://texttospeech.googleapis.com/v1/text:synthesize";
+  const doFetch = async (hdrs) => fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json; charset=utf-8", ...hdrs },
+    body: JSON.stringify(bodyObj),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(12e4)]) : AbortSignal.timeout(12e4)
+  });
+  let res = await doFetch(authHeaders);
+  if (res.status === 401 && typeof refresh === "function") {
+    const nextAuth = await getAuthHeaders(true);
+    res = await doFetch(nextAuth.headers);
+  }
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    const err = Error(`Cloud TTS (${res.status}): ${errText.slice(0, 260)}`);
+    err.status = res.status;
+    err.retryAfter = res.headers.get("retry-after");
+    err.rawBody = errText;
+    throw err;
+  }
+  const json = await res.json();
+  if (!json.audioContent) throw new InvalidAudioError("Cloud TTS returned empty audioContent.");
+  return Buffer.from(json.audioContent, "base64");
+}
+function isQuotaExhausted(err) {
+  return err?.status === 429 && /(?:per ?day|limit:\s*0\b)/i.test(String(err?.message || "") + String(err?.rawBody || ""));
+}
+function isRetryableErr(err) {
+  if (err instanceof GenerationCancelled) return false;
+  if (err instanceof InvalidAudioError) return true;
+  if (err?.name === "AbortError") return false;
+  const st = err?.status;
+  if (st === 429 && isQuotaExhausted(err)) return false;
+  if (typeof st === "number") return [408, 429, 500, 502, 503, 504].includes(st);
+  return true;
+}
+async function retryOperation(op, label, signal, log, { attempts = 5, initialDelayMs = 6e3, splittable = false } = {}) {
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    if (signal?.aborted) throw new GenerationCancelled();
+    try {
+      return await op();
+    } catch (err) {
+      if (signal?.aborted || err instanceof GenerationCancelled) throw new GenerationCancelled();
+      if (!isRetryableErr(err)) throw err;
+      const isSize = err instanceof InvalidAudioError || [500, 504].includes(err?.status);
+      if (splittable && (err instanceof InvalidAudioError || attempt >= 2 && isSize)) {
+        throw new SplitNeeded(err.message);
+      }
+      if (attempt === attempts) throw err;
+      const backoff = Math.min(9e4, initialDelayMs * Math.pow(2, attempt - 1));
+      const delay3 = Math.max(backoff, parseRetryDelayMs(err)) + Math.random() * 1200;
+      log?.(`${label}: ${err.status ? `HTTP ${err.status}` : err.message}; retrying ${attempt + 1}/${attempts} in ${(delay3 / 1e3).toFixed(1)}s`);
+      await sleepAbortable(delay3, signal);
+    }
+  }
+}
+async function synthesizeChirpLine(speaker, text, getAuthHeaders, signal, log, ffmpegBin) {
+  const cfg = VOICE_CAST[speaker];
+  const clean = normalizeText(text, false);
+  const body = {
+    input: { text: clean },
+    voice: { languageCode: "en-GB", name: cfg.chirp },
+    audioConfig: {
+      audioEncoding: "LINEAR16",
+      sampleRateHertz: SAMPLE_RATE,
+      speakingRate: cfg.rate
+    }
+  };
+  return retryOperation(async () => {
+    const raw = await callCloudTts(body, getAuthHeaders, signal);
+    return prepareAudioPcm(raw, ffmpegBin);
+  }, `Chirp ${cfg.chirp}`, signal, log);
+}
+async function synthesizeGeminiBlock(turns, engine, getAuthHeaders, signal, log, ffmpegBin) {
+  const modelName = GEMINI_TTS_MODELS[engine] || GEMINI_TTS_MODELS.gemini_flash;
+  const uniqueSpeakers = [];
+  for (const [spk] of turns) {
+    if (!uniqueSpeakers.includes(spk)) uniqueSpeakers.push(spk);
+  }
+  const isHostBlock = uniqueSpeakers.every((s) => HOSTS.has(s));
+  const fullText = turns.map(([, t]) => normalizeText(t, true)).join(" ");
+  const splittable = turns.length > 1;
+  if (uniqueSpeakers.length === 1) {
+    const spk = uniqueSpeakers[0];
+    const cfg = VOICE_CAST[spk];
+    const spokenText = turns.map(([, t]) => normalizeText(t, true)).join(" ");
+    const stylePrompt2 = singleSpeakerStylePrompt(spk);
+    let suspectTakes = 0;
+    return retryOperation(async () => {
+      const body = {
+        input: suspectTakes > 0 ? { text: spokenText } : { text: spokenText, prompt: stylePrompt2 },
+        voice: { languageCode: "en-GB", name: cfg.gemini, modelName },
+        audioConfig: { audioEncoding: "LINEAR16", sampleRateHertz: SAMPLE_RATE }
+      };
+      const raw = await callCloudTts(body, getAuthHeaders, signal);
+      const pcm = prepareAudioPcm(raw, ffmpegBin);
+      const prob = speechDurationProblem(pcm, fullText);
+      if (prob) {
+        if (suspectTakes < 2) {
+          suspectTakes++;
+          throw new InvalidAudioError(prob);
+        }
+        log?.(`Warning: ${prob} Kept after retries.`);
+      }
+      return pcm;
+    }, `${modelName} (${cfg.gemini})`, signal, log, { splittable: false });
+  }
+  const labelMap = {};
+  const speakerVoiceConfigs = uniqueSpeakers.slice(0, 2).map((spk, idx) => {
+    const cfg = VOICE_CAST[spk];
+    let alias = cfg.label;
+    if (Object.values(labelMap).includes(alias)) alias = `${alias}_${idx + 1}`;
+    labelMap[spk] = alias;
+    return { speakerAlias: alias, speakerId: cfg.gemini };
+  });
+  const markupTurns = turns.map(([spk, txt]) => ({
+    speaker: labelMap[spk],
+    text: normalizeText(txt, true)
+  }));
+  const stylePrompt = isHostBlock ? PODCAST_STYLE_PROMPT : ROLEPLAY_STYLE_PROMPT;
+  let langCode = "en-GB";
+  let minimalPrompt = false;
+  try {
+    return await retryOperation(async () => {
+      const body = {
+        input: minimalPrompt ? { multiSpeakerMarkup: { turns: markupTurns } } : { multiSpeakerMarkup: { turns: markupTurns }, prompt: stylePrompt },
+        voice: {
+          languageCode: langCode,
+          modelName,
+          multiSpeakerVoiceConfig: { speakerVoiceConfigs }
+        },
+        audioConfig: { audioEncoding: "LINEAR16", sampleRateHertz: SAMPLE_RATE }
+      };
+      let raw;
+      try {
+        raw = await callCloudTts(body, getAuthHeaders, signal);
+      } catch (err) {
+        if (err?.status === 400 && langCode === "en-GB") {
+          langCode = "en-US";
+          body.voice.languageCode = "en-US";
+          body.input.prompt = `${stylePrompt} Use natural British UK accents.`;
+          raw = await callCloudTts(body, getAuthHeaders, signal);
+        } else {
+          throw err;
+        }
+      }
+      const pcm = prepareAudioPcm(raw, ffmpegBin);
+      const prob = speechDurationProblem(pcm, fullText);
+      if (prob) {
+        minimalPrompt = true;
+        throw new InvalidAudioError(prob);
+      }
+      return pcm;
+    }, `${modelName} (${speakerVoiceConfigs.map((s) => s.speakerId).join("+")})`, signal, log, { splittable });
+  } catch (err) {
+    if (err?.status === 400) {
+      log?.(`Multi-speaker markup fallback (${err.message.slice(0, 90)}): synthesizing block turns individually with single-speaker Gemini TTS.`);
+      const parts = [];
+      for (let i = 0; i < turns.length; i++) {
+        const [spk, txt] = turns[i];
+        const seg = await synthesizeGeminiBlock([[spk, txt]], engine, getAuthHeaders, signal, log, ffmpegBin);
+        parts.push(seg);
+        if (i + 1 < turns.length) {
+          const gap = getTransitionPauseMs(spk, txt, turns[i + 1][0]);
+          parts.push(Buffer.alloc(Math.round(gap * BYTES_PER_MS)));
+        }
+      }
+      return Buffer.concat(parts);
+    }
+    throw err;
+  }
+}
+async function cachedClipPcm({ turns, engine, cacheDir, getAuthHeaders, signal, log, ffmpegBin, stats }) {
+  if (signal?.aborted) throw new GenerationCancelled();
+  import_node_fs4.default.mkdirSync(cacheDir, { recursive: true });
+  const isGemini = engine.startsWith("gemini");
+  const voicesObj = {};
+  for (const [s] of turns) voicesObj[s] = VOICE_CAST[s];
+  const identity = {
+    version: CACHE_VERSION,
+    engine,
+    turns,
+    voices: voicesObj,
+    model: isGemini ? GEMINI_TTS_MODELS[engine] || GEMINI_TTS_MODELS.gemini_flash : "chirp3-hd",
+    style: [PODCAST_SINGLE_PROMPT, PODCAST_STYLE_PROMPT, DOCTOR_SINGLE_PROMPT, PATIENT_SINGLE_F_PROMPT, PATIENT_SINGLE_M_PROMPT, ROLEPLAY_STYLE_PROMPT],
+    targetDbfs: TARGET_DBFS
+  };
+  const digest = import_node_crypto6.default.createHash("sha256").update(JSON.stringify(identity)).digest("hex");
+  const wavPath = import_node_path6.default.join(cacheDir, `${digest}.wav`);
+  const splitMarker = import_node_path6.default.join(cacheDir, `${digest}.split`);
+  const splitClip = async () => {
+    const mid = Math.floor(turns.length / 2);
+    const left = await cachedClipPcm({ turns: turns.slice(0, mid), engine, cacheDir, getAuthHeaders, signal, log, ffmpegBin, stats });
+    const right = await cachedClipPcm({ turns: turns.slice(mid), engine, cacheDir, getAuthHeaders, signal, log, ffmpegBin, stats });
+    const [leftSpk, leftTxt] = turns[mid - 1];
+    const [rightSpk] = turns[mid];
+    const gap = getTransitionPauseMs(leftSpk, leftTxt, rightSpk);
+    return Buffer.concat([left, Buffer.alloc(Math.round(gap * BYTES_PER_MS)), right]);
+  };
+  if (isGemini && turns.length > 1 && import_node_fs4.default.existsSync(splitMarker)) {
+    return splitClip();
+  }
+  if (import_node_fs4.default.existsSync(wavPath)) {
+    try {
+      const pcm2 = wavToPcm24k(import_node_fs4.default.readFileSync(wavPath), ffmpegBin);
+      const { rmsDbfs } = pcmStats(pcm2);
+      if (pcm2.length && Number.isFinite(rmsDbfs)) {
+        stats.cachedBlocks++;
+        return pcm2;
+      }
+    } catch {
+    }
+  }
+  let pcm;
+  if (isGemini) {
+    try {
+      pcm = await synthesizeGeminiBlock(turns, engine, getAuthHeaders, signal, log, ffmpegBin);
+    } catch (err) {
+      if (err instanceof SplitNeeded && turns.length > 1) {
+        log?.(`Splitting ${turns.length}-turn block into halves (${err.message})`);
+        import_node_fs4.default.writeFileSync(splitMarker, "1");
+        return splitClip();
+      }
+      throw err;
+    }
+  } else {
+    pcm = await synthesizeChirpLine(turns[0][0], turns[0][1], getAuthHeaders, signal, log, ffmpegBin);
+  }
+  const tmp = import_node_path6.default.join(cacheDir, `.partial-${digest}-${Date.now()}.wav`);
+  try {
+    import_node_fs4.default.writeFileSync(tmp, pcmToWav(pcm));
+    import_node_fs4.default.renameSync(tmp, wavPath);
+  } finally {
+    try {
+      if (import_node_fs4.default.existsSync(tmp)) import_node_fs4.default.unlinkSync(tmp);
+    } catch {
+    }
+  }
+  return pcm;
+}
+function ffmetadataEscape(val) {
+  return String(val ?? "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").replace(/([=;#\\\n])/g, "\\$1");
+}
+async function exportAudiobook({ pcm, outPath, fmt, title, chapters, ffmpegBin, metadata = {} }) {
+  if (!OUTPUT_FORMATS.has(fmt)) throw Error(`Unsupported output format: ${fmt}`);
+  const ff = ffmpegBin || locateFfmpeg();
+  const tags = {
+    title,
+    album: title,
+    artist: "Alistair & Chloe",
+    genre: "Audiobook",
+    ...metadata
+  };
+  if (!tags.album_artist) tags.album_artist = tags.artist;
+  const lines = [";FFMETADATA1"];
+  for (const key of ["title", "album", "artist", "album_artist", "genre", "track", "date", "grouping", "comment", "description"]) {
+    if (tags[key]) lines.push(`${key}=${ffmetadataEscape(tags[key])}`);
+  }
+  if (fmt === "m4b") lines.push("media_type=2");
+  for (const ch of chapters) {
+    lines.push("", "[CHAPTER]", "TIMEBASE=1/1000", `START=${Math.round(ch.startMs)}`, `END=${Math.round(ch.endMs)}`, `title=${ffmetadataEscape(ch.title)}`);
+  }
+  const dir = import_node_path6.default.dirname(outPath);
+  import_node_fs4.default.mkdirSync(dir, { recursive: true });
+  const metaPath = import_node_path6.default.join(dir, `.meta-${import_node_crypto6.default.randomUUID()}.txt`);
+  const tmpOut = import_node_path6.default.join(dir, `.partial-${import_node_crypto6.default.randomUUID()}.${fmt}`);
+  import_node_fs4.default.writeFileSync(metaPath, lines.join("\n") + "\n", "utf8");
+  const codecArgs = fmt === "m4b" ? ["-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart", "-brand", "M4B ", "-f", "ipod"] : ["-c:a", "libmp3lame", "-b:a", "96k", "-id3v2_version", "3", "-f", "mp3"];
+  try {
+    await new Promise((resolve, reject) => {
+      const args = [
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-y",
+        "-f",
+        "s16le",
+        "-ar",
+        String(SAMPLE_RATE),
+        "-ac",
+        "1",
+        "-i",
+        "pipe:0",
+        "-f",
+        "ffmetadata",
+        "-i",
+        metaPath,
+        "-map",
+        "0:a",
+        "-map_metadata",
+        "1",
+        "-map_chapters",
+        "1",
+        ...codecArgs,
+        tmpOut
+      ];
+      const child = (0, import_node_child_process4.spawn)(ff, args, { stdio: ["pipe", "ignore", "pipe"] });
+      let stderr = "";
+      child.stderr.on("data", (d) => {
+        stderr += d.toString();
+      });
+      child.on("error", reject);
+      child.on("close", (code) => {
+        if (code !== 0) reject(Error(`FFmpeg failed (${code}): ${stderr.slice(-500)}`));
+        else resolve();
+      });
+      child.stdin.on("error", () => {
+      });
+      child.stdin.end(pcm);
+    });
+    import_node_fs4.default.renameSync(tmpOut, outPath);
+  } finally {
+    try {
+      if (import_node_fs4.default.existsSync(metaPath)) import_node_fs4.default.unlinkSync(metaPath);
+    } catch {
+    }
+    try {
+      if (import_node_fs4.default.existsSync(tmpOut)) import_node_fs4.default.unlinkSync(tmpOut);
+    } catch {
+    }
+  }
+}
+async function renderEpisodeAudio({
+  script,
+  engine = "gemini_flash",
+  formats = ["m4b", "mp3"],
+  outDir,
+  cacheDir,
+  getAuthHeaders,
+  signal,
+  onProgress,
+  log
+}) {
+  const ffmpegBin = locateFfmpeg();
+  const { metadata, body } = extractAudiobookMetadata(script);
+  const events = parseScript(body);
+  const blocks = buildBlocks(events, engine);
+  const synthBlocks = blocks.filter((b) => b.kind === "DIALOGUE" || b.kind === "REPEAT");
+  const totalBlocks = synthBlocks.length;
+  const stats = { cachedBlocks: 0, totalBlocks };
+  const pcmSegments = [Buffer.alloc(Math.round(TIMING_MS.bookend_silence * BYTES_PER_MS))];
+  let cursorMs = TIMING_MS.bookend_silence;
+  let prevSpeaker = null;
+  let prevText = "";
+  let explicitPausePending = false;
+  const explicitMarks = [];
+  const autoMarks = [];
+  let doneBlocks = 0;
+  onProgress?.({ phase: "starting", doneBlocks: 0, totalBlocks, cachedBlocks: 0, pct: 2, message: `Preparing ${totalBlocks} audio blocks\u2026` });
+  for (const blk of blocks) {
+    if (signal?.aborted) throw new GenerationCancelled();
+    if (blk.kind === "CHAPTER") {
+      explicitMarks.push([cursorMs, blk.payload]);
+      continue;
+    }
+    if (blk.kind === "PAUSE") {
+      const ms = Number(blk.payload) || 0;
+      if (ms > 0) {
+        pcmSegments.push(Buffer.alloc(Math.round(ms * BYTES_PER_MS)));
+        cursorMs += ms;
+      }
+      explicitPausePending = true;
+      continue;
+    }
+    const turns = blk.turns;
+    const [firstSpk] = turns[0];
+    if (prevSpeaker && !explicitPausePending) {
+      const gapMs = getTransitionPauseMs(prevSpeaker, prevText, firstSpk);
+      pcmSegments.push(Buffer.alloc(Math.round(gapMs * BYTES_PER_MS)));
+      cursorMs += gapMs;
+    }
+    explicitPausePending = false;
+    autoMarks.push([cursorMs, blockCategory(blk.kind, turns)]);
+    const clipPcm = await cachedClipPcm({
+      turns,
+      engine,
+      cacheDir,
+      getAuthHeaders,
+      signal,
+      log,
+      ffmpegBin,
+      stats
+    });
+    pcmSegments.push(clipPcm);
+    cursorMs += clipPcm.length / BYTES_PER_MS;
+    [prevSpeaker, prevText] = turns[turns.length - 1];
+    doneBlocks++;
+    const pct = Math.min(90, Math.round(doneBlocks / Math.max(1, totalBlocks) * 88) + 2);
+    onProgress?.({
+      phase: "synthesizing",
+      doneBlocks,
+      totalBlocks,
+      cachedBlocks: stats.cachedBlocks,
+      pct,
+      message: `Synthesizing block ${doneBlocks}/${totalBlocks} (${stats.cachedBlocks} cached)\u2026`
+    });
+  }
+  pcmSegments.push(Buffer.alloc(Math.round(TIMING_MS.bookend_silence * BYTES_PER_MS)));
+  cursorMs += TIMING_MS.bookend_silence;
+  const fullPcm = Buffer.concat(pcmSegments);
+  const chapters = buildChapters(explicitMarks, autoMarks, cursorMs, metadata.title);
+  const reqFormats = [...new Set((Array.isArray(formats) ? formats : ["m4b", "mp3"]).filter((f) => OUTPUT_FORMATS.has(f)))];
+  if (!reqFormats.length) reqFormats.push("m4b");
+  onProgress?.({ phase: "encoding", doneBlocks, totalBlocks, cachedBlocks: stats.cachedBlocks, pct: 93, message: `Encoding ${reqFormats.map((f) => f.toUpperCase()).join(" + ")} with ${chapters.length} chapters\u2026` });
+  const files = {};
+  for (const fmt of reqFormats) {
+    const outPath = import_node_path6.default.join(outDir, `episode.${fmt}`);
+    await exportAudiobook({
+      pcm: fullPcm,
+      outPath,
+      fmt,
+      title: metadata.title,
+      chapters,
+      ffmpegBin,
+      metadata
+    });
+    files[fmt] = {
+      name: `episode.${fmt}`,
+      size: import_node_fs4.default.statSync(outPath).size
+    };
+  }
+  onProgress?.({ phase: "done", doneBlocks, totalBlocks, cachedBlocks: stats.cachedBlocks, pct: 100, message: "Audio episode ready!" });
+  return {
+    durationMs: Math.round(cursorMs),
+    chapters,
+    files,
+    metadata,
+    cachedBlocks: stats.cachedBlocks,
+    totalBlocks
+  };
+}
+
 // studio/server.mjs
-var here = import_node_path6.default.resolve(process.env.STUDIO_APP_DIR || __dirname);
-var data = import_node_path6.default.resolve(process.env.STUDIO_DATA_DIR || import_node_path6.default.join(here, "data"));
-var casesDir = import_node_path6.default.resolve(process.env.STUDIO_CASES_DIR || import_node_path6.default.join(here, "cases"));
+var here = import_node_path7.default.resolve(process.env.STUDIO_APP_DIR || __dirname);
+var data = import_node_path7.default.resolve(process.env.STUDIO_DATA_DIR || import_node_path7.default.join(here, "data"));
+var casesDir = import_node_path7.default.resolve(process.env.STUDIO_CASES_DIR || import_node_path7.default.join(here, "cases"));
 var port = Number(process.env.STUDIO_PORT || 3e3);
 var host = process.env.STUDIO_HOST || "0.0.0.0";
 var oauthPort = Number(process.env.STUDIO_OAUTH_PORT || 1455);
 var oauthRelayPort = Number(process.env.STUDIO_OAUTH_RELAY_PORT || 1456);
 var appVersion = (() => {
   try {
-    return JSON.parse(import_node_fs4.default.readFileSync(import_node_path6.default.join(here, "package.json"), "utf8")).version || "0.5.1";
+    return JSON.parse(import_node_fs5.default.readFileSync(import_node_path7.default.join(here, "package.json"), "utf8")).version || "0.5.1";
   } catch {
     return "0.5.1";
   }
 })();
-var journal = import_node_path6.default.join(data, "practice.json");
-var customCasesDir = import_node_path6.default.join(data, "custom-cases");
-var cribSheetsDir = import_node_path6.default.join(data, "crib-sheets");
-var personaDir = import_node_path6.default.join(data, "persona-overlays");
-var connDir = import_node_path6.default.join(data, "connection");
-var keysEncPath = import_node_path6.default.join(connDir, "api-keys.enc");
-var recordings = new ConsultRecordings(import_node_path6.default.join(data, "Consultations"), here);
-var speech = Object.fromEntries(["listen", "speak", "caption"].map((m) => [m, new SpeechWorker(m, import_node_path6.default.join(here, "speech.py"))]));
+var journal = import_node_path7.default.join(data, "practice.json");
+var customCasesDir = import_node_path7.default.join(data, "custom-cases");
+var cribSheetsDir = import_node_path7.default.join(data, "crib-sheets");
+var personaDir = import_node_path7.default.join(data, "persona-overlays");
+var episodesDir = import_node_path7.default.join(data, "episodes");
+var episodeItemsDir = import_node_path7.default.join(episodesDir, "items");
+var episodeCacheDir = import_node_path7.default.join(episodesDir, "cache");
+var episodeQueuePath = import_node_path7.default.join(episodesDir, "queue.json");
+var connDir = import_node_path7.default.join(data, "connection");
+var keysEncPath = import_node_path7.default.join(connDir, "api-keys.enc");
+var recordings = new ConsultRecordings(import_node_path7.default.join(data, "Consultations"), here);
+var speech = Object.fromEntries(["listen", "speak", "caption"].map((m) => [m, new SpeechWorker(m, import_node_path7.default.join(here, "speech.py"))]));
 var bank;
 var protocol;
 var client = null;
@@ -26201,6 +27881,8 @@ var activeCall = null;
 var coachCall = null;
 var tutorCall = null;
 var ingestCall = null;
+var episodeCall = null;
+var activeEpisodeAbort = null;
 var accountReady = null;
 var poll;
 var account = null;
@@ -26228,19 +27910,19 @@ data: ${JSON.stringify(payload ?? {})}
   }
 }
 function makeKeyfileEncryption(dir) {
-  const keyPath = import_node_path6.default.join(dir, ".studio-key");
+  const keyPath = import_node_path7.default.join(dir, ".studio-key");
   const getKey = () => {
-    import_node_fs4.default.mkdirSync(dir, { recursive: true, mode: 448 });
-    if (!import_node_fs4.default.existsSync(keyPath)) {
-      const k2 = import_node_crypto6.default.randomBytes(32);
-      import_node_fs4.default.writeFileSync(keyPath, k2, { mode: 384 });
+    import_node_fs5.default.mkdirSync(dir, { recursive: true, mode: 448 });
+    if (!import_node_fs5.default.existsSync(keyPath)) {
+      const k2 = import_node_crypto7.default.randomBytes(32);
+      import_node_fs5.default.writeFileSync(keyPath, k2, { mode: 384 });
       try {
-        import_node_fs4.default.chmodSync(keyPath, 384);
+        import_node_fs5.default.chmodSync(keyPath, 384);
       } catch {
       }
       return k2;
     }
-    const k = import_node_fs4.default.readFileSync(keyPath);
+    const k = import_node_fs5.default.readFileSync(keyPath);
     if (k.length !== 32) throw Error("Invalid encryption key length.");
     return k;
   };
@@ -26249,8 +27931,8 @@ function makeKeyfileEncryption(dir) {
     isAvailable: () => true,
     encrypt: (plain) => {
       const key = getKey();
-      const iv = import_node_crypto6.default.randomBytes(12);
-      const cipher = import_node_crypto6.default.createCipheriv("aes-256-gcm", key, iv);
+      const iv = import_node_crypto7.default.randomBytes(12);
+      const cipher = import_node_crypto7.default.createCipheriv("aes-256-gcm", key, iv);
       const enc = Buffer.concat([cipher.update(String(plain), "utf8"), cipher.final()]);
       const tag2 = cipher.getAuthTag();
       return Buffer.concat([iv, tag2, enc]);
@@ -26262,7 +27944,7 @@ function makeKeyfileEncryption(dir) {
       const iv = raw.subarray(0, 12);
       const tag2 = raw.subarray(12, 28);
       const enc = raw.subarray(28);
-      const decipher = import_node_crypto6.default.createDecipheriv("aes-256-gcm", key, iv);
+      const decipher = import_node_crypto7.default.createDecipheriv("aes-256-gcm", key, iv);
       decipher.setAuthTag(tag2);
       return Buffer.concat([decipher.update(enc), decipher.final()]).toString("utf8");
     }
@@ -26273,11 +27955,11 @@ var cachedStoredKeys = null;
 function loadStoredKeys() {
   if (cachedStoredKeys !== null) return cachedStoredKeys;
   try {
-    if (!import_node_fs4.default.existsSync(keysEncPath)) {
+    if (!import_node_fs5.default.existsSync(keysEncPath)) {
       cachedStoredKeys = {};
       return cachedStoredKeys;
     }
-    const parsed = JSON.parse(keyCrypto.decrypt(import_node_fs4.default.readFileSync(keysEncPath)));
+    const parsed = JSON.parse(keyCrypto.decrypt(import_node_fs5.default.readFileSync(keysEncPath)));
     cachedStoredKeys = parsed && typeof parsed === "object" ? parsed : {};
     return cachedStoredKeys;
   } catch {
@@ -26286,11 +27968,11 @@ function loadStoredKeys() {
   }
 }
 function saveStoredKeys(obj) {
-  import_node_fs4.default.mkdirSync(connDir, { recursive: true, mode: 448 });
+  import_node_fs5.default.mkdirSync(connDir, { recursive: true, mode: 448 });
   const enc = keyCrypto.encrypt(JSON.stringify(obj));
   const tmp = keysEncPath + ".tmp";
-  import_node_fs4.default.writeFileSync(tmp, enc, { mode: 384 });
-  import_node_fs4.default.renameSync(tmp, keysEncPath);
+  import_node_fs5.default.writeFileSync(tmp, enc, { mode: 384 });
+  import_node_fs5.default.renameSync(tmp, keysEncPath);
   cachedStoredKeys = { ...obj };
 }
 var cachedVertexToken = null;
@@ -26333,7 +28015,7 @@ async function getVertexAccessToken(sa, forceRefresh = false) {
     iat,
     exp: iat + 3600
   }));
-  const signer = import_node_crypto6.default.createSign("RSA-SHA256");
+  const signer = import_node_crypto7.default.createSign("RSA-SHA256");
   signer.update(`${header}.${claim}`);
   const sig2 = b64u(signer.sign(sa.private_key));
   const assertion = `${header}.${claim}.${sig2}`;
@@ -26362,8 +28044,8 @@ function getApiKeys() {
     if (stored.vertexServiceAccount) {
       vertexSA = parseVertexServiceAccount(stored.vertexServiceAccount);
       vertexSASource = "saved";
-    } else if (process.env.GOOGLE_APPLICATION_CREDENTIALS && import_node_fs4.default.existsSync(process.env.GOOGLE_APPLICATION_CREDENTIALS)) {
-      vertexSA = parseVertexServiceAccount(import_node_fs4.default.readFileSync(process.env.GOOGLE_APPLICATION_CREDENTIALS, "utf8"));
+    } else if (process.env.GOOGLE_APPLICATION_CREDENTIALS && import_node_fs5.default.existsSync(process.env.GOOGLE_APPLICATION_CREDENTIALS)) {
+      vertexSA = parseVertexServiceAccount(import_node_fs5.default.readFileSync(process.env.GOOGLE_APPLICATION_CREDENTIALS, "utf8"));
       vertexSASource = "env";
     }
   } catch {
@@ -26392,11 +28074,11 @@ function maskKey(k) {
   return k.slice(0, 5) + "\u2026" + k.slice(-4);
 }
 function writeAtomic() {
-  import_node_fs4.default.mkdirSync(data, { recursive: true });
+  import_node_fs5.default.mkdirSync(data, { recursive: true });
   const payload = JSON.stringify(db);
   const tmp = journal + ".tmp";
-  import_node_fs4.default.writeFileSync(tmp, payload);
-  import_node_fs4.default.renameSync(tmp, journal);
+  import_node_fs5.default.writeFileSync(tmp, payload);
+  import_node_fs5.default.renameSync(tmp, journal);
 }
 function save(immediate = true) {
   if (saveTimer) {
@@ -26820,28 +28502,28 @@ function assetKey(file) {
 }
 function loadCribSheet(file) {
   try {
-    const p = import_node_path6.default.join(cribSheetsDir, assetKey(file));
-    if (!import_node_fs4.default.existsSync(p)) return null;
-    return JSON.parse(import_node_fs4.default.readFileSync(p, "utf8"));
+    const p = import_node_path7.default.join(cribSheetsDir, assetKey(file));
+    if (!import_node_fs5.default.existsSync(p)) return null;
+    return JSON.parse(import_node_fs5.default.readFileSync(p, "utf8"));
   } catch {
     return null;
   }
 }
 function loadPersonaOverlay(file) {
   try {
-    const p = import_node_path6.default.join(personaDir, assetKey(file));
-    if (!import_node_fs4.default.existsSync(p)) return null;
-    return JSON.parse(import_node_fs4.default.readFileSync(p, "utf8"));
+    const p = import_node_path7.default.join(personaDir, assetKey(file));
+    if (!import_node_fs5.default.existsSync(p)) return null;
+    return JSON.parse(import_node_fs5.default.readFileSync(p, "utf8"));
   } catch {
     return null;
   }
 }
 function saveAssetJson(dir, file, obj) {
-  import_node_fs4.default.mkdirSync(dir, { recursive: true });
-  const p = import_node_path6.default.join(dir, assetKey(file));
+  import_node_fs5.default.mkdirSync(dir, { recursive: true });
+  const p = import_node_path7.default.join(dir, assetKey(file));
   const tmp = p + ".tmp";
-  import_node_fs4.default.writeFileSync(tmp, JSON.stringify(obj, null, 2), "utf8");
-  import_node_fs4.default.renameSync(tmp, p);
+  import_node_fs5.default.writeFileSync(tmp, JSON.stringify(obj, null, 2), "utf8");
+  import_node_fs5.default.renameSync(tmp, p);
 }
 async function generateCaseAssetsForFile(file, { wantCrib = true, wantPersona = true, force = false } = {}) {
   const c = bank.find((x) => x.file === file);
@@ -27004,6 +28686,7 @@ function state2() {
   const stationMode = db.stationMode === "telephone" ? "telephone" : "remote";
   const mapItem = (c) => ({ number: c.number, file: c.file, title: c.title, modality: c.modality, custom: !!c.custom, done: doneFiles.has(c.file), safety: safetyFiles.has(c.file) });
   const allCatalog = bank.filter((c) => c.playable).map(mapItem);
+  const episodeByFile = buildEpisodeByFileIndex();
   const eng = voiceEngine();
   const tp = activeTextProvider();
   const dp = activeDebriefProvider();
@@ -27017,6 +28700,8 @@ function state2() {
     remote: allCatalog.length,
     stationMode,
     allCatalog,
+    episodeByFile,
+    episodeCount: Object.keys(episodeByFile).length,
     session: account?.status,
     connected: !!account?.sharing,
     canBegin: ready,
@@ -27220,10 +28905,12 @@ async function vertexGenerateText(model, opts, signal, tuning = {}) {
   const body = {
     contents,
     ...opts.instructions ? { systemInstruction: { parts: [{ text: opts.instructions }] } } : {},
+    ...tuning.googleSearch ? { tools: [{ googleSearch: {} }] } : {},
     ...Object.keys(generationConfig).length ? { generationConfig } : {}
   };
   const action = opts.onDelta ? "streamGenerateContent?alt=sse" : "generateContent";
   const loc = vertexLocation();
+  const timeoutMs = Number.isFinite(tuning.timeoutMs) ? tuning.timeoutMs : 18e4;
   const sendReq = async (forceRefresh = false) => {
     if (keys.vertexSA) {
       const token = await getVertexAccessToken(keys.vertexSA, forceRefresh);
@@ -27232,7 +28919,7 @@ async function vertexGenerateText(model, opts, signal, tuning = {}) {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify(body),
-        signal: AbortSignal.any([signal, AbortSignal.timeout(18e4)])
+        signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)])
       });
     }
     if (keys.vertexApiKey) {
@@ -27242,17 +28929,20 @@ async function vertexGenerateText(model, opts, signal, tuning = {}) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
-        signal: AbortSignal.any([signal, AbortSignal.timeout(18e4)])
+        signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)])
       });
     }
     throw Error("Upload a GCP Service Account JSON or Vertex AI API key in Connection & audio first.");
   };
   let res = await sendReq(false);
   if (res.status === 401 && keys.vertexSA) res = await sendReq(true);
-  if (res.status === 400 && body.generationConfig?.thinkingConfig) {
+  if (res.status === 400 && (body.generationConfig?.thinkingConfig || body.tools)) {
     const errPeek = await res.text().catch(() => "");
-    if (/thinking/i.test(errPeek)) {
+    if (/thinking/i.test(errPeek) && body.generationConfig?.thinkingConfig) {
       delete body.generationConfig.thinkingConfig;
+      res = await sendReq(false);
+    } else if (/tool|search|grounding/i.test(errPeek) && body.tools) {
+      delete body.tools;
       res = await sendReq(false);
     } else {
       const err = Error(`Vertex AI error (400): ${errPeek.slice(0, 220)}`);
@@ -27539,6 +29229,7 @@ async function generateTutorReply(s, userText, mode) {
   ].join("\n");
   const instructions = [
     "You are a warm, experienced UK MRCGP SCA Examiner & Clinical Tutor coaching a GP registrar on their saved practice station.",
+    "Align your coaching with the SCA Master Handbook method (PRIME -> PATIENT -> DOCTOR -> HINGE -> SHARE -> COMPLETE, STOP -> CLARIFY -> DECIDE, One Breath One Question, Plan A -> barrier -> safe adaptation, and the 8-point completion loop: today, owner, when, results, interim, follow-up, failure plan, safety net).",
     modeRules,
     "",
     "CASE CONTEXT (fictional training station):",
@@ -27603,7 +29294,7 @@ async function generateCoachHint(s) {
       "Rules:",
       "- Respond in 1\u20132 short, practical sentences (max 40 words). Plain text only \u2014 no headings, no bullet lists.",
       "- Look at the elapsed time, the candidate brief, the transcript so far, and the marking areas not yet covered.",
-      "- Suggest the single highest-yield next area to explore (e.g. ICE, red flags, functional/mood impact, adherence/barriers, or transitioning into shared management & safety-netting if past 6 minutes).",
+      "- Suggest the single highest-yield next area to explore (e.g. ICE, red flags with STOP-CLARIFY-DECIDE, functional/mood impact, Decision Hinge, Plan A adaptation, or 8-point completion loop if past 6 minutes).",
       "- NEVER reveal hidden patient secrets verbatim or spoil undisclosed answers; guide what to ASK or EXPLAIN next."
     ].join("\n"),
     input: `Elapsed: ${Math.floor(elapsedSec / 60)}m ${elapsedSec % 60}s | Remaining: ${Math.floor(remSec / 60)}m ${remSec % 60}s
@@ -27919,7 +29610,7 @@ async function handle(op, a = {}) {
         s = newStation(bank, db.sessions.filter((s2) => s2.started), past?.file, old?.stage === "brief" ? old.file : null, { mode: db.stationMode === "telephone" ? "telephone" : "remote", pickFile: a.file || null });
       } catch (e) {
         if (past?.locked) {
-          s = { id: import_node_crypto6.default.randomUUID(), file: past.file, number: past.number, created: Date.now(), stage: "brief", deadline: 0, turns: [], latencies: [], turnTimings: [], report: null, pending: null, locked: past.locked };
+          s = { id: import_node_crypto7.default.randomUUID(), file: past.file, number: past.number, created: Date.now(), stage: "brief", deadline: 0, turns: [], latencies: [], turnTimings: [], report: null, pending: null, locked: past.locked };
         } else throw e;
       }
       if (old?.stage === "brief") db.sessions = db.sessions.filter((row) => row !== old);
@@ -28001,16 +29692,16 @@ async function handle(op, a = {}) {
       if (!md || md.length > 8e4) throw Error("Case markdown is empty or too large.");
       const rawName = String(a.filename || "Custom_Case.md").trim();
       let safeName = rawName.endsWith(".md") ? sanitizeCaseFilename(rawName.slice(0, -3), "") : sanitizeCaseFilename(rawName, "");
-      if (import_node_fs4.default.existsSync(import_node_path6.default.join(casesDir, safeName))) {
+      if (import_node_fs5.default.existsSync(import_node_path7.default.join(casesDir, safeName))) {
         safeName = safeName.replace(/\.md$/, "_Custom.md");
       }
       const parsed = parseCaseMarkdown(md + "\n", safeName, bank.length + 1, true);
       if (!parsed.playable) throw Error("This case is not marked as a playable telephone or video consultation in Role Summary.");
-      import_node_fs4.default.mkdirSync(customCasesDir, { recursive: true });
-      const dest = import_node_path6.default.join(customCasesDir, safeName);
+      import_node_fs5.default.mkdirSync(customCasesDir, { recursive: true });
+      const dest = import_node_path7.default.join(customCasesDir, safeName);
       const tmp = dest + ".tmp";
-      import_node_fs4.default.writeFileSync(tmp, md.replace(/\r\n/g, "\n") + "\n", "utf8");
-      import_node_fs4.default.renameSync(tmp, dest);
+      import_node_fs5.default.writeFileSync(tmp, md.replace(/\r\n/g, "\n") + "\n", "utf8");
+      import_node_fs5.default.renameSync(tmp, dest);
       bank = loadBank(casesDir, customCasesDir);
       if (a.openAfter && !["live", "paused"].includes(current()?.stage)) {
         const old = current();
@@ -28023,11 +29714,11 @@ async function handle(op, a = {}) {
       return { savedFile: safeName, state: state2() };
     }
     case "deleteCustomCase": {
-      const file = import_node_path6.default.basename(String(a.file || ""));
+      const file = import_node_path7.default.basename(String(a.file || ""));
       if (!file.endsWith(".md")) throw Error("Invalid case filename.");
-      const target = import_node_path6.default.join(customCasesDir, file);
-      if (!import_node_fs4.default.existsSync(target)) throw Error("Only custom ingested cases can be deleted.");
-      import_node_fs4.default.unlinkSync(target);
+      const target = import_node_path7.default.join(customCasesDir, file);
+      if (!import_node_fs5.default.existsSync(target)) throw Error("Only custom ingested cases can be deleted.");
+      import_node_fs5.default.unlinkSync(target);
       bank = loadBank(casesDir, customCasesDir);
       return state2();
     }
@@ -28346,6 +30037,102 @@ async function handle(op, a = {}) {
       const scope = a.preview ? "preview" : "reply";
       return synthesizeSpeech(a.text, a.voice, scope);
     }
+    case "episodeList":
+      return { episodes: listEpisodes(), queue: episodeQueueSnapshot(), handbook: HANDBOOK_SUMMARY, modes: EPISODE_MODES };
+    case "episodeGet": {
+      const ep = getEpisodeDetail(a.id);
+      if (!ep) throw Error("Episode not found.");
+      return ep;
+    }
+    case "episodeValidateScript": {
+      const c = a.caseFile ? bank.find((x) => x.file === a.caseFile) : null;
+      const expectedTag = c ? selectPatientVoiceTag(c) : null;
+      return validateEpisodeScript(String(a.script || ""), { expectedGender: c?.gender || null, expectedTag, engine: a.engine || "gemini_flash" });
+    }
+    case "episodeGenerateScript": {
+      return await runEpisodeScriptGen({
+        caseFile: a.caseFile || null,
+        rawCaseText: a.rawCaseText || "",
+        mode: a.mode || "full",
+        provider: a.provider || "vertex",
+        episodeId: a.episodeId || null
+      });
+    }
+    case "episodeImportScript": {
+      return importEpisodeScript({
+        script: String(a.script || ""),
+        producerNotes: String(a.producerNotes || ""),
+        caseFile: a.caseFile || null,
+        mode: a.mode || "full",
+        episodeId: a.episodeId || null
+      });
+    }
+    case "episodeSaveScript": {
+      return saveEpisodeEdits({
+        id: a.id,
+        script: String(a.script || ""),
+        producerNotes: typeof a.producerNotes === "string" ? a.producerNotes : void 0,
+        engine: a.engine || "gemini_flash"
+      });
+    }
+    case "episodeAutoFix": {
+      return await runEpisodeAutoFix({
+        episodeId: a.id,
+        provider: a.provider || "vertex"
+      });
+    }
+    case "episodeRender": {
+      const id = validEpisodeId(a.id);
+      const detail = getEpisodeDetail(id);
+      if (!detail) throw Error("Episode not found.");
+      if (!detail.audit.ok) throw Error("Fix script audit errors before rendering: " + detail.audit.errors[0]);
+      const engine = ["gemini_flash", "gemini_pro", "chirp_hd"].includes(a.engine) ? a.engine : "gemini_flash";
+      const formats = Array.isArray(a.formats) && a.formats.length ? a.formats : ["m4b", "mp3"];
+      enqueueEpisodeJob({
+        episodeId: id,
+        caseFile: detail.meta.caseFile || null,
+        title: detail.meta.title,
+        action: "render_only",
+        mode: detail.meta.mode || "full",
+        provider: detail.meta.provider || "vertex",
+        engine,
+        formats
+      });
+      return { queued: true, episodeId: id, queue: episodeQueueSnapshot() };
+    }
+    case "episodeDelete": {
+      deleteEpisode(a.id);
+      return { ok: true, episodes: listEpisodes(), episodeByFile: buildEpisodeByFileIndex() };
+    }
+    case "episodeQueueAdd": {
+      const items = Array.isArray(a.items) ? a.items : [];
+      if (!items.length) throw Error("Select at least one station to queue.");
+      const mode = EPISODE_MODES[a.mode] ? a.mode : "full";
+      const provider = a.provider || "vertex";
+      const engine = ["gemini_flash", "gemini_pro", "chirp_hd"].includes(a.engine) ? a.engine : "gemini_flash";
+      const formats = Array.isArray(a.formats) && a.formats.length ? a.formats : ["m4b", "mp3"];
+      const action = ["script_and_render", "script_only", "render_only"].includes(a.action) ? a.action : "script_and_render";
+      for (const it of items) {
+        const caseFile = typeof it === "string" ? it : it?.caseFile;
+        const epId = typeof it === "object" ? it?.episodeId : null;
+        const c = caseFile ? bank.find((x) => x.file === caseFile) : null;
+        if (caseFile && !c) continue;
+        enqueueEpisodeJob({
+          episodeId: epId || null,
+          caseFile: c?.file || null,
+          title: c ? `Station ${String(c.number).padStart(3, "0")} - ${c.title}` : it?.title || "Custom Episode",
+          action,
+          mode,
+          provider,
+          engine,
+          formats
+        });
+      }
+      return { queue: episodeQueueSnapshot() };
+    }
+    case "episodeQueueControl": {
+      return controlEpisodeQueue(a.cmd, a.jobId);
+    }
     default:
       throw Error("Unknown action.");
   }
@@ -28355,9 +30142,545 @@ var MIME = {
   ".css": "text/css; charset=utf-8",
   ".js": "application/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
-  ".mp3": "audio/mpeg"
+  ".mp3": "audio/mpeg",
+  ".m4b": "audio/mp4"
 };
-var STATIC_ASSETS = /* @__PURE__ */ new Set(["index.html", "studio.css", "audio.js", "ui.js", "capture.js", "recorder.js", "studio-client.js", "realtime-client.js"]);
+var STATIC_ASSETS = /* @__PURE__ */ new Set(["index.html", "studio.css", "audio.js", "ui.js", "episodes-ui.js", "capture.js", "recorder.js", "studio-client.js", "realtime-client.js"]);
+function validEpisodeId(id) {
+  const clean = String(id || "").trim();
+  if (!/^[a-zA-Z0-9_-]{3,80}$/.test(clean)) throw Error("Invalid episode ID.");
+  return clean;
+}
+function episodeDir(id) {
+  return import_node_path7.default.join(episodeItemsDir, validEpisodeId(id));
+}
+function writeAtomicFile(filePath, content) {
+  import_node_fs5.default.mkdirSync(import_node_path7.default.dirname(filePath), { recursive: true });
+  const tmp = filePath + ".tmp-" + process.pid;
+  import_node_fs5.default.writeFileSync(tmp, content, "utf8");
+  import_node_fs5.default.renameSync(tmp, filePath);
+}
+function readEpisodeMeta(id) {
+  try {
+    const p = import_node_path7.default.join(episodeDir(id), "meta.json");
+    if (!import_node_fs5.default.existsSync(p)) return null;
+    return JSON.parse(import_node_fs5.default.readFileSync(p, "utf8"));
+  } catch {
+    return null;
+  }
+}
+function listEpisodes() {
+  if (!import_node_fs5.default.existsSync(episodeItemsDir)) return [];
+  const rows = [];
+  for (const ent of import_node_fs5.default.readdirSync(episodeItemsDir, { withFileTypes: true })) {
+    if (!ent.isDirectory()) continue;
+    const meta = readEpisodeMeta(ent.name);
+    if (meta) rows.push(meta);
+  }
+  rows.sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+  return rows;
+}
+function buildEpisodeByFileIndex() {
+  const map = {};
+  for (const ep of listEpisodes()) {
+    if (!ep.caseFile) continue;
+    const prev = map[ep.caseFile];
+    const hasAudio = !!(ep.files?.m4b || ep.files?.mp3);
+    if (!prev || hasAudio && !prev.hasAudio || (ep.updatedAt || 0) > (prev.updatedAt || 0)) {
+      map[ep.caseFile] = {
+        id: ep.id,
+        status: ep.status || "script",
+        hasM4b: !!ep.files?.m4b,
+        hasMp3: !!ep.files?.mp3,
+        hasAudio,
+        updatedAt: ep.updatedAt || 0
+      };
+    }
+  }
+  return map;
+}
+function getEpisodeDetail(id) {
+  const clean = validEpisodeId(id);
+  const meta = readEpisodeMeta(clean);
+  if (!meta) return null;
+  const dir = episodeDir(clean);
+  const script = import_node_fs5.default.existsSync(import_node_path7.default.join(dir, "script.txt")) ? import_node_fs5.default.readFileSync(import_node_path7.default.join(dir, "script.txt"), "utf8") : "";
+  const producerNotes = import_node_fs5.default.existsSync(import_node_path7.default.join(dir, "producer-notes.md")) ? import_node_fs5.default.readFileSync(import_node_path7.default.join(dir, "producer-notes.md"), "utf8") : "";
+  const c = meta.caseFile ? bank.find((x) => x.file === meta.caseFile) : null;
+  const audit = script ? validateEpisodeScript(script, { expectedGender: c?.gender || null, expectedTag: meta.patientVoiceTag || null, engine: meta.engine || "gemini_flash" }) : { ok: false, errors: ["Empty script."], warnings: [], stats: {} };
+  return { meta, script, producerNotes, audit };
+}
+function deleteEpisode(id) {
+  const dir = episodeDir(id);
+  if (import_node_fs5.default.existsSync(dir)) import_node_fs5.default.rmSync(dir, { recursive: true, force: true });
+  emitEpisodeUpdate({ type: "episode-deleted", episodeId: id });
+}
+var episodeQueue = { paused: false, items: [], logs: [] };
+var episodeWorkerRunning = false;
+function loadEpisodeQueue() {
+  try {
+    if (import_node_fs5.default.existsSync(episodeQueuePath)) {
+      const q = JSON.parse(import_node_fs5.default.readFileSync(episodeQueuePath, "utf8"));
+      if (q && Array.isArray(q.items)) {
+        episodeQueue = { paused: !!q.paused, items: q.items, logs: Array.isArray(q.logs) ? q.logs.slice(-60) : [] };
+        let recovered = false;
+        for (const item of episodeQueue.items) {
+          if (item.status === "running") {
+            item.status = "queued";
+            item.message = "Recovered after restart \u2014 queued";
+            recovered = true;
+          }
+        }
+        if (recovered) saveEpisodeQueue();
+      }
+    }
+  } catch {
+  }
+}
+function saveEpisodeQueue() {
+  writeAtomicFile(episodeQueuePath, JSON.stringify(episodeQueue, null, 2));
+}
+function episodeQueueSnapshot() {
+  return {
+    paused: episodeQueue.paused,
+    running: episodeWorkerRunning,
+    items: episodeQueue.items,
+    logs: episodeQueue.logs.slice(-40)
+  };
+}
+function pushQueueLog(msg) {
+  const line = `[${(/* @__PURE__ */ new Date()).toISOString().slice(11, 19)}] ${msg}`;
+  episodeQueue.logs.push(line);
+  if (episodeQueue.logs.length > 60) episodeQueue.logs = episodeQueue.logs.slice(-60);
+}
+function emitEpisodeUpdate(extra = {}) {
+  broadcast("episode-update", { ...extra, queue: episodeQueueSnapshot() });
+}
+async function callEpisodeAI(prompt, providerPref, signal) {
+  const keys = getApiKeys();
+  const prov = providerPref === "auto" ? keys.hasVertex ? "vertex" : account?.sharing && db.creditCheck && modelList.length ? "chatgpt" : keys.openai ? "openai" : keys.gemini ? "gemini" : "" : providerPref;
+  if (prov === "vertex") {
+    if (!keys.hasVertex) throw Error("Upload a GCP Service Account JSON or Vertex AI API key in Connection & audio.");
+    return { text: await vertexGenerateText("gemini-3.1-pro-preview", prompt, signal, { maxOutputTokens: 16384, googleSearch: true, timeoutMs: 24e4 }), provider: "vertex", model: "gemini-3.1-pro-preview" };
+  }
+  if (prov === "chatgpt") {
+    if (!account?.sharing || !db.creditCheck || !modelList.length) throw Error("Connect ChatGPT and enable the credit cap checkbox in Connection & audio.");
+    const m = modelList.some((x) => x.slug === db.model) ? db.model : modelList[0].slug;
+    const r = await client.streamResponse({ ...prompt, model: m, signal });
+    return { text: r.text, provider: "chatgpt", model: m };
+  }
+  if (prov === "openai") {
+    if (!keys.openai) throw Error("Add an OpenAI API key in Connection & audio.");
+    const m = (openaiModels.find((x) => /^gpt-5(\.4)?$/i.test(x.slug)) || openaiModels.find((x) => /^gpt-4\.1$/i.test(x.slug)) || openaiModels[0])?.slug || "gpt-5.4";
+    const r = await streamResponse(keys.openai, { ...prompt, model: m }, signal);
+    return { text: r.text, provider: "openai", model: m };
+  }
+  if (prov === "gemini") {
+    if (!keys.gemini) throw Error("Add a Google AI Studio Gemini API key in Connection & audio.");
+    const m = (geminiModels.find((x) => /pro/i.test(x.slug)) || geminiModels[0])?.slug || "gemini-2.5-pro";
+    return { text: await geminiGenerateText(keys.gemini, m, prompt, signal), provider: "gemini", model: m };
+  }
+  throw Error("No AI provider configured. Upload a GCP Service Account JSON or connect ChatGPT/OpenAI/Gemini.");
+}
+async function runEpisodeScriptGen({ caseFile = null, rawCaseText = "", mode = "full", provider = "vertex", episodeId = null, signal = null }) {
+  const c = caseFile ? bank.find((x) => x.file === caseFile) : null;
+  if (caseFile && !c) throw Error("Station not found: " + caseFile);
+  if (!c && String(rawCaseText || "").trim().length < 80) throw Error("Select a station or paste at least 80 characters of case material.");
+  const id = episodeId ? validEpisodeId(episodeId) : c ? `st-${String(c.number).padStart(3, "0")}-${import_node_crypto7.default.randomUUID().slice(0, 6)}` : `custom-${Date.now().toString(36)}-${import_node_crypto7.default.randomUUID().slice(0, 4)}`;
+  const existing = readEpisodeMeta(id);
+  const patientVoiceTag = c ? selectPatientVoiceTag(c) : /\b(?:male|man|father|dad|mr|gentleman)\b/i.test(rawCaseText) && !/\b(?:female|woman|mother|mum|mrs|ms)\b/i.test(rawCaseText) ? "PATIENT_M" : "PATIENT_F";
+  const cribSheet = c ? loadCribSheet(c.file) : null;
+  const prompt = buildEpisodePrompt({
+    caseRecord: c,
+    rawCaseText,
+    cribSheet,
+    mode,
+    patientVoiceTag,
+    episodeNumber: c?.number || 1
+  });
+  const ctrl = new AbortController();
+  const useSig = signal ? AbortSignal.any([signal, ctrl.signal]) : ctrl.signal;
+  if (!signal) {
+    episodeCall?.abort();
+    episodeCall = ctrl;
+  }
+  try {
+    const aiRes = await callEpisodeAI(prompt, provider, useSig);
+    const { script, producerNotes } = splitProducerOutput(aiRes.text);
+    const audit = validateEpisodeScript(script, { expectedGender: c?.gender || null, expectedTag: patientVoiceTag, engine: existing?.engine || "gemini_flash" });
+    const now = Date.now();
+    const dir = episodeDir(id);
+    writeAtomicFile(import_node_path7.default.join(dir, "script.txt"), script);
+    writeAtomicFile(import_node_path7.default.join(dir, "producer-notes.md"), producerNotes || "");
+    const meta = {
+      id,
+      caseFile: c?.file || existing?.caseFile || null,
+      caseNumber: c?.number || existing?.caseNumber || null,
+      title: audit.stats?.title || (c ? `Station ${String(c.number).padStart(3, "0")} - ${c.title}` : "Custom SCA Episode"),
+      modality: c?.modality || existing?.modality || "telephone",
+      mode,
+      provider: aiRes.provider,
+      model: aiRes.model,
+      patientVoiceTag,
+      engine: existing?.engine || "gemini_flash",
+      status: existing?.files && Object.keys(existing.files).length ? "ready" : "script",
+      files: existing?.files || {},
+      chapters: existing?.chapters || [],
+      durationMs: existing?.durationMs || 0,
+      stats: audit.stats,
+      auditOk: audit.ok,
+      warningCount: audit.warnings.length,
+      errorCount: audit.errors.length,
+      createdAt: existing?.createdAt || now,
+      updatedAt: now
+    };
+    writeAtomicFile(import_node_path7.default.join(dir, "meta.json"), JSON.stringify(meta, null, 2));
+    emitEpisodeUpdate({ type: "script-ready", episodeId: id, meta });
+    return { meta, script, producerNotes, audit };
+  } finally {
+    if (!signal && episodeCall === ctrl) episodeCall = null;
+  }
+}
+function importEpisodeScript({ script, producerNotes = "", caseFile = null, mode = "full", episodeId = null }) {
+  const cleanScript = String(script || "").trim();
+  if (!cleanScript) throw Error("Paste or upload an episode script first.");
+  const c = caseFile ? bank.find((x) => x.file === caseFile) : null;
+  const id = episodeId ? validEpisodeId(episodeId) : `imp-${Date.now().toString(36)}-${import_node_crypto7.default.randomUUID().slice(0, 4)}`;
+  const existing = readEpisodeMeta(id);
+  const patientVoiceTag = c ? selectPatientVoiceTag(c) : null;
+  const audit = validateEpisodeScript(cleanScript, { expectedGender: c?.gender || null, expectedTag: patientVoiceTag, engine: existing?.engine || "gemini_flash" });
+  const now = Date.now();
+  const dir = episodeDir(id);
+  writeAtomicFile(import_node_path7.default.join(dir, "script.txt"), cleanScript);
+  writeAtomicFile(import_node_path7.default.join(dir, "producer-notes.md"), String(producerNotes || ""));
+  const meta = {
+    id,
+    caseFile: c?.file || existing?.caseFile || null,
+    caseNumber: c?.number || existing?.caseNumber || null,
+    title: audit.stats?.title || (c ? `Station ${String(c.number).padStart(3, "0")} - ${c.title}` : "Imported Episode"),
+    modality: c?.modality || existing?.modality || "telephone",
+    mode,
+    provider: "imported",
+    model: "manual",
+    patientVoiceTag: patientVoiceTag || audit.stats?.speakers?.find((s) => s.startsWith("PATIENT_") || s.startsWith("CARER_")) || "PATIENT_F",
+    engine: existing?.engine || "gemini_flash",
+    status: existing?.files && Object.keys(existing.files).length ? "ready" : "script",
+    files: existing?.files || {},
+    chapters: existing?.chapters || [],
+    durationMs: existing?.durationMs || 0,
+    stats: audit.stats,
+    auditOk: audit.ok,
+    warningCount: audit.warnings.length,
+    errorCount: audit.errors.length,
+    createdAt: existing?.createdAt || now,
+    updatedAt: now
+  };
+  writeAtomicFile(import_node_path7.default.join(dir, "meta.json"), JSON.stringify(meta, null, 2));
+  emitEpisodeUpdate({ type: "script-saved", episodeId: id, meta });
+  return { meta, script: cleanScript, producerNotes: String(producerNotes || ""), audit };
+}
+function saveEpisodeEdits({ id, script, producerNotes, engine }) {
+  const detail = getEpisodeDetail(id);
+  if (!detail) throw Error("Episode not found.");
+  const dir = episodeDir(id);
+  const c = detail.meta.caseFile ? bank.find((x) => x.file === detail.meta.caseFile) : null;
+  const useEngine = engine || detail.meta.engine || "gemini_flash";
+  const audit = validateEpisodeScript(script, { expectedGender: c?.gender || null, expectedTag: detail.meta.patientVoiceTag || null, engine: useEngine });
+  writeAtomicFile(import_node_path7.default.join(dir, "script.txt"), script);
+  if (typeof producerNotes === "string") writeAtomicFile(import_node_path7.default.join(dir, "producer-notes.md"), producerNotes);
+  const meta = {
+    ...detail.meta,
+    title: audit.stats?.title || detail.meta.title,
+    engine: useEngine,
+    stats: audit.stats,
+    auditOk: audit.ok,
+    warningCount: audit.warnings.length,
+    errorCount: audit.errors.length,
+    updatedAt: Date.now()
+  };
+  writeAtomicFile(import_node_path7.default.join(dir, "meta.json"), JSON.stringify(meta, null, 2));
+  emitEpisodeUpdate({ type: "script-saved", episodeId: id, meta });
+  return { meta, script, producerNotes: typeof producerNotes === "string" ? producerNotes : detail.producerNotes, audit };
+}
+async function runEpisodeAutoFix({ episodeId, provider = "vertex" }) {
+  const detail = getEpisodeDetail(episodeId);
+  if (!detail) throw Error("Episode not found.");
+  if (detail.audit.ok && !detail.audit.warnings.length) return detail;
+  const c = detail.meta.caseFile ? bank.find((x) => x.file === detail.meta.caseFile) : null;
+  const prompt = buildAuditRepairPrompt({ script: detail.script, producerNotes: detail.producerNotes, audit: detail.audit, caseRecord: c });
+  const ctrl = new AbortController();
+  episodeCall?.abort();
+  episodeCall = ctrl;
+  try {
+    const aiRes = await callEpisodeAI(prompt, provider, ctrl.signal);
+    const { script, producerNotes } = splitProducerOutput(aiRes.text);
+    return saveEpisodeEdits({
+      id: episodeId,
+      script: script || detail.script,
+      producerNotes: producerNotes || detail.producerNotes,
+      engine: detail.meta.engine
+    });
+  } finally {
+    if (episodeCall === ctrl) episodeCall = null;
+  }
+}
+async function getCloudTtsAuthHeaders(forceRefresh = false) {
+  const keys = getApiKeys();
+  if (keys.vertexSA) {
+    const token = await getVertexAccessToken(keys.vertexSA, forceRefresh);
+    return { headers: { Authorization: `Bearer ${token}`, "x-goog-user-project": keys.vertexSA.project_id }, refresh: () => getCloudTtsAuthHeaders(true) };
+  }
+  const apiKey = keys.googleTts || keys.gemini;
+  if (!apiKey) throw Error("Upload a GCP Service Account JSON or Google Cloud TTS API key under Connection & audio.");
+  return { apiKey, headers: {} };
+}
+async function runEpisodeRenderJob({ episodeId, engine = "gemini_flash", formats = ["m4b", "mp3"], signal, onProgress, log }) {
+  const detail = getEpisodeDetail(episodeId);
+  if (!detail) throw Error("Episode not found.");
+  if (!detail.audit.ok) throw Error("Script failed validation: " + detail.audit.errors.join(" "));
+  const dir = episodeDir(episodeId);
+  const res = await renderEpisodeAudio({
+    script: detail.script,
+    engine,
+    formats,
+    outDir: dir,
+    cacheDir: episodeCacheDir,
+    getAuthHeaders: getCloudTtsAuthHeaders,
+    signal,
+    onProgress,
+    log
+  });
+  const meta = {
+    ...detail.meta,
+    engine,
+    status: "ready",
+    files: { ...detail.meta.files || {}, ...res.files },
+    chapters: res.chapters,
+    durationMs: res.durationMs,
+    cachedBlocks: res.cachedBlocks,
+    totalBlocks: res.totalBlocks,
+    updatedAt: Date.now()
+  };
+  writeAtomicFile(import_node_path7.default.join(dir, "meta.json"), JSON.stringify(meta, null, 2));
+  emitEpisodeUpdate({ type: "render-done", episodeId, meta });
+  return meta;
+}
+function enqueueEpisodeJob(job) {
+  const item = {
+    jobId: "job-" + import_node_crypto7.default.randomUUID().slice(0, 8),
+    episodeId: job.episodeId || null,
+    caseFile: job.caseFile || null,
+    title: job.title || "Episode",
+    action: job.action || "script_and_render",
+    mode: job.mode || "full",
+    provider: job.provider || "vertex",
+    engine: job.engine || "gemini_flash",
+    formats: job.formats || ["m4b", "mp3"],
+    status: "queued",
+    pct: 0,
+    message: "Queued",
+    error: null,
+    createdAt: Date.now(),
+    updatedAt: Date.now()
+  };
+  episodeQueue.items.push(item);
+  saveEpisodeQueue();
+  emitEpisodeUpdate({ type: "queue-added", job: item });
+  if (!episodeQueue.paused) processEpisodeQueue().catch(() => {
+  });
+  return item;
+}
+function controlEpisodeQueue(cmd, jobId) {
+  if (cmd === "pause") {
+    episodeQueue.paused = true;
+    saveEpisodeQueue();
+    emitEpisodeUpdate({ type: "queue-paused" });
+  } else if (cmd === "resume") {
+    episodeQueue.paused = false;
+    saveEpisodeQueue();
+    emitEpisodeUpdate({ type: "queue-resumed" });
+    processEpisodeQueue().catch(() => {
+    });
+  } else if (cmd === "cancelCurrent") {
+    activeEpisodeAbort?.abort();
+    pushQueueLog("Cancelled active episode job.");
+    saveEpisodeQueue();
+    emitEpisodeUpdate({ type: "queue-cancelled" });
+  } else if (cmd === "remove" && jobId) {
+    episodeQueue.items = episodeQueue.items.filter((x) => !(x.jobId === jobId && x.status !== "running"));
+    saveEpisodeQueue();
+    emitEpisodeUpdate({ type: "queue-updated" });
+  } else if (cmd === "retryFailed") {
+    for (const it of episodeQueue.items) {
+      if (it.status === "error" || it.status === "cancelled") {
+        it.status = "queued";
+        it.error = null;
+        it.pct = 0;
+        it.message = "Queued for retry";
+        it.updatedAt = Date.now();
+      }
+    }
+    saveEpisodeQueue();
+    emitEpisodeUpdate({ type: "queue-updated" });
+    if (!episodeQueue.paused) processEpisodeQueue().catch(() => {
+    });
+  } else if (cmd === "clearDone") {
+    episodeQueue.items = episodeQueue.items.filter((x) => x.status === "running" || x.status === "queued");
+    saveEpisodeQueue();
+    emitEpisodeUpdate({ type: "queue-updated" });
+  }
+  return { queue: episodeQueueSnapshot(), episodes: listEpisodes() };
+}
+async function processEpisodeQueue() {
+  if (episodeWorkerRunning || episodeQueue.paused) return;
+  episodeWorkerRunning = true;
+  try {
+    while (!episodeQueue.paused) {
+      const job = episodeQueue.items.find((x) => x.status === "queued");
+      if (!job) break;
+      job.status = "running";
+      job.error = null;
+      job.pct = 1;
+      job.message = "Starting\u2026";
+      job.updatedAt = Date.now();
+      saveEpisodeQueue();
+      emitEpisodeUpdate({ type: "job-progress", job });
+      const ctrl = new AbortController();
+      activeEpisodeAbort = ctrl;
+      let lastEmit = 0;
+      const pushProgress = (pct, message2) => {
+        job.pct = pct;
+        job.message = message2;
+        job.updatedAt = Date.now();
+        const now = Date.now();
+        if (now - lastEmit > 450 || pct >= 95) {
+          lastEmit = now;
+          saveEpisodeQueue();
+          emitEpisodeUpdate({ type: "job-progress", job });
+        }
+      };
+      try {
+        let epId = job.episodeId;
+        if (job.action === "script_and_render" || job.action === "script_only" || !epId) {
+          pushProgress(5, `Generating ${job.mode} script for ${job.title}\u2026`);
+          pushQueueLog(`Generating script: ${job.title} (${job.provider})`);
+          const gen = await runEpisodeScriptGen({
+            caseFile: job.caseFile,
+            mode: job.mode,
+            provider: job.provider,
+            episodeId: epId,
+            signal: ctrl.signal
+          });
+          epId = gen.meta.id;
+          job.episodeId = epId;
+          job.title = gen.meta.title;
+          if (!gen.audit.ok) {
+            pushProgress(35, "Audit warnings/errors found \u2014 running AI auto-fix\u2026");
+            pushQueueLog(`Auto-fixing audit errors for ${job.title}`);
+            await runEpisodeAutoFix({ episodeId: epId, provider: job.provider });
+          }
+        }
+        if (job.action !== "script_only") {
+          pushQueueLog(`Rendering ${job.formats.join("+").toUpperCase()} (${job.engine}): ${job.title}`);
+          await runEpisodeRenderJob({
+            episodeId: epId,
+            engine: job.engine,
+            formats: job.formats,
+            signal: ctrl.signal,
+            onProgress: (p) => pushProgress(job.action === "script_and_render" ? Math.round(40 + p.pct * 0.6) : p.pct, p.message),
+            log: (msg) => {
+              pushQueueLog(msg);
+              emitEpisodeUpdate({ type: "job-log", job });
+            }
+          });
+        }
+        job.status = "done";
+        job.pct = 100;
+        job.message = job.action === "script_only" ? "Script ready" : "Episode ready";
+        job.updatedAt = Date.now();
+        pushQueueLog(`Completed: ${job.title}`);
+      } catch (e) {
+        if (ctrl.signal.aborted || e?.name === "GenerationCancelled") {
+          job.status = "cancelled";
+          job.message = "Cancelled";
+        } else {
+          job.status = "error";
+          job.error = e.message || "Job failed";
+          job.message = job.error.slice(0, 140);
+          pushQueueLog(`Error (${job.title}): ${job.error}`);
+        }
+        job.updatedAt = Date.now();
+      } finally {
+        if (activeEpisodeAbort === ctrl) activeEpisodeAbort = null;
+        saveEpisodeQueue();
+        emitEpisodeUpdate({ type: "job-finished", job, episodes: listEpisodes() });
+      }
+    }
+  } finally {
+    episodeWorkerRunning = false;
+    emitEpisodeUpdate({ type: "queue-idle" });
+  }
+}
+function serveEpisodeFile(req, res, id, kind, download) {
+  let cleanId;
+  try {
+    cleanId = validEpisodeId(id);
+  } catch {
+    res.writeHead(404).end();
+    return;
+  }
+  const dir = episodeDir(cleanId);
+  const meta = readEpisodeMeta(cleanId);
+  const stem = (meta?.title || cleanId).replace(/[^a-zA-Z0-9._ -]+/g, "-").trim() || "episode";
+  const specs = {
+    m4b: { file: "episode.m4b", mime: "audio/mp4", ext: "m4b" },
+    mp3: { file: "episode.mp3", mime: "audio/mpeg", ext: "mp3" },
+    script: { file: "script.txt", mime: "text/plain; charset=utf-8", ext: "txt" },
+    notes: { file: "producer-notes.md", mime: "text/markdown; charset=utf-8", ext: "md" }
+  };
+  const spec = specs[kind];
+  if (!spec) {
+    res.writeHead(404).end();
+    return;
+  }
+  const target = import_node_path7.default.join(dir, spec.file);
+  if (!import_node_fs5.default.existsSync(target)) {
+    res.writeHead(404).end();
+    return;
+  }
+  const stat = import_node_fs5.default.statSync(target);
+  const headers = { "Content-Type": spec.mime, "Accept-Ranges": "bytes", "Cache-Control": "private, no-cache" };
+  if (download || kind === "script" || kind === "notes") {
+    headers["Content-Disposition"] = `attachment; filename="${stem}.${spec.ext}"`;
+  }
+  const range = req.headers.range;
+  if (range && (kind === "m4b" || kind === "mp3")) {
+    const m = /^bytes=(\d*)-(\d*)$/.exec(range);
+    if (!m) {
+      res.writeHead(416, { "Content-Range": `bytes */${stat.size}` }).end();
+      return;
+    }
+    const start2 = m[1] ? Number(m[1]) : 0;
+    const end = m[2] ? Math.min(stat.size - 1, Number(m[2])) : stat.size - 1;
+    if (start2 > end || start2 >= stat.size) {
+      res.writeHead(416, { "Content-Range": `bytes */${stat.size}` }).end();
+      return;
+    }
+    res.writeHead(206, { ...headers, "Content-Range": `bytes ${start2}-${end}/${stat.size}`, "Content-Length": end - start2 + 1 });
+    if (req.method === "HEAD") {
+      res.end();
+      return;
+    }
+    import_node_fs5.default.createReadStream(target, { start: start2, end }).pipe(res);
+  } else {
+    res.writeHead(200, { ...headers, "Content-Length": stat.size });
+    if (req.method === "HEAD") {
+      res.end();
+      return;
+    }
+    import_node_fs5.default.createReadStream(target).pipe(res);
+  }
+}
 function readBody(req, maxBytes) {
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -28387,13 +30710,13 @@ function serveAudio(req, res, sid, download) {
     return;
   }
   const mp3 = recordings.output(st, status === "replay");
-  if (!import_node_fs4.default.existsSync(mp3)) {
+  if (!import_node_fs5.default.existsSync(mp3)) {
     res.writeHead(404).end();
     return;
   }
-  const stat = import_node_fs4.default.statSync(mp3);
+  const stat = import_node_fs5.default.statSync(mp3);
   const headers = { "Content-Type": "audio/mpeg", "Accept-Ranges": "bytes", "Cache-Control": "private, no-cache" };
-  if (download) headers["Content-Disposition"] = `attachment; filename="${import_node_path6.default.basename(mp3).replace(/"/g, "")}"`;
+  if (download) headers["Content-Disposition"] = `attachment; filename="${import_node_path7.default.basename(mp3).replace(/"/g, "")}"`;
   const range = req.headers.range;
   if (range) {
     const m = /^bytes=(\d*)-(\d*)$/.exec(range);
@@ -28408,10 +30731,10 @@ function serveAudio(req, res, sid, download) {
       return;
     }
     res.writeHead(206, { ...headers, "Content-Range": `bytes ${start2}-${end}/${stat.size}`, "Content-Length": end - start2 + 1 });
-    import_node_fs4.default.createReadStream(mp3, { start: start2, end }).pipe(res);
+    import_node_fs5.default.createReadStream(mp3, { start: start2, end }).pipe(res);
   } else {
     res.writeHead(200, { ...headers, "Content-Length": stat.size });
-    import_node_fs4.default.createReadStream(mp3).pipe(res);
+    import_node_fs5.default.createReadStream(mp3).pipe(res);
   }
 }
 function attachGeminiLiveProxy(server) {
@@ -28667,18 +30990,18 @@ function startOAuthRelay() {
   return relay;
 }
 async function start() {
-  import_node_fs4.default.mkdirSync(data, { recursive: true });
-  if (import_node_fs4.default.existsSync(journal)) {
+  import_node_fs5.default.mkdirSync(data, { recursive: true });
+  if (import_node_fs5.default.existsSync(journal)) {
     try {
-      db = JSON.parse(import_node_fs4.default.readFileSync(journal, "utf8"));
+      db = JSON.parse(import_node_fs5.default.readFileSync(journal, "utf8"));
     } catch {
       const backup = journal + ".corrupt-" + Date.now();
       try {
-        import_node_fs4.default.copyFileSync(journal, backup);
+        import_node_fs5.default.copyFileSync(journal, backup);
       } catch {
       }
       db = { sessions: [], current: null, model: "", creditCheck: false };
-      startupNotice = `Your practice journal could not be read and was backed up to ${import_node_path6.default.basename(backup)}.`;
+      startupNotice = `Your practice journal could not be read and was backed up to ${import_node_path7.default.basename(backup)}.`;
     }
   }
   bank = loadBank(casesDir, customCasesDir);
@@ -28690,7 +31013,7 @@ async function start() {
     }
   }
   if (trimmedLocked) save(true);
-  protocol = import_node_fs4.default.readFileSync(import_node_path6.default.join(here, "actor.txt"), "utf8");
+  protocol = import_node_fs5.default.readFileSync(import_node_path7.default.join(here, "actor.txt"), "utf8");
   const s = current();
   if (s?.pending) {
     deliver(s, s.pending.id, s.pending.count, true);
@@ -28724,20 +31047,20 @@ async function start() {
   const relay = startOAuthRelay();
   const staticCache = /* @__PURE__ */ new Map();
   for (const name of STATIC_ASSETS) {
-    const filePath = import_node_path6.default.join(here, name);
-    if (!import_node_fs4.default.existsSync(filePath)) continue;
-    let raw = import_node_fs4.default.readFileSync(filePath);
+    const filePath = import_node_path7.default.join(here, name);
+    if (!import_node_fs5.default.existsSync(filePath)) continue;
+    let raw = import_node_fs5.default.readFileSync(filePath);
     if (name === "index.html") {
       let html = raw.toString("utf8");
       html = html.replace('<script src="audio.js"></script>', '<script src="studio-client.js"></script><script src="audio.js"></script>');
-      html = html.replace('<script src="ui.js"></script>', '<script src="realtime-client.js"></script><script src="ui.js"></script>');
+      html = html.replace('<script src="ui.js"></script>', '<script src="realtime-client.js"></script><script src="ui.js"></script><script src="episodes-ui.js"></script>');
       html = html.replace("default-src 'self';", "default-src 'self'; connect-src 'self' https://api.openai.com wss: ws:;");
       html = html.replace("media-src 'self' data:", "media-src 'self' data: blob:");
       raw = Buffer.from(html, "utf8");
     }
-    const etag = '"' + import_node_crypto6.default.createHash("sha256").update(raw).digest("hex").slice(0, 16) + '"';
+    const etag = '"' + import_node_crypto7.default.createHash("sha256").update(raw).digest("hex").slice(0, 16) + '"';
     const gz = raw.length > 1024 ? (0, import_node_zlib.gzipSync)(raw, { level: 6 }) : null;
-    staticCache.set(name, { raw, gz, etag, mime: MIME[import_node_path6.default.extname(name)] || "application/octet-stream" });
+    staticCache.set(name, { raw, gz, etag, mime: MIME[import_node_path7.default.extname(name)] || "application/octet-stream" });
   }
   const sendJson = (req, res, obj) => {
     const raw = Buffer.from(JSON.stringify(obj), "utf8");
@@ -28751,6 +31074,11 @@ async function start() {
       res.end(raw);
     }
   };
+  loadEpisodeQueue();
+  if (!episodeQueue.paused && episodeQueue.items.some((x) => x.status === "queued")) {
+    setTimeout(() => processEpisodeQueue().catch(() => {
+    }), 1500);
+  }
   const server = import_node_http2.default.createServer(async (req, res) => {
     try {
       const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
@@ -28813,6 +31141,13 @@ data: ${JSON.stringify(pendingAuth)}
         serveAudio(req, res, sid, url.searchParams.get("download") === "1");
         return;
       }
+      if ((req.method === "GET" || req.method === "HEAD") && p.startsWith("/episode-audio/")) {
+        const rest = p.slice("/episode-audio/".length).split("/");
+        if (rest.length === 2) {
+          serveEpisodeFile(req, res, decodeURIComponent(rest[0]), decodeURIComponent(rest[1]), url.searchParams.get("download") === "1");
+          return;
+        }
+      }
       if (req.method === "GET" || req.method === "HEAD") {
         const name = p === "/" ? "index.html" : p.slice(1);
         const asset = staticCache.get(name);
@@ -28864,6 +31199,8 @@ data: ${JSON.stringify(pendingAuth)}
     coachCall?.abort();
     tutorCall?.abort();
     ingestCall?.abort();
+    episodeCall?.abort();
+    activeEpisodeAbort?.abort();
     closeLiveGemini();
     client?.cancelSignIn();
     const cur = current();

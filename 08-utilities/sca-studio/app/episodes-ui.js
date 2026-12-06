@@ -1,0 +1,709 @@
+(() => {
+  const $ = id => document.getElementById(id);
+  const el = (tag, text, cls) => {
+    const n = document.createElement(tag);
+    if (text != null) n.textContent = text;
+    if (cls) n.className = cls;
+    return n;
+  };
+
+  let epSubTab = 'workbench';
+  let sourceMode = 'station'; // 'station' | 'paste' | 'raw'
+  let episodes = [];
+  let queue = { paused: false, running: false, items: [], logs: [] };
+  let activeEpisode = null; // { meta, script, producerNotes, audit }
+  let playingEpisode = null;
+  let loadedOnce = false;
+  let batchSelected = new Set();
+
+  async function api(op, args = {}) {
+    const res = await window.studio.call(op, args);
+    if (!res?.ok) throw Error(res?.error || 'Request failed.');
+    return res.value;
+  }
+
+  function warn(msg) {
+    window.studioUI?.warn?.(msg || '');
+  }
+
+  function fmtDuration(ms) {
+    const sec = Math.max(0, Math.round((Number(ms) || 0) / 1000));
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+
+  function fmtSize(bytes) {
+    const b = Number(bytes) || 0;
+    if (b >= 1048576) return (b / 1048576).toFixed(1) + ' MB';
+    return Math.max(1, Math.round(b / 1024)) + ' KB';
+  }
+
+  function setStatus(msg) {
+    const s = $('epStatusMsg');
+    if (s) s.textContent = msg || '';
+  }
+
+  function showSubTab(name) {
+    epSubTab = name;
+    for (const [k, btnId, paneId] of [
+      ['workbench', 'epTabWorkbench', 'epPaneWorkbench'],
+      ['library', 'epTabLibrary', 'epPaneLibrary'],
+      ['batch', 'epTabBatch', 'epPaneBatch'],
+    ]) {
+      $(btnId)?.classList.toggle('selected', k === name);
+      if ($(paneId)) $(paneId).hidden = k !== name;
+    }
+    if (name === 'library') renderLibraryList();
+    if (name === 'batch') { renderBatchPicker(); renderQueue(); }
+  }
+
+  function setSourceMode(mode) {
+    sourceMode = mode;
+    $('epSrcStation')?.classList.toggle('selected', mode === 'station');
+    $('epSrcPaste')?.classList.toggle('selected', mode === 'paste');
+    $('epSrcRawCase')?.classList.toggle('selected', mode === 'raw');
+
+    if ($('epStationPicker')) $('epStationPicker').hidden = mode !== 'station';
+    if ($('epRawCaseBox')) $('epRawCaseBox').hidden = mode !== 'raw';
+    if ($('epGenScriptBtn')) $('epGenScriptBtn').hidden = mode === 'paste';
+    if ($('epImportBtn')) $('epImportBtn').hidden = mode !== 'paste';
+    if ($('epUploadLabel')) $('epUploadLabel').hidden = mode !== 'paste';
+
+    if (mode === 'paste' && $('epAuditCard')) {
+      $('epAuditCard').hidden = false;
+      if ($('epEditorTitle') && !activeEpisode) $('epEditorTitle').textContent = 'Paste or Upload Existing TTS Script';
+    }
+  }
+
+  function populateStationSelect() {
+    const sel = $('epStationSelect');
+    const appState = window.studioUI?.getState?.();
+    if (!sel || !appState?.allCatalog) return;
+    const prev = sel.value;
+    const q = ($('epStationSearch')?.value || '').trim().toLowerCase();
+    const list = appState.allCatalog.filter(c => {
+      if (!q) return true;
+      return c.title.toLowerCase().includes(q) || String(c.number).includes(q) || c.modality.includes(q);
+    });
+    sel.replaceChildren();
+    if (!list.length) {
+      sel.append(new Option('No matching stations', ''));
+      return;
+    }
+    for (const c of list) {
+      const ep = appState.episodeByFile?.[c.file];
+      const mark = ep?.hasAudio ? ' [Audio Ready]' : ep ? ' [Script]' : '';
+      sel.append(new Option(`${String(c.number).padStart(3, '0')} · ${c.title} (${c.modality})${mark}`, c.file));
+    }
+    if (prev && list.some(c => c.file === prev)) sel.value = prev;
+  }
+
+  function renderAudit(audit, meta = null) {
+    const card = $('epAuditCard');
+    const badges = $('epAuditBadges');
+    const details = $('epAuditDetails');
+    if (!card || !badges || !details) return;
+    card.hidden = false;
+    badges.replaceChildren();
+    details.replaceChildren();
+
+    if (!audit) {
+      details.hidden = true;
+      return;
+    }
+    const st = audit.stats || {};
+    const addBadge = (txt, cls = '') => {
+      const p = el('span', txt, 'pill ' + cls);
+      badges.append(p);
+    };
+    addBadge(audit.ok ? '✓ Valid Script' : `✗ ${audit.errors.length} Error${audit.errors.length === 1 ? '' : 's'}`, audit.ok ? 'done' : 'safety');
+    if (audit.warnings?.length) addBadge(`${audit.warnings.length} Warning${audit.warnings.length === 1 ? '' : 's'}`, 'warn-pill');
+    if (st.partBWords) addBadge(`Part B: ${st.partBWords}w (~${st.estPartBMin}m)`);
+    if (st.outsidePartBWords) addBadge(`Teaching: ${st.outsidePartBWords}w`);
+    if (st.totalWords) addBadge(`Total ~${st.estTotalMin}m · ${st.blocks} blocks`);
+    if (Number.isFinite(st.estCostUsd)) addBadge(`Est. TTS ~$${st.estCostUsd.toFixed(3)}`);
+    if (meta?.cachedBlocks && meta?.totalBlocks) addBadge(`Cache ${meta.cachedBlocks}/${meta.totalBlocks}`, 'video');
+
+    const lines = [
+      ...(audit.errors || []).map(e => ({ text: 'ERROR: ' + e, cls: 'audit-err' })),
+      ...(audit.warnings || []).map(w => ({ text: 'WARN: ' + w, cls: 'audit-warn' })),
+    ];
+    if (lines.length) {
+      details.hidden = false;
+      for (const l of lines) details.append(el('div', l.text, l.cls));
+    } else {
+      details.hidden = true;
+    }
+
+    const hasIssues = (audit.errors?.length || 0) + (audit.warnings?.length || 0) > 0;
+    if ($('epAutoFixBtn')) $('epAutoFixBtn').hidden = !activeEpisode || !hasIssues;
+    if ($('epSaveScriptBtn')) $('epSaveScriptBtn').hidden = !activeEpisode;
+    if ($('epRenderBtn')) $('epRenderBtn').hidden = !activeEpisode || !audit.ok;
+    if ($('epNewDraftBtn')) $('epNewDraftBtn').hidden = !activeEpisode;
+  }
+
+  function renderActiveEpisodeLinks(meta) {
+    const box = $('epActiveEpisodeLinks');
+    if (!box) return;
+    box.replaceChildren();
+    if (!meta?.id) return;
+    if (meta.files?.m4b) {
+      const a = el('a', '↓ M4B', 'ep-link-btn');
+      a.href = `/episode-audio/${encodeURIComponent(meta.id)}/m4b?download=1`;
+      box.append(a);
+    }
+    if (meta.files?.mp3) {
+      const a = el('a', '↓ MP3', 'ep-link-btn');
+      a.href = `/episode-audio/${encodeURIComponent(meta.id)}/mp3?download=1`;
+      box.append(a);
+    }
+    const playBtn = meta.files?.m4b || meta.files?.mp3 ? el('button', '▶ Listen', 'quiet') : null;
+    if (playBtn) {
+      playBtn.type = 'button';
+      playBtn.onclick = () => openPlayer(meta.id);
+      box.append(playBtn);
+    }
+  }
+
+  function loadIntoWorkbench(detail) {
+    activeEpisode = detail;
+    if ($('epEditorTitle')) $('epEditorTitle').textContent = detail.meta?.title || 'Episode Script';
+    if ($('epScriptArea')) $('epScriptArea').value = detail.script || '';
+    if ($('epNotesArea')) $('epNotesArea').value = detail.producerNotes || '';
+    if (detail.meta?.mode && $('epMode')) $('epMode').value = detail.meta.mode;
+    if (detail.meta?.engine && $('epTtsEngine')) $('epTtsEngine').value = detail.meta.engine;
+    renderAudit(detail.audit, detail.meta);
+    renderActiveEpisodeLinks(detail.meta);
+  }
+
+  function showEditorPane(which) {
+    const isScript = which !== 'notes';
+    $('epShowScriptBtn')?.classList.toggle('selected', isScript);
+    $('epShowNotesBtn')?.classList.toggle('selected', !isScript);
+    if ($('epScriptArea')) $('epScriptArea').hidden = !isScript;
+    if ($('epNotesArea')) $('epNotesArea').hidden = isScript;
+  }
+
+  function renderBadges() {
+    const libCount = $('epLibCount');
+    if (libCount) libCount.textContent = String(episodes.length);
+
+    const activeJobs = (queue.items || []).filter(i => i.status === 'running' || i.status === 'queued').length;
+    const badge = $('epQueueBadge');
+    if (badge) {
+      badge.hidden = activeJobs === 0;
+      badge.textContent = String(activeJobs);
+    }
+    const batchBadge = $('epBatchCount');
+    if (batchBadge) {
+      batchBadge.hidden = activeJobs === 0;
+      batchBadge.textContent = String(activeJobs);
+    }
+  }
+
+  function renderLibraryList() {
+    const list = $('epLibraryList');
+    const summary = $('epLibSummary');
+    if (!list) return;
+    const q = ($('epLibSearch')?.value || '').trim().toLowerCase();
+    const filt = $('epLibFilter')?.value || 'all';
+    const items = episodes.filter(ep => {
+      const hasAudio = !!(ep.files?.m4b || ep.files?.mp3);
+      if (filt === 'ready' && !hasAudio) return false;
+      if (filt === 'script' && hasAudio) return false;
+      if (!q) return true;
+      return (ep.title || '').toLowerCase().includes(q)
+        || String(ep.caseNumber || '').includes(q)
+        || (ep.mode || '').toLowerCase().includes(q);
+    });
+    if (summary) {
+      const readyCount = episodes.filter(e => e.files?.m4b || e.files?.mp3).length;
+      summary.textContent = `${items.length} of ${episodes.length} episodes shown · ${readyCount} audio-ready`;
+    }
+    list.replaceChildren();
+    if (!items.length) {
+      list.append(el('p', 'No audio episodes yet. Use Producer Workbench or Batch Queue to create your first episode.', 'meta'));
+      return;
+    }
+    for (const ep of items) {
+      const row = el('div', '', 'ep-lib-row');
+      const left = el('div', '', 'ep-lib-info');
+      left.append(el('strong', ep.title || ep.id));
+      const metaParts = [
+        ep.mode || 'full',
+        ep.durationMs ? fmtDuration(ep.durationMs) : (ep.stats?.estTotalMin ? `~${ep.stats.estTotalMin}m est.` : ''),
+        ep.files?.m4b ? `M4B (${fmtSize(ep.files.m4b.size)})` : '',
+        ep.files?.mp3 ? `MP3 (${fmtSize(ep.files.mp3.size)})` : '',
+        ep.engine || '',
+      ].filter(Boolean);
+      left.append(el('span', metaParts.join(' · '), 'meta'));
+
+      const right = el('div', '', 'ep-lib-actions');
+      const hasAudio = !!(ep.files?.m4b || ep.files?.mp3);
+      if (hasAudio) {
+        const play = el('button', '▶ Play', 'primary');
+        play.type = 'button';
+        play.onclick = () => openPlayer(ep.id);
+        right.append(play);
+      }
+      const edit = el('button', 'Edit Script', 'quiet');
+      edit.type = 'button';
+      edit.onclick = async () => {
+        warn('');
+        try {
+          const d = await api('episodeGet', { id: ep.id });
+          loadIntoWorkbench(d);
+          showSubTab('workbench');
+        } catch (e) { warn(e.message); }
+      };
+      right.append(edit);
+      if (!hasAudio && ep.auditOk) {
+        const rend = el('button', 'Render', 'quiet');
+        rend.type = 'button';
+        rend.onclick = async () => {
+          warn('');
+          try {
+            const res = await api('episodeRender', {
+              id: ep.id,
+              engine: $('epTtsEngine')?.value || ep.engine || 'gemini_flash',
+              formats: ($('epFormats')?.value || 'm4b,mp3').split(','),
+            });
+            queue = res.queue;
+            renderBadges();
+            setStatus('Queued audio rendering…');
+            showSubTab('batch');
+          } catch (e) { warn(e.message); }
+        };
+        right.append(rend);
+      }
+      const del = el('button', 'Delete', 'quiet ctrl-danger');
+      del.type = 'button';
+      del.onclick = async () => {
+        if (!confirm(`Delete episode "${ep.title}"? (Original station files are never touched.)`)) return;
+        warn('');
+        try {
+          const res = await api('episodeDelete', { id: ep.id });
+          episodes = res.episodes || [];
+          if (activeEpisode?.meta?.id === ep.id) activeEpisode = null;
+          if (playingEpisode?.id === ep.id) {
+            playingEpisode = null;
+            if ($('epPlayerCard')) $('epPlayerCard').hidden = true;
+            if ($('epPlayer')) $('epPlayer').src = '';
+          }
+          renderBadges();
+          renderLibraryList();
+          window.studioUI?.refreshState?.();
+        } catch (e) { warn(e.message); }
+      };
+      right.append(del);
+      row.append(left, right);
+      list.append(row);
+    }
+  }
+
+  async function openPlayer(id) {
+    warn('');
+    try {
+      const detail = await api('episodeGet', { id });
+      const meta = detail.meta;
+      playingEpisode = meta;
+      showSubTab('library');
+      const card = $('epPlayerCard');
+      const audio = $('epPlayer');
+      if (!card || !audio) return;
+      card.hidden = false;
+      $('epPlayTitle').textContent = meta.title || 'Episode';
+      $('epPlayMeta').textContent = `${meta.modality || 'telephone'} · ${meta.engine || 'gemini_flash'} · ${fmtDuration(meta.durationMs)}${meta.cachedBlocks ? ` · Cache ${meta.cachedBlocks}/${meta.totalBlocks}` : ''}`;
+
+      const fmt = meta.files?.m4b ? 'm4b' : meta.files?.mp3 ? 'mp3' : null;
+      if (!fmt) throw Error('No rendered audio file found for this episode.');
+      audio.src = `/episode-audio/${encodeURIComponent(meta.id)}/${fmt}`;
+      audio.load();
+      audio.play().catch(() => {});
+
+      const dl = $('epPlayDownloads');
+      dl.replaceChildren();
+      if (meta.files?.m4b) {
+        const a = el('a', `Download M4B (${fmtSize(meta.files.m4b.size)})`, 'ep-link-btn');
+        a.href = `/episode-audio/${encodeURIComponent(meta.id)}/m4b?download=1`;
+        dl.append(a);
+      }
+      if (meta.files?.mp3) {
+        const a = el('a', `Download MP3 (${fmtSize(meta.files.mp3.size)})`, 'ep-link-btn');
+        a.href = `/episode-audio/${encodeURIComponent(meta.id)}/mp3?download=1`;
+        dl.append(a);
+      }
+      const sc = el('a', 'Script (.txt)', 'ep-link-btn');
+      sc.href = `/episode-audio/${encodeURIComponent(meta.id)}/script?download=1`;
+      const nt = el('a', 'Producer Notes (.md)', 'ep-link-btn');
+      nt.href = `/episode-audio/${encodeURIComponent(meta.id)}/notes?download=1`;
+      dl.append(sc, nt);
+
+      const chBox = $('epChapterList');
+      chBox.replaceChildren();
+      const chapters = meta.chapters || [];
+      chapters.forEach((ch, idx) => {
+        const b = el('button', '', 'ep-ch-btn');
+        b.type = 'button';
+        b.dataset.startMs = String(ch.startMs);
+        b.dataset.endMs = String(ch.endMs);
+        b.append(el('span', fmtDuration(ch.startMs), 'ep-ch-time'), el('span', ch.title, 'ep-ch-title'));
+        b.onclick = () => {
+          audio.currentTime = (ch.startMs || 0) / 1000;
+          audio.play().catch(() => {});
+        };
+        if (idx === 0) b.classList.add('active');
+        chBox.append(b);
+      });
+      if ($('epActiveChapter')) $('epActiveChapter').textContent = chapters[0]?.title || 'Full Episode';
+    } catch (e) { warn(e.message); }
+  }
+
+  function syncPlayerChapter() {
+    const audio = $('epPlayer');
+    const chBox = $('epChapterList');
+    if (!audio || !chBox || !playingEpisode) return;
+    const nowMs = audio.currentTime * 1000;
+    const btns = chBox.querySelectorAll('.ep-ch-btn');
+    let activeTitle = '';
+    btns.forEach(b => {
+      const start = Number(b.dataset.startMs || 0);
+      const end = Number(b.dataset.endMs || 0);
+      const on = nowMs >= start && (nowMs < end || end === 0);
+      b.classList.toggle('active', on);
+      if (on) activeTitle = b.querySelector('.ep-ch-title')?.textContent || '';
+    });
+    if (activeTitle && $('epActiveChapter')) $('epActiveChapter').textContent = activeTitle;
+  }
+
+  function filteredBatchStations() {
+    const appState = window.studioUI?.getState?.();
+    if (!appState?.allCatalog) return [];
+    const q = ($('epBatchSearch')?.value || '').trim().toLowerCase();
+    const f = $('epBatchFilter')?.value || 'no_episode';
+    return appState.allCatalog.filter(c => {
+      const ep = appState.episodeByFile?.[c.file];
+      if (f === 'no_episode' && ep) return false;
+      if (f === 'unseen' && c.done) return false;
+      if (f === 'done' && !c.done) return false;
+      if (f === 'custom' && !c.custom) return false;
+      if (!q) return true;
+      return c.title.toLowerCase().includes(q) || String(c.number).includes(q);
+    });
+  }
+
+  function renderBatchPicker() {
+    const box = $('epBatchPicker');
+    if (!box) return;
+    const items = filteredBatchStations();
+    box.replaceChildren();
+    if (!items.length) {
+      box.append(el('p', 'No stations match this batch filter.', 'meta'));
+    } else {
+      for (const c of items.slice(0, 120)) {
+        const lbl = document.createElement('label');
+        lbl.className = 'ep-batch-item';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = batchSelected.has(c.file);
+        cb.onchange = () => {
+          if (cb.checked) batchSelected.add(c.file);
+          else batchSelected.delete(c.file);
+          updateBatchAddBtn();
+        };
+        lbl.append(cb, document.createTextNode(`${String(c.number).padStart(3, '0')} · ${c.title}`));
+        box.append(lbl);
+      }
+      if (items.length > 120) {
+        box.append(el('p', `Showing first 120 of ${items.length} matches — narrow search or use "Select shown".`, 'meta'));
+      }
+    }
+    updateBatchAddBtn();
+  }
+
+  function updateBatchAddBtn() {
+    const btn = $('epBatchAddBtn');
+    if (!btn) return;
+    btn.textContent = `Add Selected to Queue (${batchSelected.size})`;
+    btn.disabled = batchSelected.size === 0;
+  }
+
+  function renderQueue() {
+    const list = $('epQueueList');
+    const logs = $('epQueueLogs');
+    if (!list) return;
+    if ($('epQueuePauseBtn')) $('epQueuePauseBtn').textContent = queue.paused ? 'Resume Queue' : 'Pause Queue';
+    list.replaceChildren();
+    const items = queue.items || [];
+    if (!items.length) {
+      list.append(el('p', 'Background queue is empty.', 'meta'));
+    } else {
+      for (const job of items.slice().reverse()) {
+        const row = el('div', '', 'ep-queue-row');
+        const head = el('div', '', 'row');
+        const title = el('strong', `${job.title} (${job.action === 'script_only' ? 'Script' : job.engine})`);
+        const pill = el('span', job.status.toUpperCase(), 'pill ' + (job.status === 'done' ? 'done' : job.status === 'error' ? 'safety' : job.status === 'running' ? 'video' : ''));
+        head.append(title, pill);
+        const bar = el('div', '', 'ep-progress');
+        const fill = el('div', '', 'ep-progress-fill');
+        fill.style.width = `${Math.max(0, Math.min(100, job.pct || 0))}%`;
+        bar.append(fill);
+        const msg = el('div', job.message || '', 'meta');
+        row.append(head, bar, msg);
+        list.append(row);
+      }
+    }
+    if (logs) logs.textContent = (queue.logs || []).join('\n');
+  }
+
+  async function refreshEpisodes() {
+    try {
+      const data = await api('episodeList');
+      episodes = data.episodes || [];
+      queue = data.queue || queue;
+      renderBadges();
+      populateStationSelect();
+      if (epSubTab === 'library') renderLibraryList();
+      if (epSubTab === 'batch') { renderBatchPicker(); renderQueue(); }
+    } catch (e) { warn(e.message); }
+  }
+
+  // Event wiring
+  for (const [name, id] of [['workbench', 'epTabWorkbench'], ['library', 'epTabLibrary'], ['batch', 'epTabBatch']]) {
+    if ($(id)) $(id).onclick = () => showSubTab(name);
+  }
+  if ($('epSrcStation')) $('epSrcStation').onclick = () => setSourceMode('station');
+  if ($('epSrcPaste')) $('epSrcPaste').onclick = () => setSourceMode('paste');
+  if ($('epSrcRawCase')) $('epSrcRawCase').onclick = () => setSourceMode('raw');
+  if ($('epStationSearch')) $('epStationSearch').oninput = populateStationSelect;
+  if ($('epShowScriptBtn')) $('epShowScriptBtn').onclick = () => showEditorPane('script');
+  if ($('epShowNotesBtn')) $('epShowNotesBtn').onclick = () => showEditorPane('notes');
+  if ($('epLibSearch')) $('epLibSearch').oninput = renderLibraryList;
+  if ($('epLibFilter')) $('epLibFilter').onchange = renderLibraryList;
+  if ($('epBatchSearch')) $('epBatchSearch').oninput = renderBatchPicker;
+  if ($('epBatchFilter')) $('epBatchFilter').onchange = renderBatchPicker;
+
+  if ($('epPlayer')) {
+    $('epPlayer').addEventListener('timeupdate', syncPlayerChapter);
+  }
+  document.querySelectorAll('.ep-speed').forEach(btn => {
+    btn.onclick = () => {
+      const rate = Number(btn.dataset.rate || 1);
+      if ($('epPlayer')) $('epPlayer').playbackRate = rate;
+      document.querySelectorAll('.ep-speed').forEach(b => b.classList.toggle('selected', b === btn));
+    };
+  });
+  if ($('epPlayEditBtn')) $('epPlayEditBtn').onclick = async () => {
+    if (!playingEpisode?.id) return;
+    try {
+      loadIntoWorkbench(await api('episodeGet', { id: playingEpisode.id }));
+      showSubTab('workbench');
+    } catch (e) { warn(e.message); }
+  };
+
+  if ($('epUploadFile')) $('epUploadFile').onchange = async e => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    if ($('epScriptArea')) $('epScriptArea').value = await f.text();
+    if ($('epAuditCard')) $('epAuditCard').hidden = false;
+    setStatus(`Loaded ${f.name}. Click "Validate & Load Script" to audit and save.`);
+  };
+
+  if ($('epGenScriptBtn')) $('epGenScriptBtn').onclick = async () => {
+    warn('');
+    const btn = $('epGenScriptBtn');
+    btn.disabled = true;
+    setStatus('Producing Parts A–D script & checking UK clinical guidance… (may take 30–90s)');
+    try {
+      const detail = await api('episodeGenerateScript', {
+        caseFile: sourceMode === 'station' ? $('epStationSelect')?.value : null,
+        rawCaseText: sourceMode === 'raw' ? $('epRawCaseText')?.value : '',
+        mode: $('epMode')?.value || 'full',
+        provider: $('epProvider')?.value || 'vertex',
+      });
+      loadIntoWorkbench(detail);
+      setStatus(detail.audit.ok ? 'Script generated and passed structural validation!' : 'Script generated with audit warnings/errors — review or click AI Auto-Fix.');
+      await refreshEpisodes();
+      window.studioUI?.refreshState?.();
+    } catch (e) {
+      setStatus('');
+      warn(e.message);
+    } finally { btn.disabled = false; }
+  };
+
+  if ($('epImportBtn')) $('epImportBtn').onclick = async () => {
+    warn('');
+    try {
+      const detail = await api('episodeImportScript', {
+        script: $('epScriptArea')?.value || '',
+        producerNotes: $('epNotesArea')?.value || '',
+        mode: $('epMode')?.value || 'full',
+      });
+      loadIntoWorkbench(detail);
+      setStatus(detail.audit.ok ? 'Imported script validated and saved!' : 'Imported script saved — check audit errors/warnings below.');
+      await refreshEpisodes();
+    } catch (e) { warn(e.message); }
+  };
+
+  if ($('epSaveScriptBtn')) $('epSaveScriptBtn').onclick = async () => {
+    if (!activeEpisode?.meta?.id) return;
+    warn('');
+    try {
+      const detail = await api('episodeSaveScript', {
+        id: activeEpisode.meta.id,
+        script: $('epScriptArea')?.value || '',
+        producerNotes: $('epNotesArea')?.value || '',
+        engine: $('epTtsEngine')?.value || 'gemini_flash',
+      });
+      loadIntoWorkbench(detail);
+      setStatus(detail.audit.ok ? 'Saved & re-audited — ready to render!' : 'Saved — fix listed errors before rendering.');
+      await refreshEpisodes();
+    } catch (e) { warn(e.message); }
+  };
+
+  if ($('epAutoFixBtn')) $('epAutoFixBtn').onclick = async () => {
+    if (!activeEpisode?.meta?.id) return;
+    warn('');
+    const btn = $('epAutoFixBtn');
+    btn.disabled = true;
+    setStatus('Running surgical AI audit repair…');
+    try {
+      const detail = await api('episodeAutoFix', {
+        id: activeEpisode.meta.id,
+        provider: $('epProvider')?.value || 'vertex',
+      });
+      loadIntoWorkbench(detail);
+      setStatus(detail.audit.ok && !detail.audit.warnings.length ? 'All audit issues fixed cleanly!' : 'Audit repair complete — check updated badges.');
+      await refreshEpisodes();
+    } catch (e) { warn(e.message); }
+    finally { btn.disabled = false; }
+  };
+
+  if ($('epRenderBtn')) $('epRenderBtn').onclick = async () => {
+    if (!activeEpisode?.meta?.id) return;
+    warn('');
+    try {
+      // Save any pending manual edits first
+      const saved = await api('episodeSaveScript', {
+        id: activeEpisode.meta.id,
+        script: $('epScriptArea')?.value || '',
+        producerNotes: $('epNotesArea')?.value || '',
+        engine: $('epTtsEngine')?.value || 'gemini_flash',
+      });
+      loadIntoWorkbench(saved);
+      const res = await api('episodeRender', {
+        id: saved.meta.id,
+        engine: $('epTtsEngine')?.value || 'gemini_flash',
+        formats: ($('epFormats')?.value || 'm4b,mp3').split(','),
+      });
+      queue = res.queue;
+      renderBadges();
+      setStatus('Rendering started in background — watch progress in Batch Queue or stay here until ready.');
+    } catch (e) { warn(e.message); }
+  };
+
+  if ($('epNewDraftBtn')) $('epNewDraftBtn').onclick = () => {
+    activeEpisode = null;
+    if ($('epScriptArea')) $('epScriptArea').value = '';
+    if ($('epNotesArea')) $('epNotesArea').value = '';
+    if ($('epAuditCard')) $('epAuditCard').hidden = sourceMode !== 'paste';
+    setStatus('');
+  };
+
+  if ($('epBatchSelectShown')) $('epBatchSelectShown').onclick = () => {
+    for (const c of filteredBatchStations()) batchSelected.add(c.file);
+    renderBatchPicker();
+  };
+  if ($('epBatchClearSel')) $('epBatchClearSel').onclick = () => {
+    batchSelected.clear();
+    renderBatchPicker();
+  };
+  if ($('epBatchAddBtn')) $('epBatchAddBtn').onclick = async () => {
+    if (!batchSelected.size) return;
+    warn('');
+    try {
+      const res = await api('episodeQueueAdd', {
+        items: [...batchSelected],
+        action: $('epBatchAction')?.value || 'script_and_render',
+        mode: $('epMode')?.value || 'full',
+        provider: $('epProvider')?.value || 'vertex',
+        engine: $('epTtsEngine')?.value || 'gemini_flash',
+        formats: ($('epFormats')?.value || 'm4b,mp3').split(','),
+      });
+      queue = res.queue;
+      batchSelected.clear();
+      renderBadges();
+      renderBatchPicker();
+      renderQueue();
+    } catch (e) { warn(e.message); }
+  };
+
+  for (const [btnId, cmd] of [
+    ['epQueuePauseBtn', () => (queue.paused ? 'resume' : 'pause')],
+    ['epQueueCancelBtn', () => 'cancelCurrent'],
+    ['epQueueRetryBtn', () => 'retryFailed'],
+    ['epQueueClearDoneBtn', () => 'clearDone'],
+  ]) {
+    if ($(btnId)) $(btnId).onclick = async () => {
+      warn('');
+      try {
+        const res = await api('episodeQueueControl', { cmd: cmd() });
+        queue = res.queue;
+        episodes = res.episodes || episodes;
+        renderBadges();
+        renderQueue();
+      } catch (e) { warn(e.message); }
+    };
+  }
+
+  window.studio?.onEpisodeEvent?.(ev => {
+    if (ev.queue) queue = ev.queue;
+    if (Array.isArray(ev.episodes)) episodes = ev.episodes;
+    renderBadges();
+    if (ev.job && activeEpisode?.meta?.id === ev.job.episodeId) {
+      setStatus(ev.job.message || '');
+    }
+    if (ev.type === 'render-done' && ev.meta) {
+      setStatus(`Audio episode ready (${fmtDuration(ev.meta.durationMs)})!`);
+      if (activeEpisode?.meta?.id === ev.meta.id) {
+        activeEpisode.meta = ev.meta;
+        renderActiveEpisodeLinks(ev.meta);
+      }
+      refreshEpisodes();
+      window.studioUI?.refreshState?.();
+    }
+    if (epSubTab === 'batch') renderQueue();
+    if (epSubTab === 'library' && ev.type === 'job-finished') renderLibraryList();
+  });
+
+  window.studioEpisodes = {
+    onOpen() {
+      if (!loadedOnce) { loadedOnce = true; refreshEpisodes(); }
+      else { populateStationSelect(); renderBadges(); }
+    },
+    onStateChange() {
+      populateStationSelect();
+    },
+    async openForCase(caseFile, epInfo = null) {
+      window.studioUI?.showTab('episodes');
+      if (!loadedOnce) { loadedOnce = true; await refreshEpisodes(); }
+      if (epInfo?.hasAudio && epInfo.id) {
+        await openPlayer(epInfo.id);
+        return;
+      }
+      if (epInfo?.id) {
+        try {
+          loadIntoWorkbench(await api('episodeGet', { id: epInfo.id }));
+          showSubTab('workbench');
+          return;
+        } catch {}
+      }
+      setSourceMode('station');
+      if ($('epStationSearch')) $('epStationSearch').value = '';
+      populateStationSelect();
+      if ($('epStationSelect') && caseFile) $('epStationSelect').value = caseFile;
+      showSubTab('workbench');
+    },
+  };
+})();
