@@ -1262,9 +1262,11 @@ if($('tutorMicBtn'))action('tutorMicBtn',async()=>{
     ()=>{if($('tutorStatus'))$('tutorStatus').textContent='Listening…';},
     async(data)=>{
       if(tutorBusy||!tutorMic)return;
-      if($('tutorStatus'))$('tutorStatus').textContent='Transcribing your speech (local Whisper)…';
+      const stt=$('tutorStt')?.value||'google';
+      const sttLabel=stt==='google'?'Google Cloud STT':stt==='deepgram'?'Deepgram STT':stt==='local'?'local Whisper':(state?.activeSpeechBackend==='google-tts'?'Google Cloud STT':state?.activeSpeechBackend==='deepgram'?'Deepgram STT':'local Whisper');
+      if($('tutorStatus'))$('tutorStatus').textContent=`Transcribing your speech (${sttLabel})…`;
       try{
-        const heard=await call('listen',{data});
+        const heard=await call('listen',{data,backend:stt,source:'tutor'});
         if(heard&&heard.trim())await sendTutorMessage(heard.trim());
         else if($('tutorStatus'))$('tutorStatus').textContent='Listening — speak your next response…';
       }catch(e){warn(e.message);}

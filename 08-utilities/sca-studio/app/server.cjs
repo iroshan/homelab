@@ -26452,6 +26452,25 @@ function check(s) {
   }
 }
 var UK_KOKORO_VOICES = ["bf_emma", "bm_george", "bm_fable", "bf_isabella", "bf_alice", "bf_lily", "bm_daniel", "bm_lewis"];
+var GOOGLE_GEMINI_TTS_VOICES = [
+  "gemini-tts:Aoede",
+  "gemini-tts:Kore",
+  "gemini-tts:Leda",
+  "gemini-tts:Charon",
+  "gemini-tts:Fenrir",
+  "gemini-tts:Puck"
+];
+var GOOGLE_CHEAP_UK_VOICES = [
+  "en-GB-Neural2-A",
+  "en-GB-Neural2-B",
+  "en-GB-Neural2-C",
+  "en-GB-Neural2-D",
+  "en-GB-Neural2-F",
+  "en-GB-Wavenet-A",
+  "en-GB-Wavenet-B",
+  "en-GB-Wavenet-C",
+  "en-GB-Wavenet-D"
+];
 var GOOGLE_UK_VOICES = [
   "en-GB-Chirp3-HD-Aoede",
   "en-GB-Chirp3-HD-Kore",
@@ -26460,7 +26479,8 @@ var GOOGLE_UK_VOICES = [
   "en-GB-Chirp3-HD-Fenrir",
   "en-GB-Chirp3-HD-Puck"
 ];
-var ALL_TUTOR_VOICES = [...UK_KOKORO_VOICES, ...GOOGLE_UK_VOICES];
+var ALL_GOOGLE_TTS_VOICES = [...GOOGLE_GEMINI_TTS_VOICES, ...GOOGLE_CHEAP_UK_VOICES, ...GOOGLE_UK_VOICES];
+var ALL_TUTOR_VOICES = [...UK_KOKORO_VOICES, ...ALL_GOOGLE_TTS_VOICES];
 var DEFAULT_OPENAI_REALTIME = ["gpt-realtime-2.1-mini", "gpt-realtime-2.1", "gpt-realtime", "gpt-4o-realtime-preview"];
 var DEFAULT_GEMINI_LIVE = ["gemini-3.8-live", "gemini-3.1-flash-live-preview", "gemini-2.5-flash-native-audio-preview-12-2025"];
 var DEFAULT_VERTEX_LIVE = ["gemini-3.8-live", "gemini-live-2.5-flash-native-audio"];
@@ -26500,13 +26520,13 @@ function mapDeepgramVoice(kokoroVoice) {
   return "aura-2-pandora-en";
 }
 function mapGoogleUkVoice(voice) {
-  if (GOOGLE_UK_VOICES.includes(voice)) return voice;
-  if (voice === "bm_fable") return "en-GB-Chirp3-HD-Fenrir";
-  if (voice === "bm_daniel" || voice === "bm_lewis") return "en-GB-Chirp3-HD-Puck";
-  if (/^bm_/.test(voice || "")) return "en-GB-Chirp3-HD-Charon";
-  if (voice === "bf_alice" || voice === "bf_lily") return "en-GB-Chirp3-HD-Kore";
-  if (voice === "bf_isabella") return "en-GB-Chirp3-HD-Leda";
-  return "en-GB-Chirp3-HD-Aoede";
+  if (ALL_GOOGLE_TTS_VOICES.includes(voice)) return voice;
+  if (voice === "bm_fable") return "gemini-tts:Fenrir";
+  if (voice === "bm_daniel" || voice === "bm_lewis") return "gemini-tts:Puck";
+  if (/^bm_/.test(voice || "")) return "gemini-tts:Charon";
+  if (voice === "bf_alice" || voice === "bf_lily") return "gemini-tts:Kore";
+  if (voice === "bf_isabella") return "gemini-tts:Leda";
+  return "gemini-tts:Aoede";
 }
 function ensureWavBuffer(buf, sampleRate = 24e3) {
   if (buf.length >= 4 && buf.subarray(0, 4).toString("ascii") === "RIFF") return buf;
@@ -26531,11 +26551,17 @@ async function googleCloudSpeak(text, voice) {
   const clean = String(text || "").trim();
   if (!clean) return "";
   const gVoice = mapGoogleUkVoice(voice);
-  const payload = JSON.stringify({
+  const isGeminiTts = gVoice.startsWith("gemini-tts:");
+  const bodyObj = isGeminiTts ? {
+    input: { text: clean, prompt: "Speak naturally in a clear, conversational British English accent." },
+    voice: { languageCode: "en-GB", name: gVoice.slice("gemini-tts:".length), modelName: "gemini-2.5-flash-tts" },
+    audioConfig: { audioEncoding: "LINEAR16", sampleRateHertz: 24e3 }
+  } : {
     input: { text: clean },
     voice: { languageCode: "en-GB", name: gVoice },
     audioConfig: { audioEncoding: "LINEAR16", sampleRateHertz: 24e3 }
-  });
+  };
+  const payload = JSON.stringify(bodyObj);
   const callTts = async (forceRefresh = false) => {
     if (keys.vertexSA) {
       const token = await getVertexAccessToken(keys.vertexSA, forceRefresh);
@@ -26625,7 +26651,7 @@ async function deepgramSpeak(text, kokoroVoice) {
   return Buffer.from(await res.arrayBuffer()).toString("base64");
 }
 async function synthesizeSpeech(text, voice, scope = "reply") {
-  const isGoogleVoice = GOOGLE_UK_VOICES.includes(voice);
+  const isGoogleVoice = ALL_GOOGLE_TTS_VOICES.includes(voice);
   if (isGoogleVoice) {
     try {
       return await googleCloudSpeak(text, voice);
@@ -26634,7 +26660,7 @@ async function synthesizeSpeech(text, voice, scope = "reply") {
       if (scope === "preview" || scope === "tutor") throw e;
     }
   }
-  const kokoroFallback = UK_KOKORO_VOICES.includes(voice) ? voice : /Charon|Fenrir|Puck/.test(voice || "") ? "bm_george" : "bf_emma";
+  const kokoroFallback = UK_KOKORO_VOICES.includes(voice) ? voice : /Charon|Fenrir|Puck|-[BD]\b/.test(voice || "") ? "bm_george" : "bf_emma";
   if (!isGoogleVoice && useGoogleTtsSpeech()) {
     try {
       return await googleCloudSpeak(text, kokoroFallback);
@@ -26660,14 +26686,14 @@ function extractPcmFromWav(base64Wav) {
   }
   return { pcmBase64: base64Wav, sampleRate: 16e3 };
 }
-async function googleCloudListen(base64Wav, hotwords) {
+async function googleCloudListen(base64Wav, hotwords, sttModel = "latest_long") {
   const keys = getApiKeys();
   const { pcmBase64, sampleRate } = extractPcmFromWav(base64Wav);
   const config = {
     encoding: "LINEAR16",
     sampleRateHertz: sampleRate,
     languageCode: "en-GB",
-    model: "latest_long",
+    model: sttModel === "latest_short" ? "latest_short" : "latest_long",
     enableAutomaticPunctuation: true
   };
   if (typeof hotwords === "string" && hotwords.trim()) {
@@ -26707,11 +26733,23 @@ async function googleCloudListen(base64Wav, hotwords) {
   const json = await res.json();
   return (json.results || []).map((r) => r.alternatives?.[0]?.transcript || "").join(" ").replace(/\s+/g, " ").trim();
 }
-async function transcribeSpeech(base64Wav, hotwords, recogniser, isCaption = false) {
+async function transcribeSpeech(base64Wav, hotwords, recogniser, isCaption = false, backendOverride = "auto", sttModel = "latest_long") {
+  if (!isCaption) {
+    if (backendOverride === "google") {
+      return googleCloudListen(base64Wav, hotwords, sttModel);
+    }
+    if (backendOverride === "deepgram") {
+      return deepgramListen(base64Wav, hotwords);
+    }
+    if (backendOverride === "local") {
+      lastLocalSpeechAt = Date.now();
+      return speech.listen.request({ data: base64Wav, hotwords, recogniser }, "listen");
+    }
+  }
   if (useGoogleTtsSpeech()) {
     if (isCaption) return "";
     try {
-      return await googleCloudListen(base64Wav, hotwords);
+      return await googleCloudListen(base64Wav, hotwords, sttModel);
     } catch (e) {
       console.error("Google Cloud STT fallback:", e.message);
     }
@@ -28279,7 +28317,9 @@ async function handle(op, a = {}) {
       if (typeof a.data !== "string" || a.data.length > 6e6) throw Error("Recording too long.");
       const s = current();
       const hotwords = s?.stage === "live" && s.id === a.id ? extractHotwords(lookup(s)) : null;
-      return transcribeSpeech(a.data, hotwords, db.recogniser, false);
+      const backend = ["auto", "google", "deepgram", "local"].includes(a.backend) ? a.backend : "auto";
+      const sttModel = a.source === "tutor" ? "latest_short" : "latest_long";
+      return transcribeSpeech(a.data, hotwords, db.recogniser, false, backend, sttModel);
     }
     case "generateCaseAssets": {
       const targetFile = a.file || current()?.file;
@@ -28426,16 +28466,21 @@ function attachGeminiLiveProxy(server) {
         upstreamUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(keys.gemini)}`;
       }
       const voice = mapGeminiVoice(s.voice || lookup(s).voice);
-      const instructions = buildRealtimeInstructions(s);
       const patience = ["relaxed", "balanced", "fast"].includes(db.turnPatience) ? db.turnPatience : "balanced";
       const autoGreet = db.autoGreet !== false && s.turns.length === 0;
       liveGeminiSockets.add(clientWs);
       let upstream = null;
       let setupReady = false;
+      let hasCompletedSetup = false;
       let triedMinimal = false;
       let modelIdx = 0;
+      let resumeHandle = null;
+      let reconnectCount = 0;
+      let reconnecting = false;
+      let closedByClient = false;
       const queued = [];
       const cleanup = () => {
+        closedByClient = true;
         liveGeminiSockets.delete(clientWs);
         try {
           if (upstream && (upstream.readyState === import_ws.WebSocket.OPEN || upstream.readyState === import_ws.WebSocket.CONNECTING)) upstream.close();
@@ -28446,16 +28491,45 @@ function attachGeminiLiveProxy(server) {
         } catch {
         }
       };
+      const triggerReconnect = (reasonLabel) => {
+        if (closedByClient || reconnecting || clientWs.readyState !== 1 || s.stage !== "live") return false;
+        if (reconnectCount >= 4) return false;
+        reconnecting = true;
+        reconnectCount++;
+        setupReady = false;
+        const old = upstream;
+        upstream = null;
+        try {
+          if (old && (old.readyState === import_ws.WebSocket.OPEN || old.readyState === import_ws.WebSocket.CONNECTING)) old.close(1e3, "reconnect");
+        } catch {
+        }
+        if (clientWs.readyState === 1) {
+          clientWs.send(JSON.stringify({ proxyNotice: `Refreshing live voice (${reasonLabel})\u2026` }));
+        }
+        (async () => {
+          try {
+            if (useVertex) {
+              const token = await getVertexAccessToken(keys.vertexSA, false);
+              upstreamHeaders = { Authorization: `Bearer ${token}` };
+            }
+          } catch {
+          }
+          reconnecting = false;
+          if (!closedByClient && clientWs.readyState === 1 && s.stage === "live") connectUpstream(false);
+        })();
+        return true;
+      };
       const connectUpstream = (minimal = false) => {
         const activeModel = modelCandidates[modelIdx] || modelCandidates[0];
         const ws = upstreamHeaders ? new import_ws.WebSocket(upstreamUrl, { headers: upstreamHeaders }) : new import_ws.WebSocket(upstreamUrl);
         upstream = ws;
         ws.on("open", () => {
-          if (clientWs.readyState !== 1) {
+          if (ws !== upstream || clientWs.readyState !== 1) {
             ws.close();
             return;
           }
           const modelPath = useVertex ? `projects/${keys.vertexSA.project_id}/locations/${loc}/publishers/google/models/${activeModel}` : `models/${activeModel}`;
+          const instructions = buildRealtimeInstructions(s);
           const setupObj = {
             model: modelPath,
             generationConfig: {
@@ -28468,6 +28542,7 @@ function attachGeminiLiveProxy(server) {
           };
           if (!minimal) {
             setupObj.contextWindowCompression = { triggerTokens: "12000", slidingWindow: { targetTokens: "6000" } };
+            setupObj.sessionResumption = resumeHandle ? { handle: resumeHandle } : {};
             setupObj.realtimeInputConfig = {
               automaticActivityDetection: {
                 startOfSpeechSensitivity: "START_SENSITIVITY_LOW",
@@ -28480,18 +28555,31 @@ function attachGeminiLiveProxy(server) {
           ws.send(JSON.stringify({ setup: setupObj }));
         });
         ws.on("message", (raw) => {
+          if (ws !== upstream) return;
           try {
             const text = typeof raw === "string" ? raw : Buffer.from(raw).toString("utf8");
             const parsed = JSON.parse(text);
+            if (parsed.sessionResumptionUpdate?.newHandle) {
+              resumeHandle = parsed.sessionResumptionUpdate.newHandle;
+            }
+            if (parsed.goAway) {
+              triggerReconnect("10m limit");
+              return;
+            }
             if (parsed.setupComplete) {
+              const isResume = hasCompletedSetup;
               setupReady = true;
-              if (autoGreet) {
+              hasCompletedSetup = true;
+              if (!isResume && autoGreet) {
                 ws.send(JSON.stringify({
                   clientContent: {
                     turns: [{ role: "user", parts: [{ text: '(The GP surgery phone call just connected. Pick up and say only "Hello, doctor." or "Hello?" \u2014 nothing else yet.)' }] }],
                     turnComplete: true
                   }
                 }));
+              }
+              if (isResume && clientWs.readyState === 1) {
+                clientWs.send(JSON.stringify({ proxyResumed: true }));
               }
               for (const m of queued) ws.send(m);
               queued.length = 0;
@@ -28502,6 +28590,12 @@ function attachGeminiLiveProxy(server) {
         });
         ws.on("error", (err) => {
           if (ws !== upstream) return;
+          if (hasCompletedSetup && triggerReconnect("network")) return;
+          if (!setupReady && resumeHandle) {
+            resumeHandle = null;
+            connectUpstream(false);
+            return;
+          }
           if (!setupReady && !triedMinimal) {
             triedMinimal = true;
             connectUpstream(true);
@@ -28520,6 +28614,12 @@ function attachGeminiLiveProxy(server) {
         ws.on("close", (code, reasonBuf) => {
           if (ws !== upstream) return;
           const reason = reasonBuf ? reasonBuf.toString("utf8") : "";
+          if (hasCompletedSetup && !closedByClient && triggerReconnect(`code ${code}`)) return;
+          if (!setupReady && resumeHandle) {
+            resumeHandle = null;
+            connectUpstream(false);
+            return;
+          }
           if (!setupReady && !triedMinimal && (code === 1007 || code === 1008)) {
             triedMinimal = true;
             connectUpstream(true);

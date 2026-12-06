@@ -530,6 +530,7 @@
         await flushTurns();
       },
       stop() {
+        userStopped = true;
         if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
         flushTurns();
         stopMeter();
@@ -588,6 +589,7 @@
 
     let doctorBuf = '';
     let patientBuf = '';
+    let userStopped = false;
     const unsavedTurns = [];
     let flushing = false;
     let retryTimer = null;
@@ -649,6 +651,21 @@
       ws.onmessage = (ev) => {
         let msg;
         try { msg = JSON.parse(ev.data); } catch { return; }
+        if (msg.proxyNotice) {
+          hooks.setPhase(msg.proxyNotice);
+          return;
+        }
+        if (msg.proxyResumed) {
+          const liveModelLabel = isVertex ? (latestState?.vertexLiveModel || 'gemini-3.8-live') : (latestState?.geminiLiveModel || 'native audio');
+          hooks.setStatus(
+            isVertex
+              ? `Live call · Vertex AI (${liveModelLabel} · ${latestState?.vertexLocation || 'us-central1'}) — just speak naturally`
+              : `Live call · Gemini Live (${liveModelLabel}) — just speak naturally`,
+            isVertex ? 'Live · Vertex AI' : 'Live · Gemini'
+          );
+          hooks.setPhase('Listening…');
+          return;
+        }
         if (msg.proxyError) {
           if (!settled) { settled = true; clearTimeout(timer); reject(Error(msg.proxyError)); }
           else hooks.onError?.(msg.proxyError);
@@ -741,8 +758,18 @@
           hooks.setPhase('Listening…');
         }
       };
-      ws.onerror = () => { if (!settled) { settled = true; clearTimeout(timer); reject(Error('WebSocket connection to Gemini Live failed.')); } };
-      ws.onclose = () => { if (!settled) { settled = true; clearTimeout(timer); reject(Error('Gemini Live connection closed during setup.')); } };
+      ws.onerror = () => {
+        if (!settled) { settled = true; clearTimeout(timer); reject(Error('WebSocket connection to Gemini Live failed.')); }
+        else if (!userStopped) { hooks.onError?.('Live voice connection dropped. Click Mute then Enable microphone to reconnect.'); }
+      };
+      ws.onclose = () => {
+        if (!settled) { settled = true; clearTimeout(timer); reject(Error('Gemini Live connection closed during setup.')); }
+        else if (!userStopped) {
+          hooks.setStatus('Live connection closed', 'Disconnected');
+          hooks.setPhase('Connection closed — click Mute then Enable microphone to reconnect');
+          hooks.onError?.('Live voice connection closed. Click Mute then Enable microphone to reconnect.');
+        }
+      };
     }).catch(err => {
       stopMeter();
       cleaned.cleanup();
@@ -797,6 +824,7 @@
         await flushTurns();
       },
       stop() {
+        userStopped = true;
         if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
         flushDoctor();
         flushPatient();

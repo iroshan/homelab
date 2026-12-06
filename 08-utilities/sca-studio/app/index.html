@@ -257,13 +257,30 @@
                 </div>
                 <div class="tutor-voice-opts">
                   <select id="tutorVoice" aria-label="Tutor voice">
-                    <optgroup label="Google Cloud Chirp 3 HD UK (GCP Free Credits)">
-                      <option value="en-GB-Chirp3-HD-Aoede">Google HD: Aoede (Warm UK Female)</option>
-                      <option value="en-GB-Chirp3-HD-Kore">Google HD: Kore (Clear UK Female)</option>
-                      <option value="en-GB-Chirp3-HD-Leda">Google HD: Leda (Gentle UK Female)</option>
-                      <option value="en-GB-Chirp3-HD-Charon">Google HD: Charon (Calm UK Male)</option>
-                      <option value="en-GB-Chirp3-HD-Fenrir">Google HD: Fenrir (Deep UK Male)</option>
-                      <option value="en-GB-Chirp3-HD-Puck">Google HD: Puck (Lively UK Male)</option>
+                    <optgroup label="Google Gemini 2.5 Flash TTS UK (~40% cheaper · GCP Credits)">
+                      <option value="gemini-tts:Aoede">Gemini 2.5: Aoede (Warm UK Female)</option>
+                      <option value="gemini-tts:Kore">Gemini 2.5: Kore (Clear UK Female)</option>
+                      <option value="gemini-tts:Leda">Gemini 2.5: Leda (Gentle UK Female)</option>
+                      <option value="gemini-tts:Charon">Gemini 2.5: Charon (Calm UK Male)</option>
+                      <option value="gemini-tts:Fenrir">Gemini 2.5: Fenrir (Deep UK Male)</option>
+                      <option value="gemini-tts:Puck">Gemini 2.5: Puck (Lively UK Male)</option>
+                    </optgroup>
+                    <optgroup label="Google Neural2 &amp; WaveNet UK (Lowest cost · $4–$16/1M chars)">
+                      <option value="en-GB-Neural2-A">Neural2: Female A (UK · $16/1M)</option>
+                      <option value="en-GB-Neural2-C">Neural2: Female C (UK · $16/1M)</option>
+                      <option value="en-GB-Neural2-F">Neural2: Female F (UK · $16/1M)</option>
+                      <option value="en-GB-Neural2-B">Neural2: Male B (UK · $16/1M)</option>
+                      <option value="en-GB-Neural2-D">Neural2: Male D (UK · $16/1M)</option>
+                      <option value="en-GB-Wavenet-A">WaveNet: Female A (UK · $4/1M)</option>
+                      <option value="en-GB-Wavenet-B">WaveNet: Male B (UK · $4/1M)</option>
+                    </optgroup>
+                    <optgroup label="Google Cloud Chirp 3 HD UK (Highest tier · $30/1M chars)">
+                      <option value="en-GB-Chirp3-HD-Aoede">Chirp 3 HD: Aoede (Warm UK Female)</option>
+                      <option value="en-GB-Chirp3-HD-Kore">Chirp 3 HD: Kore (Clear UK Female)</option>
+                      <option value="en-GB-Chirp3-HD-Leda">Chirp 3 HD: Leda (Gentle UK Female)</option>
+                      <option value="en-GB-Chirp3-HD-Charon">Chirp 3 HD: Charon (Calm UK Male)</option>
+                      <option value="en-GB-Chirp3-HD-Fenrir">Chirp 3 HD: Fenrir (Deep UK Male)</option>
+                      <option value="en-GB-Chirp3-HD-Puck">Chirp 3 HD: Puck (Lively UK Male)</option>
                     </optgroup>
                     <optgroup label="Local Kokoro UK (Offline / £0)">
                       <option value="bf_emma">Kokoro: Emma (Best UK Female)</option>
@@ -275,6 +292,12 @@
                       <option value="bm_daniel">Kokoro: Daniel (UK Male)</option>
                       <option value="bm_lewis">Kokoro: Lewis (UK Male)</option>
                     </optgroup>
+                  </select>
+                  <select id="tutorStt" aria-label="Drill speech transcription">
+                    <option value="google">STT: Google Cloud (en-GB · 60m free/mo)</option>
+                    <option value="auto">STT: Auto (match Speech engine)</option>
+                    <option value="deepgram">STT: Deepgram Nova-3 (en-GB)</option>
+                    <option value="local">STT: Local Whisper (Offline · £0)</option>
                   </select>
                   <label class="check" style="margin:0"><input type="checkbox" id="tutorSpeak" checked> Speak replies</label>
                 </div>
