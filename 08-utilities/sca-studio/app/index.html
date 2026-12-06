@@ -13,6 +13,7 @@
     <nav>
       <button data-nav="practice" class="selected">Practice room</button>
       <button data-nav="library">Station list</button>
+      <button data-nav="ingest" id="navIngest">Add case</button>
       <button data-nav="history">Station history</button>
       <button data-nav="setup">Connection &amp; audio</button>
     </nav>
@@ -164,6 +165,7 @@
 
               <div class="actions live-dock">
                 <button id="microphone" class="primary">Enable microphone</button>
+                <button type="button" id="endspeech" class="primary" disabled title="Send what you just said right away (Space)">End my speech (Space)</button>
                 <button id="interrupt">Interrupt patient (Esc)</button>
                 <button type="button" id="pausebtn" class="ctrl-warn">Pause</button>
                 <button class="ctrl-danger" id="end">End consultation</button>
@@ -255,14 +257,24 @@
                 </div>
                 <div class="tutor-voice-opts">
                   <select id="tutorVoice" aria-label="Tutor voice">
-                    <option value="bf_emma">Voice: Emma (Best UK · Kokoro)</option>
-                    <option value="bm_george">Voice: George (UK Examiner)</option>
-                    <option value="bm_fable">Voice: Fable (Warm UK Male)</option>
-                    <option value="bf_isabella">Voice: Isabella (Warm UK Female)</option>
-                    <option value="bf_alice">Voice: Alice (UK)</option>
-                    <option value="bf_lily">Voice: Lily (UK)</option>
-                    <option value="bm_daniel">Voice: Daniel (UK)</option>
-                    <option value="bm_lewis">Voice: Lewis (UK)</option>
+                    <optgroup label="Google Cloud Chirp 3 HD UK (GCP Free Credits)">
+                      <option value="en-GB-Chirp3-HD-Aoede">Google HD: Aoede (Warm UK Female)</option>
+                      <option value="en-GB-Chirp3-HD-Kore">Google HD: Kore (Clear UK Female)</option>
+                      <option value="en-GB-Chirp3-HD-Leda">Google HD: Leda (Gentle UK Female)</option>
+                      <option value="en-GB-Chirp3-HD-Charon">Google HD: Charon (Calm UK Male)</option>
+                      <option value="en-GB-Chirp3-HD-Fenrir">Google HD: Fenrir (Deep UK Male)</option>
+                      <option value="en-GB-Chirp3-HD-Puck">Google HD: Puck (Lively UK Male)</option>
+                    </optgroup>
+                    <optgroup label="Local Kokoro UK (Offline / £0)">
+                      <option value="bf_emma">Kokoro: Emma (Best UK Female)</option>
+                      <option value="bm_george">Kokoro: George (UK Examiner Male)</option>
+                      <option value="bm_fable">Kokoro: Fable (Warm UK Male)</option>
+                      <option value="bf_isabella">Kokoro: Isabella (Warm UK Female)</option>
+                      <option value="bf_alice">Kokoro: Alice (UK Female)</option>
+                      <option value="bf_lily">Kokoro: Lily (UK Female)</option>
+                      <option value="bm_daniel">Kokoro: Daniel (UK Male)</option>
+                      <option value="bm_lewis">Kokoro: Lewis (UK Male)</option>
+                    </optgroup>
                   </select>
                   <label class="check" style="margin:0"><input type="checkbox" id="tutorSpeak" checked> Speak replies</label>
                 </div>
@@ -352,11 +364,79 @@
             <option value="done">Completed</option>
             <option value="telephone">Telephone only</option>
             <option value="video">Video only</option>
+            <option value="custom">Custom added</option>
           </select>
         </div>
         <p id="libcount" class="meta"></p>
       </div>
       <div id="liblist"></div>
+    </section>
+
+    <section id="ingest" hidden>
+      <header class="page-head">
+        <div>
+          <div class="eyebrow">Case Ingestion</div>
+          <h1>Add a new SCA case</h1>
+        </div>
+      </header>
+      <div class="card">
+        <p style="margin-top:0">Paste any variable SCA case text (Patient Notes, Doctor Notes, Mark Scheme, PDF copy-paste, or study notes). SCA Studio uses your chosen AI to convert it into a verified, playable station with automatic voice selection and full v4 marking criteria.</p>
+        <div class="ingest-opts">
+          <div>
+            <label for="ingestProvider">AI converter</label>
+            <select id="ingestProvider">
+              <option value="auto">Auto · ChatGPT subscription ($0) first</option>
+              <option value="chatgpt">ChatGPT Subscription ($0 extra)</option>
+              <option value="openai">OpenAI API</option>
+              <option value="gemini">Google Gemini API</option>
+            </select>
+          </div>
+          <div>
+            <label for="ingestModality">Modality override</label>
+            <select id="ingestModality">
+              <option value="auto">Auto-detect (default telephone)</option>
+              <option value="telephone">Force Telephone</option>
+              <option value="video">Force Video</option>
+            </select>
+          </div>
+          <div>
+            <label for="ingestGender">Caller gender</label>
+            <select id="ingestGender">
+              <option value="auto">Auto-detect</option>
+              <option value="male">Male</option>
+              <option value="female">Female</option>
+            </select>
+          </div>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <label for="ingestRaw" style="margin:0">Raw case text</label>
+          <label class="file-pick">Load .txt / .md file<input type="file" id="ingestFile" accept=".txt,.md,text/plain,text/markdown" hidden></label>
+        </div>
+        <textarea id="ingestRaw" rows="12" placeholder="Paste Patient Notes, Doctor Notes, Mark Scheme, Key Learning Points in any format…"></textarea>
+        <div class="actions">
+          <button type="button" id="ingestRun" class="primary btn-lg">Convert &amp; validate case</button>
+          <button type="button" id="ingestClear" class="quiet">Clear</button>
+          <span id="ingestStatus" class="meta" style="margin:0" aria-live="polite"></span>
+        </div>
+      </div>
+
+      <div id="ingestPreviewCard" class="card" hidden>
+        <div class="row">
+          <h3>Verified case preview</h3>
+          <span id="ingestMeta" class="meta" style="margin:0"></span>
+        </div>
+        <div id="ingestChecks" class="ingest-checks"></div>
+        <div id="ingestDupWarn" class="pending" hidden></div>
+        <label for="ingestFilename">Filename (saved in custom cases)</label>
+        <input id="ingestFilename" autocomplete="off">
+        <label for="ingestMd">Generated SCA Studio Markdown (editable before saving)</label>
+        <textarea id="ingestMd" rows="18" class="mono-area"></textarea>
+        <div class="actions">
+          <button type="button" id="ingestSaveOpen" class="primary btn-lg">Save &amp; open brief</button>
+          <button type="button" id="ingestSave" class="primary">Save to station bank</button>
+          <button type="button" id="ingestRevalidate" class="quiet">Re-validate edits</button>
+        </div>
+      </div>
     </section>
 
     <section id="history" hidden>

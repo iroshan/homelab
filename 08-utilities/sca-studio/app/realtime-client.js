@@ -116,7 +116,8 @@
       </select>
       <label for="speechBackend">Speech engine (for ChatGPT stations &amp; AI Voice Tutor)</label>
       <select id="speechBackend">
-        <option value="auto">Auto · Deepgram Nova-3 + Aura-2 UK when key set, else Local Whisper/Kokoro</option>
+        <option value="auto">Auto · Google Cloud HD TTS (if key set) → Deepgram → Local Kokoro</option>
+        <option value="google-tts">Google Cloud TTS (Chirp 3 HD UK · uses GCP Free Credits)</option>
         <option value="deepgram">Deepgram Nova-3 STT + Aura-2 UK TTS (~7× faster, uses credits)</option>
         <option value="local">Local Whisper + Kokoro on server (offline)</option>
       </select>
@@ -153,11 +154,14 @@
         <div class="row"><input id="geminiKeyInput" type="password" autocomplete="off" placeholder="AIza… (leave blank to keep current)"></div>
         <label for="deepgramKeyInput">Deepgram API key <span id="deepgramKeyBadge" style="font-weight:400;opacity:.75"></span></label>
         <div class="row"><input id="deepgramKeyInput" type="password" autocomplete="off" placeholder="Paste Deepgram key for fast Nova-3 STT + Aura-2 UK TTS…"></div>
+        <label for="googleTtsKeyInput">Google Cloud TTS API key (for Chirp 3 HD UK voices · GCP Free Credits) <span id="googleTtsKeyBadge" style="font-weight:400;opacity:.75"></span></label>
+        <div class="row"><input id="googleTtsKeyInput" type="password" autocomplete="off" placeholder="AIza… (from your GCP Free Trial project with Cloud Text-to-Speech API enabled)"></div>
         <div class="actions">
           <button type="button" id="saveKeys" class="primary">Save API keys</button>
           <button type="button" id="clearOpenAIKey" class="quiet">Clear OpenAI key</button>
           <button type="button" id="clearGeminiKey" class="quiet">Clear Gemini key</button>
           <button type="button" id="clearDeepgramKey" class="quiet">Clear Deepgram key</button>
+          <button type="button" id="clearGoogleTtsKey" class="quiet">Clear Google TTS key</button>
         </div>
         <p id="keysMsg" class="meta" aria-live="polite"></p>
       </div>
@@ -191,14 +195,17 @@
         const oa = $('openaiKeyInput').value.trim();
         const gm = $('geminiKeyInput').value.trim();
         const dg = $('deepgramKeyInput').value.trim();
+        const gt = $('googleTtsKeyInput')?.value.trim() || '';
         if (oa) payload.openaiApiKey = oa;
         if (gm) payload.geminiApiKey = gm;
         if (dg) payload.deepgramApiKey = dg;
-        if (!oa && !gm && !dg) { $('keysMsg').textContent = 'Paste an OpenAI, Gemini, or Deepgram API key first.'; return; }
+        if (gt) payload.googleTtsApiKey = gt;
+        if (!oa && !gm && !dg && !gt) { $('keysMsg').textContent = 'Paste an OpenAI, Gemini, Deepgram, or Google Cloud TTS API key first.'; return; }
         const next = await call('saveKeys', payload);
         $('openaiKeyInput').value = '';
         $('geminiKeyInput').value = '';
         $('deepgramKeyInput').value = '';
+        if ($('googleTtsKeyInput')) $('googleTtsKeyInput').value = '';
         $('keysMsg').textContent = 'Saved encrypted on server and refreshed model list.';
         if (typeof render === 'function') render(next);
       } catch (e) {
@@ -223,6 +230,13 @@
       try {
         const next = await call('saveKeys', { deepgramApiKey: '' });
         $('keysMsg').textContent = 'Cleared saved Deepgram API key.';
+        if (typeof render === 'function') render(next);
+      } catch (e) { $('keysMsg').textContent = e.message; }
+    };
+    if ($('clearGoogleTtsKey')) $('clearGoogleTtsKey').onclick = async () => {
+      try {
+        const next = await call('saveKeys', { googleTtsApiKey: '' });
+        $('keysMsg').textContent = 'Cleared saved Google Cloud TTS API key.';
         if (typeof render === 'function') render(next);
       } catch (e) { $('keysMsg').textContent = e.message; }
     };
@@ -251,7 +265,11 @@
     const eng = st.voiceEngine || 'local';
     $('voiceEngine').value = eng;
     const statusMap = {
-      'local': st.activeSpeechBackend === 'deepgram' ? 'Deepgram Nova-3 + Aura-2 UK active' : 'Local Whisper + Kokoro',
+      'local': st.activeSpeechBackend === 'google-tts'
+        ? 'Google Cloud Chirp 3 HD UK TTS active'
+        : st.activeSpeechBackend === 'deepgram'
+        ? 'Deepgram Nova-3 + Aura-2 UK active'
+        : 'Local Whisper + Kokoro',
       'openai-realtime': st.hasOpenAIKey ? 'OpenAI Realtime ready' : 'Needs OpenAI API key',
       'gemini-live': st.hasGeminiKey ? 'Gemini Live ready' : 'Needs Gemini API key',
     };
@@ -271,9 +289,11 @@
     $('openaiKeyBadge').textContent = st.hasOpenAIKey ? `· ${st.openaiKeyHint} (${st.openaiKeySource})` : '· not set';
     $('geminiKeyBadge').textContent = st.hasGeminiKey ? `· ${st.geminiKeyHint} (${st.geminiKeySource})` : '· not set';
     $('deepgramKeyBadge').textContent = st.hasDeepgramKey ? `· ${st.deepgramKeyHint} (${st.deepgramKeySource})` : '· not set';
+    if ($('googleTtsKeyBadge')) $('googleTtsKeyBadge').textContent = st.hasGoogleTtsKey ? `· ${st.googleTtsKeyHint} (${st.googleTtsKeySource})` : '· not set';
     $('clearOpenAIKey').hidden = st.openaiKeySource !== 'saved';
     $('clearGeminiKey').hidden = st.geminiKeySource !== 'saved';
     $('clearDeepgramKey').hidden = st.deepgramKeySource !== 'saved';
+    if ($('clearGoogleTtsKey')) $('clearGoogleTtsKey').hidden = st.googleTtsKeySource !== 'saved';
   }
 
   async function startOpenAIRealtime(station, hooks) {
@@ -305,6 +325,7 @@
 
     const dc = pc.createDataChannel('oai-events');
     let patientDraft = '';
+    let lastManualCommitAt = 0;
     const unsavedTurns = [];
     let flushing = false;
     let retryTimer = null;
@@ -387,7 +408,12 @@
         }
         hooks.setPhase('Listening…');
       } else if (t === 'error') {
-        hooks.onError?.(msg.error?.message || 'OpenAI Realtime error.');
+        const emsg = msg.error?.message || 'OpenAI Realtime error.';
+        if (/buffer too small|input_audio_buffer_commit_empty/i.test(emsg) && Date.now() - lastManualCommitAt < 2000) {
+          hooks.setPhase('Listening… (no new speech buffered yet)');
+        } else {
+          hooks.onError?.(emsg);
+        }
       }
     };
 
@@ -419,6 +445,14 @@
           dc.send(JSON.stringify({ type: 'response.cancel' }));
           dc.send(JSON.stringify({ type: 'output_audio_buffer.clear' }));
         }
+      },
+      commitSpeech() {
+        if (dc.readyState !== 'open') return false;
+        lastManualCommitAt = Date.now();
+        dc.send(JSON.stringify({ type: 'input_audio_buffer.commit' }));
+        dc.send(JSON.stringify({ type: 'response.create' }));
+        hooks.setPhase('Patient thinking…');
+        return true;
       },
       async sendText(text) {
         if (dc.readyState !== 'open') throw Error('Realtime call is not connected.');
@@ -658,6 +692,22 @@
         flushPatient();
         hooks.setPhase('Listening…');
       },
+      commitSpeech() {
+        if (ws.readyState !== WebSocket.OPEN) return false;
+        if (pcmSamples > 0) {
+          const merged = new Float32Array(pcmSamples);
+          let off = 0;
+          for (const chunk of pcmQueue) { merged.set(chunk, off); off += chunk.length; }
+          pcmQueue = [];
+          pcmSamples = 0;
+          ws.send(JSON.stringify({
+            realtimeInput: { audio: { mimeType: 'audio/pcm;rate=16000', data: pcm16ToBase64(merged, captureCtx.sampleRate) } },
+          }));
+        }
+        ws.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } }));
+        hooks.setPhase('Patient thinking…');
+        return true;
+      },
       async sendText(text) {
         if (ws.readyState !== WebSocket.OPEN) throw Error('Gemini Live is not connected.');
         stopPlayback();
@@ -705,6 +755,7 @@
       return ctrl;
     },
     interrupt() { active?.interrupt(); },
+    commitSpeech() { return !!active?.commitSpeech?.(); },
     async flush() { if (active?.flush) await active.flush(); },
     async sendText(text) { if (active) await active.sendText(text); },
     stop() {

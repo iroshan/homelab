@@ -186,4 +186,13 @@ class LaptopMic{
       this.reset();this.onTurn(preview?null:encodeFinal(),end,continued,preview,encodeFinal);
     }
   }
+  flushNow(){
+    if(!this.ctx||!this.frames.length)return false;
+    const frames=this.frames,rate=this.ctx.sampleRate,end=this.lastVoice||performance.now();
+    const preview=this.preview;
+    const encodeFinal=()=>wave(frames,rate);
+    this.reset();
+    this.onTurn(preview?null:encodeFinal(),end,false,preview,encodeFinal);
+    return true;
+  }
 }

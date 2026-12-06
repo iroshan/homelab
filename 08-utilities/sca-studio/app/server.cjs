@@ -25084,32 +25084,169 @@ function callerInfo(brief, actor, number) {
   const voice = gender === "m" ? callerAge >= 50 || number % 2 === 0 ? "bm_george" : "bm_daniel" : callerAge >= 50 || number % 2 === 1 ? "bf_alice" : "bf_emma";
   return { voice, callerName, patientName: briefName, gender };
 }
-function loadBank(dir) {
-  const files = import_node_fs2.default.readdirSync(dir).filter((n) => n.endsWith(".md")).sort();
-  return files.map((file, index) => {
-    const source = import_node_fs2.default.readFileSync(import_node_path3.default.join(dir, file), "utf8").replace(/\r/g, "");
-    const parts = source.split(/^## [1-5]\.\s+[^\n]+\n/gm);
-    if (!parts[1]?.trim() || !parts[2]?.trim() || !parts[3]?.trim()) throw Error("Missing station material in " + file);
-    const clean = (s) => s.replace(/\n---\s*$/, "").trim();
-    const [brief, actor, rubric] = parts.slice(1, 4).map(clean);
-    const missingActor = /role player instructions are missing/i.test(actor);
-    const summary = normal(actor.split(/^### Opening/im)[0]).toLowerCase();
-    const isVideo = /\b(?:video\s+(?:consult\w*|appointment|call|follow[\s-]up|link)|(?:on|over|via|by)\s+(?:a\s+)?video|requested\s+a\s+video)\b/.test(summary);
-    const isF2F = /\bface[\s-]to[\s-]face\s+(?:consultation|appointment|call)\b/.test(summary);
-    const isVideoOrF2F = isVideo || isF2F;
-    const telephone = !missingActor && !isVideoOrF2F && /\b(?:telephone|phone)\s+(?:consultation|appointment|call)\b|\b(?:over|on)\s+the\s+phone\b/.test(summary);
-    let hasRubric = false;
-    try {
-      markingSchedule({ rubric });
-      hasRubric = true;
-    } catch {
+function parseCaseMarkdown(source, file, number, custom = false) {
+  const normalized = String(source || "").replace(/\r/g, "");
+  const parts = normalized.split(/^## [1-5]\.\s+[^\n]+\n/gm);
+  if (!parts[1]?.trim() || !parts[2]?.trim() || !parts[3]?.trim()) throw Error("Missing station material in " + file);
+  const clean = (s) => s.replace(/\n---\s*$/, "").trim();
+  const [brief, actor, rubric] = parts.slice(1, 4).map(clean);
+  const missingActor = /role player instructions are missing/i.test(actor);
+  const summary = normal(actor.split(/^### Opening/im)[0]).toLowerCase();
+  const isVideo = /\b(?:video\s+(?:consult\w*|appointment|call|follow[\s-]up|link)|(?:on|over|via|by)\s+(?:a\s+)?video|requested\s+a\s+video)\b/.test(summary);
+  const isF2F = /\bface[\s-]to[\s-]face\s+(?:consultation|appointment|call)\b/.test(summary);
+  const isVideoOrF2F = isVideo || isF2F;
+  const telephone = !missingActor && !isVideoOrF2F && /\b(?:telephone|phone)\s+(?:consultation|appointment|call)\b|\b(?:over|on)\s+the\s+phone\b/.test(summary);
+  let hasRubric = false, schedule = null;
+  try {
+    schedule = markingSchedule({ rubric });
+    hasRubric = true;
+  } catch {
+  }
+  const video = !missingActor && !telephone && isVideo && hasRubric;
+  const modality = telephone ? "telephone" : video ? "video" : "other";
+  const playable = telephone || video;
+  const title = file.replace(/_/g, " ").replace(/\.md$/, "");
+  const { voice, callerName, patientName, gender } = callerInfo(brief, actor, number);
+  return { file, number, title, brief, actor, rubric, telephone, video, modality, playable, voice, callerName, patientName, gender, custom, schedule };
+}
+function sanitizeCaseFilename(topic, patientName) {
+  const slug = (s, max = 60) => String(s || "").replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, max);
+  const p = slug(patientName, 40);
+  const t = slug(topic, p ? 60 : 90) || "Custom_Case";
+  const base = p && !t.toLowerCase().includes(p.toLowerCase()) ? `${t}_${p}` : t;
+  return base.slice(0, 90) + ".md";
+}
+function buildCaseMarkdown(data2) {
+  const str = (v, fb = "") => typeof v === "string" && v.trim() ? v.trim() : fb;
+  const list = (v) => Array.isArray(v) ? v.map((x) => String(x || "").trim()).filter(Boolean) : [];
+  const title = str(data2.title, "Custom SCA Case");
+  const patientName = str(data2.patientName, "Patient");
+  const age = str(String(data2.age ?? ""), "40");
+  const genderRaw = str(data2.gender, "").toLowerCase();
+  const genderWord = /^m/.test(genderRaw) ? "male" : /^f/.test(genderRaw) ? "female" : "";
+  const modRaw = str(data2.modality, "telephone").toLowerCase();
+  const modality = modRaw === "video" ? "video" : "telephone";
+  const pmh = list(data2.pmh);
+  const meds = list(data2.medications);
+  const notes = str(data2.medicalNotes, "Booked for a consultation with the GP.");
+  const rawRole = str(data2.roleSummary, "");
+  const modSentence = `This is a ${modality} consultation.`;
+  const hasMod = /\b(?:telephone|phone|video)\s+(?:consultation|appointment|call)\b/i.test(rawRole);
+  const hasGender = genderWord && new RegExp(`\\b(?:${genderWord}|man|woman|male|female|mother|father|mum|dad)\\b`, "i").test(rawRole);
+  const roleLead = hasMod ? rawRole : `${modSentence} ${rawRole || `You are ${patientName}, a ${age}-year-old${genderWord ? " " + genderWord : ""} patient.`}`.trim();
+  const roleSummary = !hasGender && genderWord ? `${roleLead} (${age}-year-old ${genderWord}.)` : roleLead;
+  const openingRaw = str(data2.openingSentence, "Hello doctor, thanks for seeing me.");
+  const opening = /^[“"]/.test(openingRaw) ? openingRaw : `\u201C${openingRaw.replace(/^["“”]+|["“”]+$/g, "")}\u201D`;
+  const openHistory = str(data2.openHistory, "Share your main symptoms naturally when asked.");
+  const historyIfAsked = str(data2.historyIfAsked, "");
+  const ideas = str(data2.ideas, "You are unsure what is causing this and want a clear explanation.");
+  const concerns = str(data2.concerns, "You are worried things will keep getting worse if nothing changes.");
+  const expectations = str(data2.expectations, "You want a practical plan and reassurance.");
+  const howToReact = str(data2.howToReact, "Respond naturally in concise British English; warm up if the doctor listens and explains clearly.");
+  const d1 = list(data2.domain1);
+  const d2 = list(data2.domain2);
+  const d3 = list(data2.domain3);
+  const pitfalls = list(data2.pitfalls);
+  const learningPoints = list(data2.learningPoints);
+  if (!d1.length || !d2.length || !d3.length) {
+    throw Error("Marking schedule needs at least one criterion in each of the 3 domains.");
+  }
+  const fmtCrit = (items) => items.map((t) => `> **[POSITIVE CRITERION]** \u2713 ${t}`).join("\n\n");
+  const lines = [
+    `# MRCGP SCA Case: ${title}`,
+    "",
+    `> **Patient:** ${patientName}, age ${age}`,
+    `> **Source Platform:** Custom Ingested Case`,
+    `> **Status:** Complete`,
+    "",
+    "---",
+    "",
+    "## 1. Candidate Instructions & Patient Medical Record",
+    "",
+    `**Name:** ${patientName}`,
+    `**Age:** ${age}`,
+    "",
+    "### Past Medical History",
+    "",
+    ...pmh.length ? pmh : ["Nil significant"],
+    "",
+    "### Medication History",
+    "",
+    ...meds.length ? meds : ["Nil regular", "NKDA"],
+    "",
+    "### Medical Notes & Reason for Consultation",
+    "",
+    notes,
+    "",
+    "---",
+    "",
+    "## 2. Role Player / Actor Instructions",
+    "",
+    "### Role Summary",
+    "",
+    roleSummary,
+    "",
+    "### Opening Sentence",
+    "",
+    opening,
+    "",
+    "### Open History",
+    "",
+    openHistory,
+    ...historyIfAsked ? ["", "History if asked", historyIfAsked] : [],
+    "",
+    "Ideas",
+    ideas,
+    "",
+    "Concerns",
+    concerns,
+    "",
+    "Expectations",
+    expectations,
+    "",
+    "How to React:",
+    howToReact,
+    "",
+    "---",
+    "",
+    "## 3. Examiner Marking Schedule",
+    "",
+    "### Domain 1: Data Gathering & Diagnosis",
+    "",
+    fmtCrit(d1),
+    "",
+    "### Domain 2: Clinical Management & Medical Complexity",
+    "",
+    fmtCrit(d2),
+    "",
+    "### Domain 3: Relating to Others",
+    "",
+    fmtCrit(d3),
+    ...pitfalls.length ? ["", "### Negative Pitfalls & Safety Alerts", "", ...pitfalls.flatMap((p) => [`> **[NEGATIVE PITFALL]** \u2717 ${p}`, ""])] : [],
+    ...learningPoints.length ? ["", "---", "", "## 4. Key Learning Points & Guidelines", "", ...learningPoints.map((p) => `- ${p}`)] : [],
+    ""
+  ];
+  return {
+    filename: sanitizeCaseFilename(title, patientName),
+    markdown: lines.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd() + "\n"
+  };
+}
+function loadBank(dir, customDir = null) {
+  const entries = [];
+  if (dir && import_node_fs2.default.existsSync(dir)) {
+    for (const file of import_node_fs2.default.readdirSync(dir).filter((n) => n.endsWith(".md")).sort()) {
+      entries.push({ dir, file, custom: false });
     }
-    const video = !missingActor && !telephone && isVideo && hasRubric;
-    const modality = telephone ? "telephone" : video ? "video" : "other";
-    const playable = telephone || video;
-    const title = file.replace(/_/g, " ").replace(/\.md$/, "");
-    const { voice, callerName, patientName } = callerInfo(brief, actor, index + 1);
-    return { file, number: index + 1, title, brief, actor, rubric, telephone, video, modality, playable, voice, callerName, patientName };
+  }
+  if (customDir && import_node_fs2.default.existsSync(customDir)) {
+    const existing = new Set(entries.map((e) => e.file.toLowerCase()));
+    for (const file of import_node_fs2.default.readdirSync(customDir).filter((n) => n.endsWith(".md")).sort()) {
+      if (!existing.has(file.toLowerCase())) entries.push({ dir: customDir, file, custom: true });
+    }
+  }
+  return entries.map(({ dir: folder, file, custom }, index) => {
+    const source = import_node_fs2.default.readFileSync(import_node_path3.default.join(folder, file), "utf8");
+    return parseCaseMarkdown(source, file, index + 1, custom);
   });
 }
 function newStation(bank2, history, replay, excludeFile = null, options = {}) {
@@ -25137,7 +25274,7 @@ function performerBrief(actor) {
   const perspectiveStart = actor.search(/^Ideas\s*$/im);
   if (historyStart < 0 || perspectiveStart <= historyStart) return actor;
   const perspective = actor.slice(perspectiveStart);
-  if (!/^Concerns\s*$/im.test(perspective) || !/^Expectations\s*$/im.test(perspective) || !/^How to React:\s*$/im.test(perspective)) return actor;
+  if (!/^Concerns\s*$/im.test(perspective) || !/^Expectations\s*$/im.test(perspective) || !/^How to React:?\s*$/im.test(perspective)) return actor;
   return [
     actor.slice(0, historyStart).trimEnd(),
     "CALLER'S POINT OF VIEW AND CONDITIONS FOR A CHANGE OF MIND",
@@ -25213,7 +25350,7 @@ function directOpening(c, s) {
   const question = canon(s.turns[0].text).replace(/[.,?!]/g, "").trim();
   if (!/^(?:(?:hello|hi|good morning|good afternoon) )?(?:what brings you (?:in|here)|how (?:can|may) i help(?: you)?|what can i do for you|can you tell me what's been happening)(?: today)?$/.test(question)) return null;
   const line = normal(c.actor.split(/^### Opening Sentence[^\n]*\n/im)[1]?.split(/^### /m)[0] || "").replace(/^[“"]|[”"]$/g, "");
-  if (!line || line.length > 600 || /[\[\]#*]/.test(line) || !/^(?:i\b|i['’]|hello\b|hi\b|good (?:morning|afternoon|evening)\b|sorry\b|dear\b|a quick\b|thanks?\b|thank you\b|doctor\b|my\b|please\b|yeah\b|yes\b|well\b|oh\b)/i.test(line)) return null;
+  if (!line || line.length > 600 || /[\[\]#*]/.test(line) || /^(?:you\b|the patient\b|start by\b|begin by\b|tell the\b|say\b)/i.test(line) || !/^(?:i\b|i['’]|we\b|we['’]|it\b|it['’]|the\b|this\b|that\b|they\b|they['’]|can\b|could\b|look\b|hello\b|hi\b|good (?:morning|afternoon|evening)\b|sorry\b|dear\b|a quick\b|thanks?\b|thank you\b|doctor\b|my\b|please\b|yeah\b|yes\b|well\b|oh\b)/i.test(line)) return null;
   return line;
 }
 function decode2(raw) {
@@ -26045,6 +26182,7 @@ var appVersion = (() => {
   }
 })();
 var journal = import_node_path6.default.join(data, "practice.json");
+var customCasesDir = import_node_path6.default.join(data, "custom-cases");
 var connDir = import_node_path6.default.join(data, "connection");
 var keysEncPath = import_node_path6.default.join(connDir, "api-keys.enc");
 var recordings = new ConsultRecordings(import_node_path6.default.join(data, "Consultations"), here);
@@ -26060,6 +26198,7 @@ var geminiLiveModels = [];
 var activeCall = null;
 var coachCall = null;
 var tutorCall = null;
+var ingestCall = null;
 var accountReady = null;
 var poll;
 var account = null;
@@ -26157,13 +26296,16 @@ function getApiKeys() {
   const openai = (stored.openaiApiKey || "").trim() || (process.env.OPENAI_API_KEY || "").trim();
   const gemini = (stored.geminiApiKey || "").trim() || (process.env.GEMINI_API_KEY || "").trim();
   const deepgram = (stored.deepgramApiKey || "").trim() || (process.env.DEEPGRAM_API_KEY || "").trim();
+  const googleTts = (stored.googleTtsApiKey || "").trim() || (process.env.GOOGLE_CLOUD_TTS_API_KEY || "").trim();
   return {
     openai,
     gemini,
     deepgram,
+    googleTts,
     openaiSource: (stored.openaiApiKey || "").trim() ? "saved" : (process.env.OPENAI_API_KEY || "").trim() ? "env" : "none",
     geminiSource: (stored.geminiApiKey || "").trim() ? "saved" : (process.env.GEMINI_API_KEY || "").trim() ? "env" : "none",
-    deepgramSource: (stored.deepgramApiKey || "").trim() ? "saved" : (process.env.DEEPGRAM_API_KEY || "").trim() ? "env" : "none"
+    deepgramSource: (stored.deepgramApiKey || "").trim() ? "saved" : (process.env.DEEPGRAM_API_KEY || "").trim() ? "env" : "none",
+    googleTtsSource: (stored.googleTtsApiKey || "").trim() ? "saved" : (process.env.GOOGLE_CLOUD_TTS_API_KEY || "").trim() ? "env" : "none"
   };
 }
 function maskKey(k) {
@@ -26232,6 +26374,15 @@ function check(s) {
   }
 }
 var UK_KOKORO_VOICES = ["bf_emma", "bm_george", "bm_fable", "bf_isabella", "bf_alice", "bf_lily", "bm_daniel", "bm_lewis"];
+var GOOGLE_UK_VOICES = [
+  "en-GB-Chirp3-HD-Aoede",
+  "en-GB-Chirp3-HD-Kore",
+  "en-GB-Chirp3-HD-Leda",
+  "en-GB-Chirp3-HD-Charon",
+  "en-GB-Chirp3-HD-Fenrir",
+  "en-GB-Chirp3-HD-Puck"
+];
+var ALL_TUTOR_VOICES = [...UK_KOKORO_VOICES, ...GOOGLE_UK_VOICES];
 var DEFAULT_OPENAI_REALTIME = ["gpt-realtime-2.1-mini", "gpt-realtime-2.1", "gpt-realtime", "gpt-4o-realtime-preview"];
 var DEFAULT_GEMINI_LIVE = ["gemini-3.8-live", "gemini-3.1-flash-live-preview", "gemini-2.5-flash-native-audio-preview-12-2025"];
 var DEFAULT_OPENAI_TEXT = ["gpt-5.4-mini", "gpt-5.4", "gpt-5-mini", "gpt-5", "gpt-4.1-mini", "gpt-4.1", "gpt-4o-mini", "gpt-4o"];
@@ -26240,7 +26391,14 @@ function voiceEngine() {
   return ["local", "openai-realtime", "gemini-live"].includes(db.voiceEngine) ? db.voiceEngine : "local";
 }
 function speechBackendPref() {
-  return ["auto", "deepgram", "local"].includes(db.speechBackend) ? db.speechBackend : "auto";
+  return ["auto", "google-tts", "deepgram", "local"].includes(db.speechBackend) ? db.speechBackend : "auto";
+}
+function useGoogleTtsSpeech() {
+  const keys = getApiKeys();
+  const pref = speechBackendPref();
+  if (pref === "google-tts") return !!(keys.googleTts || keys.gemini);
+  if (pref === "auto") return !!keys.googleTts;
+  return false;
 }
 function useDeepgramSpeech() {
   const keys = getApiKeys();
@@ -26248,9 +26406,67 @@ function useDeepgramSpeech() {
   if (pref === "local") return false;
   return !!keys.deepgram;
 }
+function activeSpeechBackendName() {
+  if (useGoogleTtsSpeech()) return "google-tts";
+  if (useDeepgramSpeech()) return "deepgram";
+  return "local";
+}
 function mapDeepgramVoice(kokoroVoice) {
-  if (/^bm_/.test(kokoroVoice || "")) return "aura-2-draco-en";
+  if (/^bm_|Charon|Fenrir|Puck/.test(kokoroVoice || "")) return "aura-2-draco-en";
   return "aura-2-pandora-en";
+}
+function mapGoogleUkVoice(voice) {
+  if (GOOGLE_UK_VOICES.includes(voice)) return voice;
+  if (voice === "bm_fable") return "en-GB-Chirp3-HD-Fenrir";
+  if (voice === "bm_daniel" || voice === "bm_lewis") return "en-GB-Chirp3-HD-Puck";
+  if (/^bm_/.test(voice || "")) return "en-GB-Chirp3-HD-Charon";
+  if (voice === "bf_alice" || voice === "bf_lily") return "en-GB-Chirp3-HD-Kore";
+  if (voice === "bf_isabella") return "en-GB-Chirp3-HD-Leda";
+  return "en-GB-Chirp3-HD-Aoede";
+}
+function ensureWavBuffer(buf, sampleRate = 24e3) {
+  if (buf.length >= 4 && buf.subarray(0, 4).toString("ascii") === "RIFF") return buf;
+  const header = Buffer.alloc(44);
+  header.write("RIFF", 0);
+  header.writeUInt32LE(36 + buf.length, 4);
+  header.write("WAVE", 8);
+  header.write("fmt ", 12);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(sampleRate * 2, 28);
+  header.writeUInt16LE(2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write("data", 36);
+  header.writeUInt32LE(buf.length, 40);
+  return Buffer.concat([header, buf]);
+}
+async function googleCloudSpeak(text, voice) {
+  const keys = getApiKeys();
+  const apiKey = keys.googleTts || keys.gemini;
+  if (!apiKey) throw Error("Add a Google Cloud TTS API key under Connection & audio to use Google HD UK voices.");
+  const clean = String(text || "").trim();
+  if (!clean) return "";
+  const gVoice = mapGoogleUkVoice(voice);
+  const res = await fetch(`https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(apiKey)}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json; charset=utf-8" },
+    body: JSON.stringify({
+      input: { text: clean },
+      voice: { languageCode: "en-GB", name: gVoice },
+      audioConfig: { audioEncoding: "LINEAR16", sampleRateHertz: 24e3 }
+    }),
+    signal: AbortSignal.timeout(25e3)
+  });
+  if (!res.ok) {
+    const errTxt = await res.text().catch(() => "");
+    throw Error(`Google Cloud TTS (${res.status}): enable Cloud Text-to-Speech API and check your GCP API key. ${errTxt.slice(0, 140)}`);
+  }
+  const json = await res.json();
+  if (!json.audioContent) throw Error("Google Cloud TTS returned empty audio.");
+  const raw = Buffer.from(json.audioContent, "base64");
+  return ensureWavBuffer(raw, 24e3).toString("base64");
 }
 async function deepgramListen(base64Wav, hotwords) {
   const keys = getApiKeys();
@@ -26307,16 +26523,32 @@ async function deepgramSpeak(text, kokoroVoice) {
   return Buffer.from(await res.arrayBuffer()).toString("base64");
 }
 async function synthesizeSpeech(text, voice, scope = "reply") {
-  const v = UK_KOKORO_VOICES.includes(voice) ? voice : "bf_emma";
+  const isGoogleVoice = GOOGLE_UK_VOICES.includes(voice);
+  if (isGoogleVoice) {
+    try {
+      return await googleCloudSpeak(text, voice);
+    } catch (e) {
+      console.error("Google Cloud TTS error:", e.message);
+      if (scope === "preview" || scope === "tutor") throw e;
+    }
+  }
+  const kokoroFallback = UK_KOKORO_VOICES.includes(voice) ? voice : /Charon|Fenrir|Puck/.test(voice || "") ? "bm_george" : "bf_emma";
+  if (!isGoogleVoice && useGoogleTtsSpeech()) {
+    try {
+      return await googleCloudSpeak(text, kokoroFallback);
+    } catch (e) {
+      console.error("Google Cloud TTS fallback:", e.message);
+    }
+  }
   if (useDeepgramSpeech()) {
     try {
-      return await deepgramSpeak(text, v);
+      return await deepgramSpeak(text, kokoroFallback);
     } catch (e) {
       console.error("Deepgram TTS fallback to Kokoro:", e.message);
     }
   }
   lastLocalSpeechAt = Date.now();
-  return speech.speak.request({ text, voice: v }, scope);
+  return speech.speak.request({ text, voice: kokoroFallback }, scope === "tutor" ? "reply" : scope);
 }
 async function transcribeSpeech(base64Wav, hotwords, recogniser, isCaption = false) {
   if (useDeepgramSpeech()) {
@@ -26425,7 +26657,7 @@ function state2() {
   const doneFiles = new Set(db.sessions.filter((x) => x.stage === "ended").map((x) => x.file));
   const safetyFiles = new Set(db.sessions.filter((x) => x.stage === "ended" && x.report?.safetyId).map((x) => x.file));
   const stationMode = db.stationMode === "telephone" ? "telephone" : "remote";
-  const mapItem = (c) => ({ number: c.number, file: c.file, title: c.title, modality: c.modality, done: doneFiles.has(c.file), safety: safetyFiles.has(c.file) });
+  const mapItem = (c) => ({ number: c.number, file: c.file, title: c.title, modality: c.modality, custom: !!c.custom, done: doneFiles.has(c.file), safety: safetyFiles.has(c.file) });
   const allCatalog = bank.filter((c) => c.playable).map(mapItem);
   const eng = voiceEngine();
   const tp = activeTextProvider();
@@ -26446,7 +26678,7 @@ function state2() {
     canDebrief: canGenerateDebrief(),
     voiceEngine: eng,
     speechBackend: speechBackendPref(),
-    activeSpeechBackend: useDeepgramSpeech() ? "deepgram" : "local",
+    activeSpeechBackend: activeSpeechBackendName(),
     turnPatience: ["relaxed", "balanced", "fast"].includes(db.turnPatience) ? db.turnPatience : "balanced",
     noiseReduction: ["near_field", "far_field", "off"].includes(db.noiseReduction) ? db.noiseReduction : "near_field",
     autoGreet: db.autoGreet !== false,
@@ -26465,18 +26697,21 @@ function state2() {
     hasOpenAIKey: !!keys.openai,
     hasGeminiKey: !!keys.gemini,
     hasDeepgramKey: !!keys.deepgram,
+    hasGoogleTtsKey: !!keys.googleTts,
     openaiKeyHint: maskKey(keys.openai),
     geminiKeyHint: maskKey(keys.gemini),
     deepgramKeyHint: maskKey(keys.deepgram),
+    googleTtsKeyHint: maskKey(keys.googleTts),
     openaiKeySource: keys.openaiSource,
     geminiKeySource: keys.geminiSource,
     deepgramKeySource: keys.deepgramSource,
+    googleTtsKeySource: keys.googleTtsSource,
     models: effectiveModels,
     model: db.model || (effectiveModels[0]?.slug || ""),
     liveCaptions: db.liveCaptions !== false,
     creditCheck: db.creditCheck,
     voiceChoice: db.voiceChoice || "auto",
-    tutorVoice: UK_KOKORO_VOICES.includes(db.tutorVoice) ? db.tutorVoice : "bf_emma",
+    tutorVoice: ALL_TUTOR_VOICES.includes(db.tutorVoice) ? db.tutorVoice : "bf_emma",
     recogniser: db.recogniser ?? "base.en",
     protectPlayback: db.protectPlayback === true,
     notice: notice || void 0,
@@ -26680,6 +26915,132 @@ function splitSpeechChunks(text) {
     }
   }
   return chunks.slice(0, 12);
+}
+function decodeLooseJson(raw) {
+  const s = String(raw || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
+  const start2 = s.indexOf("{"), end = s.lastIndexOf("}");
+  if (start2 < 0 || end <= start2) throw SyntaxError("Model did not return a JSON object.");
+  return JSON.parse(s.slice(start2, end + 1));
+}
+function summarizeParsedCase(parsed) {
+  const sched = parsed.schedule || markingSchedule(parsed);
+  const d1 = sched.criteria.filter((k) => k.domain === 1).length;
+  const d2 = sched.criteria.filter((k) => k.domain === 2).length;
+  const d3 = sched.criteria.filter((k) => k.domain === 3).length;
+  const pName = (parsed.patientName || "").toLowerCase();
+  const dup = bank.find((c) => c.file.toLowerCase() === parsed.file.toLowerCase() || pName.length >= 4 && (c.patientName || "").toLowerCase() === pName);
+  return {
+    playable: parsed.playable,
+    modality: parsed.modality,
+    patientName: parsed.patientName,
+    callerName: parsed.callerName,
+    gender: parsed.gender,
+    voice: parsed.voice,
+    criteriaCount: sched.criteria.length,
+    domainCounts: { d1, d2, d3 },
+    pitfallsCount: sched.pitfalls.length,
+    duplicate: dup ? { file: dup.file, title: dup.title, number: dup.number } : null
+  };
+}
+async function runIngestAI(rawText, providerPref, modalityPref, genderPref) {
+  const keys = getApiKeys();
+  let prov = providerPref || "auto";
+  if (prov === "auto") {
+    if (account?.sharing && db.creditCheck && modelList.length) prov = "chatgpt";
+    else if (keys.openai) prov = "openai";
+    else if (keys.gemini) prov = "gemini";
+    else prov = "chatgpt";
+  }
+  const instructions = [
+    "You convert variable raw UK MRCGP SCA practice case notes (pasted from any website, PDF, or study notes) into a clean, faithful structured JSON object for SCA Studio.",
+    "CRITICAL RULES:",
+    '- Preserve EVERY clinical fact, symptom, medication, dose, timeline, opening statement, social detail, emotional cue, and conditional disclosure/withholding rule (e.g. "mention X only if asked") from the source text. Do NOT invent new clinical facts or alter doses.',
+    "- Separate what belongs in Doctor Notes / Candidate Record (Section 1) from what belongs in Role Player / Actor Instructions (Section 2). Never leak hidden actor secrets into Doctor Notes.",
+    '- Always classify modality as "telephone" or "video" (default "telephone" unless the source explicitly describes a video consultation).',
+    "- Extract ALL marking criteria accurately into domain1 (Data Gathering & Diagnosis), domain2 (Clinical Management & Medical Complexity), and domain3 (Relating to Others / Interpersonal Skills). If a source has fewer criteria or omits a domain, derive faithful UK NICE/RCGP criteria from the case text so every domain has at least 2 clear criteria.",
+    '- Put critical safety failures / red-flag traps into pitfalls (e.g. "Do not miss suspected psoriatic arthritis or leave joint symptoms unaddressed").',
+    "- Return ONLY valid JSON matching this exact schema (no markdown commentary):",
+    "{",
+    '  "title": "<short clinical topic e.g. Psoriasis & Psoriatic Arthritis>",',
+    '  "patientName": "<full name e.g. Jake Thornton>",',
+    '  "age": "<age e.g. 32>",',
+    '  "gender": "male|female",',
+    '  "modality": "telephone|video",',
+    '  "pmh": ["<past medical history item>", "..."],',
+    '  "medications": ["<medication or allergy item>", "..."],',
+    '  "medicalNotes": "<doctor notes / existing GP record / reason for appointment>",',
+    '  "roleSummary": "<1-2 sentences: explicit telephone/video consultation, who the caller is, age, gender, occupation, tone>",',
+    '  "openingSentence": "<exact opening sentence spoken by the patient>",',
+    '  "openHistory": "<main symptoms/story the patient shares openly>",',
+    '  "historyIfAsked": "<detailed symptoms, treatment use, impact, mood, lifestyle, and explicit conditional withholding rules>",',
+    '  "ideas": "<what the patient thinks is going on>",',
+    '  "concerns": "<what worries or upsets the patient most>",',
+    '  "expectations": "<what the patient wants from this consultation>",',
+    '  "howToReact": "<exact conditions for warming up, pushing back, or agreeing to a plan>",',
+    '  "domain1": ["<positive criterion>", "..."],',
+    '  "domain2": ["<positive criterion>", "..."],',
+    '  "domain3": ["<positive criterion>", "..."],',
+    '  "pitfalls": ["<negative pitfall or critical safety failure>", "..."],',
+    '  "learningPoints": ["<concise NICE/CKS key learning point>", "..."]',
+    "}"
+  ].join("\n");
+  const hints = [];
+  if (modalityPref === "telephone" || modalityPref === "video") hints.push(`Forced modality: ${modalityPref}.`);
+  if (genderPref === "male" || genderPref === "female") hints.push(`Forced patient gender: ${genderPref}.`);
+  const basePrompt = {
+    instructions,
+    input: (hints.length ? hints.join(" ") + "\n\n" : "") + "RAW CASE SOURCE:\n" + rawText
+  };
+  const ctrl = new AbortController();
+  ingestCall?.abort();
+  ingestCall = ctrl;
+  const invoke = async (prompt) => {
+    if (prov === "chatgpt") {
+      if (!account?.sharing || !db.creditCheck || !modelList.length) throw Error("Connect ChatGPT and tick the allowance checkbox in Connection & audio (or choose OpenAI/Gemini API).");
+      const m = modelList.some((x) => x.slug === db.model) ? db.model : modelList[0].slug;
+      const r = await client.streamResponse({ ...prompt, model: m, signal: ctrl.signal });
+      return { text: r.text, provider: "chatgpt", model: m };
+    }
+    if (prov === "openai") {
+      if (!keys.openai) throw Error("Add an OpenAI API key in Connection & audio first.");
+      const m = (openaiModels.find((x) => /mini/i.test(x.slug)) || openaiModels[0])?.slug || "gpt-5.4-mini";
+      const r = await streamResponse(keys.openai, { ...prompt, model: m }, ctrl.signal);
+      return { text: r.text, provider: "openai", model: m };
+    }
+    if (prov === "gemini") {
+      if (!keys.gemini) throw Error("Add a Gemini API key in Connection & audio first.");
+      const m = (geminiModels.find((x) => /flash/i.test(x.slug)) || geminiModels[0])?.slug || "gemini-2.5-flash";
+      const t = await geminiGenerateText(keys.gemini, m, prompt, ctrl.signal);
+      return { text: t, provider: "gemini", model: m };
+    }
+    throw Error("Unsupported AI provider: " + prov);
+  };
+  try {
+    let repair = "";
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const res = await invoke({ ...basePrompt, instructions: basePrompt.instructions + repair });
+      try {
+        const dataObj = decodeLooseJson(res.text);
+        if (modalityPref === "telephone" || modalityPref === "video") dataObj.modality = modalityPref;
+        if (genderPref === "male" || genderPref === "female") dataObj.gender = genderPref;
+        const built = buildCaseMarkdown(dataObj);
+        const parsed = parseCaseMarkdown(built.markdown, built.filename, bank.length + 1, true);
+        if (!parsed.playable) throw Error("Generated case was not classified as playable telephone or video.");
+        return {
+          filename: built.filename,
+          markdown: built.markdown,
+          provider: res.provider,
+          model: res.model,
+          validation: summarizeParsedCase(parsed)
+        };
+      } catch (e) {
+        if (attempt === 1) throw Error("Could not convert case cleanly: " + e.message);
+        repair = "\nFix this validation error and return ONLY complete valid JSON: " + e.message;
+      }
+    }
+  } finally {
+    if (ingestCall === ctrl) ingestCall = null;
+  }
 }
 async function generateTutorReply(s, userText, mode) {
   const keys = getApiKeys();
@@ -26982,6 +27343,10 @@ async function handle(op, a = {}) {
         if (a.deepgramApiKey.trim()) cur.deepgramApiKey = a.deepgramApiKey.trim();
         else delete cur.deepgramApiKey;
       }
+      if (typeof a.googleTtsApiKey === "string") {
+        if (a.googleTtsApiKey.trim()) cur.googleTtsApiKey = a.googleTtsApiKey.trim();
+        else delete cur.googleTtsApiKey;
+      }
       saveStoredKeys(cur);
       await accountState();
       return state2();
@@ -27019,7 +27384,7 @@ async function handle(op, a = {}) {
         });
       }
       if (["local", "openai-realtime", "gemini-live"].includes(a.voiceEngine)) db.voiceEngine = a.voiceEngine;
-      if (["auto", "deepgram", "local"].includes(a.speechBackend)) db.speechBackend = a.speechBackend;
+      if (["auto", "google-tts", "deepgram", "local"].includes(a.speechBackend)) db.speechBackend = a.speechBackend;
       if (["relaxed", "balanced", "fast"].includes(a.turnPatience)) db.turnPatience = a.turnPatience;
       if (["near_field", "far_field", "off"].includes(a.noiseReduction)) db.noiseReduction = a.noiseReduction;
       if (typeof a.autoGreet === "boolean") db.autoGreet = a.autoGreet;
@@ -27041,7 +27406,7 @@ async function handle(op, a = {}) {
       }
       if (["remote", "telephone"].includes(a.stationMode)) db.stationMode = a.stationMode;
       if (["auto", ...UK_KOKORO_VOICES].includes(a.voiceChoice)) db.voiceChoice = a.voiceChoice;
-      if (UK_KOKORO_VOICES.includes(a.tutorVoice)) db.tutorVoice = a.tutorVoice;
+      if (ALL_TUTOR_VOICES.includes(a.tutorVoice)) db.tutorVoice = a.tutorVoice;
       save(true);
       return state2();
     }
@@ -27117,6 +27482,54 @@ async function handle(op, a = {}) {
       speech.speak.cancelQueued("reply");
       finish(s);
       save(true);
+      return state2();
+    }
+    case "ingestPreview": {
+      const rawText = String(a.rawText || "").trim();
+      if (rawText.length < 100) throw Error("Paste more case details (at least 100 characters) to convert into a station.");
+      if (rawText.length > 6e4) throw Error("Case text is too long (max 60,000 characters).");
+      return runIngestAI(rawText, a.provider || "auto", a.modality || "auto", a.gender || "auto");
+    }
+    case "ingestValidate": {
+      const md = String(a.markdown || "");
+      const rawName = String(a.filename || "Custom_Case.md").trim();
+      const safeName = rawName.endsWith(".md") ? sanitizeCaseFilename(rawName.slice(0, -3), "") : sanitizeCaseFilename(rawName, "");
+      const parsed = parseCaseMarkdown(md, safeName, bank.length + 1, true);
+      return { filename: safeName, validation: summarizeParsedCase(parsed) };
+    }
+    case "ingestSave": {
+      const md = String(a.markdown || "").trim();
+      if (!md || md.length > 8e4) throw Error("Case markdown is empty or too large.");
+      const rawName = String(a.filename || "Custom_Case.md").trim();
+      let safeName = rawName.endsWith(".md") ? sanitizeCaseFilename(rawName.slice(0, -3), "") : sanitizeCaseFilename(rawName, "");
+      if (import_node_fs4.default.existsSync(import_node_path6.default.join(casesDir, safeName))) {
+        safeName = safeName.replace(/\.md$/, "_Custom.md");
+      }
+      const parsed = parseCaseMarkdown(md + "\n", safeName, bank.length + 1, true);
+      if (!parsed.playable) throw Error("This case is not marked as a playable telephone or video consultation in Role Summary.");
+      import_node_fs4.default.mkdirSync(customCasesDir, { recursive: true });
+      const dest = import_node_path6.default.join(customCasesDir, safeName);
+      const tmp = dest + ".tmp";
+      import_node_fs4.default.writeFileSync(tmp, md.replace(/\r\n/g, "\n") + "\n", "utf8");
+      import_node_fs4.default.renameSync(tmp, dest);
+      bank = loadBank(casesDir, customCasesDir);
+      if (a.openAfter && !["live", "paused"].includes(current()?.stage)) {
+        const old = current();
+        const s = newStation(bank, db.sessions.filter((x) => x.started), null, null, { mode: "remote", pickFile: safeName });
+        if (old?.stage === "brief") db.sessions = db.sessions.filter((row) => row !== old);
+        db.sessions.push(s);
+        db.current = s.id;
+        save(true);
+      }
+      return { savedFile: safeName, state: state2() };
+    }
+    case "deleteCustomCase": {
+      const file = import_node_path6.default.basename(String(a.file || ""));
+      if (!file.endsWith(".md")) throw Error("Invalid case filename.");
+      const target = import_node_path6.default.join(customCasesDir, file);
+      if (!import_node_fs4.default.existsSync(target)) throw Error("Only custom ingested cases can be deleted.");
+      import_node_fs4.default.unlinkSync(target);
+      bank = loadBank(casesDir, customCasesDir);
       return state2();
     }
     case "coach": {
@@ -27342,7 +27755,7 @@ async function handle(op, a = {}) {
       const text = String(a.text || "").trim();
       if (!text || text.length > 4e3) throw Error("Please enter a shorter question or practice response.");
       const mode = a.mode === "drill" ? "drill" : "discuss";
-      const voice = UK_KOKORO_VOICES.includes(a.voice) ? a.voice : UK_KOKORO_VOICES.includes(db.tutorVoice) ? db.tutorVoice : "bf_emma";
+      const voice = ALL_TUTOR_VOICES.includes(a.voice) ? a.voice : ALL_TUTOR_VOICES.includes(db.tutorVoice) ? db.tutorVoice : "bf_emma";
       const res = await generateTutorReply(s, text, mode);
       s.tutor ??= [];
       s.tutor.push({ role: "user", text, mode, at: Date.now() });
@@ -27350,14 +27763,15 @@ async function handle(op, a = {}) {
       if (s.tutor.length > 60) s.tutor = s.tutor.slice(-60);
       save(true);
       const chunks = a.speak ? splitSpeechChunks(res.text) : [];
-      let firstWav = "";
+      let firstWav = "", voiceError = "";
       if (chunks.length) {
         try {
-          firstWav = await synthesizeSpeech(chunks[0], voice, "reply");
-        } catch {
+          firstWav = await synthesizeSpeech(chunks[0], voice, "tutor");
+        } catch (e) {
+          voiceError = e.message || "Voice playback failed.";
         }
       }
-      return { reply: res.text, provider: res.provider, model: res.model, voice, chunks, firstWav, tutor: s.tutor };
+      return { reply: res.text, provider: res.provider, model: res.model, voice, chunks, firstWav, voiceError: voiceError || void 0, tutor: s.tutor };
     }
     case "tutorClear": {
       const s = db.sessions.find((x) => x.id === a.id && x.stage === "ended");
@@ -27648,7 +28062,7 @@ async function start() {
       startupNotice = `Your practice journal could not be read and was backed up to ${import_node_path6.default.basename(backup)}.`;
     }
   }
-  bank = loadBank(casesDir);
+  bank = loadBank(casesDir, customCasesDir);
   let trimmedLocked = false;
   for (const row of db.sessions) {
     if (row.locked && bank.some((c) => c.file === row.file)) {
@@ -27724,7 +28138,7 @@ async function start() {
       const p = url.pathname;
       if ((req.method === "GET" || req.method === "HEAD") && p === "/health") {
         const keys = getApiKeys();
-        const body = JSON.stringify({ ok: true, version: appVersion, bank: bank.length, voiceEngine: voiceEngine(), speechBackend: useDeepgramSpeech() ? "deepgram" : "local", connected: !!account?.sharing, hasOpenAIKey: !!keys.openai, hasGeminiKey: !!keys.gemini, hasDeepgramKey: !!keys.deepgram });
+        const body = JSON.stringify({ ok: true, version: appVersion, bank: bank.length, voiceEngine: voiceEngine(), speechBackend: activeSpeechBackendName(), connected: !!account?.sharing, hasOpenAIKey: !!keys.openai, hasGeminiKey: !!keys.gemini, hasDeepgramKey: !!keys.deepgram, hasGoogleTtsKey: !!keys.googleTts });
         res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store", "Content-Length": Buffer.byteLength(body) });
         res.end(req.method === "HEAD" ? void 0 : body);
         return;
@@ -27830,6 +28244,7 @@ data: ${JSON.stringify(pendingAuth)}
     activeCall?.abort();
     coachCall?.abort();
     tutorCall?.abort();
+    ingestCall?.abort();
     closeLiveGemini();
     client?.cancelSignIn();
     const cur = current();

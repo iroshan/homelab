@@ -75,7 +75,7 @@ function renderTutor(s){
   log.replaceChildren();
   const msgs=s?.tutor||[];
   if(!msgs.length){
-    const empty=node('p','Pick a quick prompt above, click Speak to Tutor, or ask a question below. Uses your ChatGPT account + local Kokoro UK voice ($0 extra).');
+    const empty=node('p','Pick a quick prompt above, click Speak to Tutor, or ask a question below. Supports Google Cloud Chirp 3 HD UK voices (GCP credits) or local Kokoro UK voices.');
     empty.className='meta';empty.style.margin='8px 4px';
     log.append(empty);
   }else{
@@ -137,7 +137,10 @@ async function sendTutorMessage(text,overrideMode){
       state.current.tutor=res.tutor||[];
       renderTutor(state.current);
     }
-    if(speak&&res.chunks?.length){
+    if(speak&&res.voiceError){
+      warn(res.voiceError);
+      if($('tutorStatus'))$('tutorStatus').textContent=res.voiceError;
+    }else if(speak&&res.chunks?.length){
       playTutorChunks(res.chunks,res.firstWav,res.voice||voice).catch(()=>{});
     }else if($('tutorStatus')){
       $('tutorStatus').textContent='Ready · click Speak to Tutor or type below';
@@ -250,7 +253,7 @@ function showTab(name){
   if(name!=='setup'){stopTest();sampleVersion++;stopPreview();}
   if(name!=='practice'){stopTutorVoice();}
   if(name!=='practice'&&tab==='practice'&&state?.current?.stage==='live'&&(mic||window.studioRealtime?.isActive())){stopMic();micStoppedByTab=true;}
-  tab=name;for(const s of ['practice','library','history','setup'])$(s).hidden=s!==name;
+  tab=name;for(const s of ['practice','library','ingest','history','setup']){if($(s))$(s).hidden=s!==name;}
   document.querySelectorAll('[data-nav]').forEach(b=>b.classList.toggle('selected',b.dataset.nav===name));
   if(name==='library')renderLibrary();
   if(name==='history')renderHistory();
@@ -342,6 +345,7 @@ function renderLibrary(){
     if(filter==='done'&&!c.done)return false;
     if(filter==='telephone'&&c.modality!=='telephone')return false;
     if(filter==='video'&&c.modality!=='video')return false;
+    if(filter==='custom'&&!c.custom)return false;
     if(!q)return true;
     return c.title.toLowerCase().includes(q)||String(c.number).includes(q)||c.modality.includes(q);
   });
@@ -355,6 +359,7 @@ function renderLibrary(){
     b.disabled=blocked;
     const label=node('span',`Station ${String(c.number).padStart(3,'0')} · ${c.title}`);
     const tags=node('span','');tags.className='tags';
+    if(c.custom){const cp=node('span','Custom');cp.className='pill custom';tags.append(cp);}
     const mod=node('span',c.modality==='video'?'Video':'Telephone');mod.className='pill '+(c.modality==='video'?'video':'');
     tags.append(mod);
     if(c.done){const d=node('span','Done');d.className='pill done';tags.append(d);}
@@ -365,7 +370,20 @@ function renderLibrary(){
       try{prepDeadline=0;render(await call('sheet',{file:c.file}));showTab('practice');call('warm').catch(e=>warn(e.message));}
       catch(e){warn(e.message);}
     };
-    list.append(b);
+    if(c.custom&&window.studio?.isWeb){
+      const wrap=node('div','');wrap.className='lib-row';
+      const del=node('button','Delete');del.type='button';del.className='quiet lib-del ctrl-danger';
+      del.disabled=blocked;
+      del.onclick=async()=>{
+        if(!confirm(`Delete custom case “${c.title}”?`))return;
+        warn('');
+        try{render(await call('deleteCustomCase',{file:c.file}));}catch(e){warn(e.message);}
+      };
+      wrap.append(b,del);
+      list.append(wrap);
+    }else{
+      list.append(b);
+    }
   }
 }
 function renderHistory(){
@@ -460,6 +478,7 @@ function buttons(){
   const wait=!rt&&(busy||phase!=='idle'||!!state?.current?.waiting);
   $('doctor').disabled=wait;$('form').querySelector('button').disabled=wait;
   $('interrupt').disabled=!reply&&!rt;
+  if($('endspeech'))$('endspeech').disabled=state?.current?.stage!=='live'||ending||(!rt&&!mic);
   const recovery=state?.current?.stage==='live'&&state.current.waiting&&!busy&&!ending;
   $('recovery').hidden=!recovery;
   if(!recovery)$('replaceform').hidden=true;
@@ -612,6 +631,7 @@ function render(next){
   if($('poollabel'))$('poollabel').textContent=state.stationMode==='telephone'?'Telephone stations':'Remote stations (Tel + Video)';
   if($('stationMode'))$('stationMode').value=state.stationMode||'remote';
   renderCatalog();
+  if($('navIngest'))$('navIngest').hidden=!window.studio?.isWeb;
   $('welcome').hidden=!!s;$('station').hidden=!s;
   if($('practiceHead'))$('practiceHead').hidden=!!s;
   $('account').textContent=state.connected?'Connected':state.session==='connected'?'Plan permission needed':'Disconnected';
@@ -970,6 +990,25 @@ async function startMic(){
     }
   }
   $('microphone').textContent='Mute microphone';$('micstatus').textContent='Microphone on';$('phase').textContent='Listening for your next turn…';
+  buttons();
+}
+async function endMySpeech(){
+  const s=state?.current;if(!s||s.stage!=='live'||ending)return;
+  if(window.studioRealtime?.isActive()){
+    diagnostic('manual-end-speech');
+    window.studioRealtime.commitSpeech();
+    return;
+  }
+  if(mic?.flushNow?.()){
+    diagnostic('manual-end-speech');
+    return;
+  }
+  const held=heldText();
+  if(held&&!busy&&!reply){
+    clearFlush();clearHeld(true);
+    diagnostic('manual-end-speech');
+    await doctorTurn(held,true,performance.now(),{path:'flushed',turnId:nextTurnId(s.id)});
+  }
 }
 async function cut(){
   if(window.studioRealtime?.isActive()){window.studioRealtime.interrupt();return;}
@@ -1079,7 +1118,7 @@ action('begin',async()=>{
   try{await startMic();}catch(e){warn('Microphone unavailable. You can type your turns. '+e.message);}
   if(wasWaiting&&state.current?.waiting)doctorTurn('',false).catch(e=>warn(e.message));
 });
-action('microphone',startMic);action('interrupt',async()=>{diagnostic('manual-interrupt');await cut();});
+action('microphone',startMic);if($('endspeech'))action('endspeech',endMySpeech);action('interrupt',async()=>{diagnostic('manual-interrupt');await cut();});
 if($('pausebtn'))action('pausebtn',pauseStation);
 if($('quickPause'))action('quickPause',async()=>{
   if(state?.current?.stage==='live')await pauseStation();
@@ -1130,7 +1169,13 @@ $('form').onsubmit=async e=>{
   $('doctor').value='';userTyped=false;if(!pendingSpoken){pendingReason='';pendingEnd=null;pendingTurnId=null;}syncPending();warn('');
   await doctorTurn(text,false);
 };
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&tab==='practice'&&(reply||window.studioRealtime?.isActive())&&state?.current?.stage==='live'){e.preventDefault();diagnostic('manual-interrupt');cut().catch(err=>warn(err.message));}});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&tab==='practice'&&(reply||window.studioRealtime?.isActive())&&state?.current?.stage==='live'){
+    e.preventDefault();diagnostic('manual-interrupt');cut().catch(err=>warn(err.message));
+  }else if(e.code==='Space'&&!e.repeat&&tab==='practice'&&state?.current?.stage==='live'&&(mic||window.studioRealtime?.isActive())&&!/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target?.tagName||'')&&!e.target?.isContentEditable){
+    e.preventDefault();endMySpeech().catch(err=>warn(err.message));
+  }
+});
 action('mp3',()=>exportAudio(state.current,true));
 action('copytranscript',async()=>{
   if(!state?.current?.turns?.length)return;
@@ -1191,6 +1236,64 @@ if($('coachBtn'))action('coachBtn',async()=>{
     if($('coachHint')){$('coachHint').textContent=r.hint||'Keep exploring ICE and safety-netting.';$('coachHint').hidden=false;}
   }finally{btn.disabled=!['live','paused'].includes(state?.current?.stage);btn.textContent='I’m stuck · give me a gentle nudge';}
 });
+function renderIngestValidation(v,metaText=''){
+  const box=$('ingestChecks');if(!box)return;
+  box.replaceChildren();
+  const addPill=(txt,cls='')=>{const p=node('span',txt);p.className='pill '+(cls||'');box.append(p);};
+  addPill(v.playable?`✓ Playable · ${v.modality}`:'✗ Not playable',v.playable?'done':'safety');
+  addPill(`${v.patientName||'Patient'} · Voice: ${v.voice}`);
+  addPill(`${v.criteriaCount} criteria (D1:${v.domainCounts.d1} · D2:${v.domainCounts.d2} · D3:${v.domainCounts.d3})`,'video');
+  if(v.pitfallsCount)addPill(`${v.pitfallsCount} safety pitfall${v.pitfallsCount===1?'':'s'}`,'safety');
+  if($('ingestMeta')&&metaText)$('ingestMeta').textContent=metaText;
+  const dup=$('ingestDupWarn');
+  if(dup){
+    if(v.duplicate){dup.textContent=`Note: A similar station already exists (#${String(v.duplicate.number).padStart(3,'0')} ${v.duplicate.title}). Change the filename if you want to keep both.`;dup.hidden=false;}
+    else dup.hidden=true;
+  }
+}
+if($('ingestFile'))$('ingestFile').onchange=async e=>{
+  const f=e.target.files?.[0];if(!f)return;
+  $('ingestRaw').value=await f.text();
+  if($('ingestStatus'))$('ingestStatus').textContent=`Loaded ${f.name} (${$('ingestRaw').value.length.toLocaleString()} chars)`;
+};
+if($('ingestClear'))$('ingestClear').onclick=()=>{
+  $('ingestRaw').value='';$('ingestPreviewCard').hidden=true;
+  if($('ingestStatus'))$('ingestStatus').textContent='';
+};
+if($('ingestRun'))action('ingestRun',async()=>{
+  const raw=$('ingestRaw').value.trim();
+  if(raw.length<100)throw Error('Paste more case text first (at least 100 characters).');
+  const btn=$('ingestRun');btn.disabled=true;
+  if($('ingestStatus'))$('ingestStatus').textContent='Converting and validating with AI…';
+  try{
+    const res=await call('ingestPreview',{
+      rawText:raw,
+      provider:$('ingestProvider').value,
+      modality:$('ingestModality').value,
+      gender:$('ingestGender').value,
+    });
+    $('ingestFilename').value=res.filename;
+    $('ingestMd').value=res.markdown;
+    renderIngestValidation(res.validation,`Converted via ${res.provider} (${res.model})`);
+    $('ingestPreviewCard').hidden=false;
+    if($('ingestStatus'))$('ingestStatus').textContent='Validated! Review below and click Save.';
+  }finally{btn.disabled=false;}
+});
+if($('ingestRevalidate'))action('ingestRevalidate',async()=>{
+  const res=await call('ingestValidate',{filename:$('ingestFilename').value,markdown:$('ingestMd').value});
+  $('ingestFilename').value=res.filename;
+  renderIngestValidation(res.validation,'Re-validated manually');
+});
+async function saveIngestedCase(openAfter){
+  const res=await call('ingestSave',{filename:$('ingestFilename').value,markdown:$('ingestMd').value,openAfter});
+  render(res.state);
+  $('ingestPreviewCard').hidden=true;
+  $('ingestRaw').value='';
+  if($('ingestStatus'))$('ingestStatus').textContent=`Saved ${res.savedFile} to your station bank!`;
+  if(openAfter)showTab('practice');
+}
+if($('ingestSave'))action('ingestSave',()=>saveIngestedCase(false));
+if($('ingestSaveOpen'))action('ingestSaveOpen',()=>saveIngestedCase(true));
 if($('stationfilter'))$('stationfilter').oninput=renderCatalog;
 if($('libsearch'))$('libsearch').oninput=renderLibrary;
 if($('libfilter'))$('libfilter').onchange=renderLibrary;
