@@ -61,19 +61,55 @@
   function setSourceMode(mode) {
     sourceMode = mode;
     $('epSrcStation')?.classList.toggle('selected', mode === 'station');
+    $('epSrcAttempt')?.classList.toggle('selected', mode === 'attempt');
     $('epSrcPaste')?.classList.toggle('selected', mode === 'paste');
     $('epSrcRawCase')?.classList.toggle('selected', mode === 'raw');
 
     if ($('epStationPicker')) $('epStationPicker').hidden = mode !== 'station';
+    if ($('epAttemptPicker')) $('epAttemptPicker').hidden = mode !== 'attempt';
     if ($('epRawCaseBox')) $('epRawCaseBox').hidden = mode !== 'raw';
-    if ($('epGenScriptBtn')) $('epGenScriptBtn').hidden = mode === 'paste';
+    if ($('epModeWrap')) $('epModeWrap').hidden = mode === 'attempt';
+    if ($('epGenScriptBtn')) {
+      $('epGenScriptBtn').hidden = mode === 'paste';
+      $('epGenScriptBtn').textContent = mode === 'attempt' ? 'Generate Upgraded Script' : 'Generate Script';
+    }
+    if ($('epOneClickUpgradeBtn')) $('epOneClickUpgradeBtn').hidden = mode !== 'attempt';
     if ($('epImportBtn')) $('epImportBtn').hidden = mode !== 'paste';
     if ($('epUploadLabel')) $('epUploadLabel').hidden = mode !== 'paste';
 
+    if (mode === 'attempt') populateAttemptSelect();
     if (mode === 'paste' && $('epAuditCard')) {
       $('epAuditCard').hidden = false;
       if ($('epEditorTitle') && !activeEpisode) $('epEditorTitle').textContent = 'Paste or Upload Existing TTS Script';
     }
+  }
+
+  function populateAttemptSelect() {
+    const sel = $('epAttemptSelect');
+    const appState = window.studioUI?.getState?.();
+    if (!sel) return;
+    const prev = sel.value;
+    const q = ($('epAttemptSearch')?.value || '').trim().toLowerCase();
+    const list = (appState?.history || []).filter(h => {
+      if (!q) return true;
+      const dateStr = new Date(h.created).toLocaleDateString('en-GB').toLowerCase();
+      return (h.topic || '').toLowerCase().includes(q)
+        || String(h.number).includes(q)
+        || dateStr.includes(q);
+    });
+    sel.replaceChildren();
+    if (!list.length) {
+      sel.append(new Option('Complete a practice consultation first to upgrade it here', ''));
+      return;
+    }
+    for (const h of list) {
+      const ep = appState?.episodeBySession?.[h.id];
+      const mark = ep?.hasAudio ? ' [Upgrade Ready]' : ep ? ' [Upgrade Script]' : '';
+      const band = h.overallBand ? ` · ${h.overallBand.replace(/_/g, ' ')}` : '';
+      const dateStr = new Date(h.created).toLocaleDateString('en-GB');
+      sel.append(new Option(`${String(h.number).padStart(3, '0')} · ${h.topic} (${dateStr}${band}, ${h.turnCount || '?'} turns)${mark}`, h.id));
+    }
+    if (prev && list.some(h => h.id === prev)) sel.value = prev;
   }
 
   function populateStationSelect() {
@@ -210,6 +246,7 @@
     const filt = $('epLibFilter')?.value || 'all';
     const items = episodes.filter(ep => {
       const hasAudio = !!(ep.files?.m4b || ep.files?.mp3);
+      if (filt === 'upgrade' && !ep.isPersonalUpgrade) return false;
       if (filt === 'ready' && !hasAudio) return false;
       if (filt === 'script' && hasAudio) return false;
       if (!q) return true;
@@ -229,7 +266,10 @@
     for (const ep of items) {
       const row = el('div', '', 'ep-lib-row');
       const left = el('div', '', 'ep-lib-info');
-      left.append(el('strong', ep.title || ep.id));
+      const titleWrap = el('div', '', 'ep-lib-title-row');
+      titleWrap.append(el('strong', ep.title || ep.id));
+      if (ep.isPersonalUpgrade) titleWrap.append(el('span', 'My Upgrade', 'pill upgrade'));
+      left.append(titleWrap);
       const metaParts = [
         ep.mode || 'full',
         ep.durationMs ? fmtDuration(ep.durationMs) : (ep.stats?.estTotalMin ? `~${ep.stats.estTotalMin}m est.` : ''),
@@ -474,9 +514,11 @@
     if ($(id)) $(id).onclick = () => showSubTab(name);
   }
   if ($('epSrcStation')) $('epSrcStation').onclick = () => setSourceMode('station');
+  if ($('epSrcAttempt')) $('epSrcAttempt').onclick = () => setSourceMode('attempt');
   if ($('epSrcPaste')) $('epSrcPaste').onclick = () => setSourceMode('paste');
   if ($('epSrcRawCase')) $('epSrcRawCase').onclick = () => setSourceMode('raw');
   if ($('epStationSearch')) $('epStationSearch').oninput = populateStationSelect;
+  if ($('epAttemptSearch')) $('epAttemptSearch').oninput = populateAttemptSelect;
   if ($('epShowScriptBtn')) $('epShowScriptBtn').onclick = () => showEditorPane('script');
   if ($('epShowNotesBtn')) $('epShowNotesBtn').onclick = () => showEditorPane('notes');
   if ($('epLibSearch')) $('epLibSearch').oninput = renderLibraryList;
@@ -514,14 +556,27 @@
     warn('');
     const btn = $('epGenScriptBtn');
     btn.disabled = true;
-    setStatus('Producing Parts A–D script & checking UK clinical guidance… (may take 30–90s)');
+    setStatus(sourceMode === 'attempt'
+      ? 'Analysing your consultation + Debrief and crafting your upgraded script… (may take 45–120s)'
+      : 'Producing Parts A–D script & checking UK clinical guidance… (may take 30–90s)');
     try {
-      const detail = await api('episodeGenerateScript', {
-        caseFile: sourceMode === 'station' ? $('epStationSelect')?.value : null,
-        rawCaseText: sourceMode === 'raw' ? $('epRawCaseText')?.value : '',
-        mode: $('epMode')?.value || 'full',
-        provider: $('epProvider')?.value || 'vertex',
-      });
+      let detail;
+      if (sourceMode === 'attempt') {
+        const sid = $('epAttemptSelect')?.value;
+        if (!sid) throw Error('Select a completed consultation attempt first.');
+        detail = await api('episodeGenerateUpgrade', {
+          sessionId: sid,
+          length: $('epUpgradeLength')?.value || 'focused',
+          provider: $('epProvider')?.value || 'vertex',
+        });
+      } else {
+        detail = await api('episodeGenerateScript', {
+          caseFile: sourceMode === 'station' ? $('epStationSelect')?.value : null,
+          rawCaseText: sourceMode === 'raw' ? $('epRawCaseText')?.value : '',
+          mode: $('epMode')?.value || 'full',
+          provider: $('epProvider')?.value || 'vertex',
+        });
+      }
       loadIntoWorkbench(detail);
       setStatus(detail.audit.ok ? 'Script generated and passed structural validation!' : 'Script generated with audit warnings/errors — review or click AI Auto-Fix.');
       await refreshEpisodes();
@@ -530,6 +585,26 @@
       setStatus('');
       warn(e.message);
     } finally { btn.disabled = false; }
+  };
+
+  if ($('epOneClickUpgradeBtn')) $('epOneClickUpgradeBtn').onclick = async () => {
+    warn('');
+    try {
+      const sid = $('epAttemptSelect')?.value;
+      if (!sid) throw Error('Select a completed consultation attempt first.');
+      const res = await api('episodeQueueAdd', {
+        items: [{ sessionId: sid }],
+        action: 'upgrade_and_render',
+        upgradeLength: $('epUpgradeLength')?.value || 'focused',
+        provider: $('epProvider')?.value || 'vertex',
+        engine: $('epTtsEngine')?.value || 'gemini_flash',
+        formats: ($('epFormats')?.value || 'm4b,mp3').split(','),
+      });
+      queue = res.queue;
+      renderBadges();
+      setStatus('Personal upgrade queued! Generating script + rendering audio in background…');
+      showSubTab('batch');
+    } catch (e) { warn(e.message); }
   };
 
   if ($('epImportBtn')) $('epImportBtn').onclick = async () => {
@@ -680,10 +755,11 @@
   window.studioEpisodes = {
     onOpen() {
       if (!loadedOnce) { loadedOnce = true; refreshEpisodes(); }
-      else { populateStationSelect(); renderBadges(); }
+      else { populateStationSelect(); populateAttemptSelect(); renderBadges(); }
     },
     onStateChange() {
       populateStationSelect();
+      populateAttemptSelect();
     },
     async openForCase(caseFile, epInfo = null) {
       window.studioUI?.showTab('episodes');
@@ -703,6 +779,26 @@
       if ($('epStationSearch')) $('epStationSearch').value = '';
       populateStationSelect();
       if ($('epStationSelect') && caseFile) $('epStationSelect').value = caseFile;
+      showSubTab('workbench');
+    },
+    async openForAttempt(sessionId, epInfo = null) {
+      window.studioUI?.showTab('episodes');
+      if (!loadedOnce) { loadedOnce = true; await refreshEpisodes(); }
+      if (epInfo?.hasAudio && epInfo.id) {
+        await openPlayer(epInfo.id);
+        return;
+      }
+      if (epInfo?.id) {
+        try {
+          loadIntoWorkbench(await api('episodeGet', { id: epInfo.id }));
+          showSubTab('workbench');
+          return;
+        } catch {}
+      }
+      setSourceMode('attempt');
+      if ($('epAttemptSearch')) $('epAttemptSearch').value = '';
+      populateAttemptSelect();
+      if ($('epAttemptSelect') && sessionId) $('epAttemptSelect').value = sessionId;
       showSubTab('workbench');
     },
   };

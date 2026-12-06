@@ -232,7 +232,7 @@
                 <button type="button" id="copytranscript" class="quiet">Copy transcript</button>
                 <button type="button" id="copyreview" class="quiet">Copy full review</button>
                 <button id="mp3" class="quiet">Consultation MP3</button>
-                <button type="button" id="debriefEpisode" class="quiet">Teaching Episode</button>
+                <button type="button" id="debriefEpisode" class="quiet">✨ Upgrade My Consult to Audio</button>
               </div>
               <p id="mp3status" role="status" class="meta"></p>
               <audio id="mp3player" controls hidden></audio>
@@ -435,6 +435,7 @@
           <div class="ep-source-row">
             <div class="tutor-mode-group">
               <button type="button" id="epSrcStation" class="selected">From Station Bank</button>
+              <button type="button" id="epSrcAttempt">From My Attempt</button>
               <button type="button" id="epSrcPaste">Paste / Upload Script</button>
               <button type="button" id="epSrcRawCase">From Raw Case Text</button>
             </div>
@@ -452,13 +453,34 @@
             </div>
           </div>
 
+          <div id="epAttemptPicker" hidden style="margin-top:12px">
+            <div class="ep-grid-opts">
+              <div>
+                <label for="epAttemptSearch">Filter my completed attempts</label>
+                <input id="epAttemptSearch" autocomplete="off" placeholder="Search past attempt by station, topic, or date…">
+              </div>
+              <div>
+                <label for="epAttemptSelect">Completed Consultation Attempt</label>
+                <select id="epAttemptSelect"></select>
+              </div>
+              <div>
+                <label for="epUpgradeLength">Personal Upgrade Length</label>
+                <select id="epUpgradeLength">
+                  <option value="focused">Focused Personal Upgrade (~12–15 min · Recommended)</option>
+                  <option value="full">Full Personal Upgrade (~18–21 min · All 3 Pivots)</option>
+                </select>
+              </div>
+            </div>
+            <p class="meta" style="margin:6px 0 0">Preserves your good moves and natural phrasing, upgrades weak/missed areas using your v4 Debrief (auto-generated if missing) and the Master Handbook, and coaches Before vs After in Part C.</p>
+          </div>
+
           <div id="epRawCaseBox" hidden style="margin-top:12px">
             <label for="epRawCaseText">Raw case material (brief, actor notes, marking points)</label>
             <textarea id="epRawCaseText" rows="6" placeholder="Paste raw SCA case notes here to produce a complete Parts A–D episode script…"></textarea>
           </div>
 
           <div class="ep-grid-opts" style="margin-top:12px">
-            <div>
+            <div id="epModeWrap">
               <label for="epMode">Episode Mode</label>
               <select id="epMode">
                 <option value="full">Full Consultation + Teaching (~18–21 min)</option>
@@ -498,6 +520,7 @@
 
           <div class="actions" style="margin-top:14px">
             <button type="button" id="epGenScriptBtn" class="primary btn-lg">Generate Script</button>
+            <button type="button" id="epOneClickUpgradeBtn" class="primary btn-lg" hidden>One-Click Upgrade &amp; Render Audio</button>
             <button type="button" id="epImportBtn" class="primary btn-lg" hidden>Validate &amp; Load Script</button>
             <label class="file-pick" id="epUploadLabel" hidden>Load .txt script<input type="file" id="epUploadFile" accept=".txt,.md,text/plain,text/markdown" hidden></label>
             <button type="button" id="epAutoFixBtn" class="ctrl-warn" hidden>AI Auto-Fix Audit Issues</button>
@@ -553,6 +576,7 @@
             <input id="epLibSearch" autocomplete="off" placeholder="Search episodes by title, station number, or domain…">
             <select id="epLibFilter" aria-label="Filter episodes">
               <option value="all">All episodes</option>
+              <option value="upgrade">Personal Upgrades only</option>
               <option value="ready">Audio ready</option>
               <option value="script">Script only</option>
             </select>

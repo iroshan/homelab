@@ -437,7 +437,19 @@ function renderHistory(){
     const mod=h.modality==='video'?'Video':'Tel';
     const b=node('button',`Station ${String(h.number).padStart(3,'0')} [${mod}] · ${new Date(h.created).toLocaleDateString('en-GB')} · ${h.topic}${h.safety?' [Safety]':''}${h.drill?' — '+h.drill:''}`);
     b.onclick=async()=>{try{render(await call('review',{id:h.id}));showTab('practice');}catch(e){warn(e.message);}};
-    past.append(b);
+    if(window.studio?.isWeb){
+      const wrap=node('div','');wrap.className='lib-row history-row';
+      const epInfo=state.episodeBySession?.[h.id];
+      const upBtn=node('button',epInfo?.hasAudio?'🎧 Play Upgrade':epInfo?'✨ Edit Upgrade':'✨ Upgrade Audio');
+      upBtn.type='button';
+      upBtn.className='quiet lib-ep-btn'+(epInfo?.hasAudio?' ready':'');
+      upBtn.title=epInfo?.hasAudio?'Play your personalised upgraded episode':'Generate a personalised upgraded audio episode from this attempt';
+      upBtn.onclick=()=>{warn('');window.studioEpisodes?.openForAttempt(h.id,epInfo);};
+      wrap.append(b,upBtn);
+      past.append(wrap);
+    }else{
+      past.append(b);
+    }
   }
 }
 function formatTranscriptText(s){
@@ -775,6 +787,11 @@ function render(next){
       ? ' · $0 extra (ChatGPT / local speech)'
       : '';
     $('topic').textContent=(s.topic||'')+usageNote;renderReport(s);renderFullCase(s);renderTutor(s);
+    if($('debriefEpisode')){
+      const upInfo=state.episodeBySession?.[s.id];
+      $('debriefEpisode').textContent=upInfo?.hasAudio?'🎧 Play My Upgrade':upInfo?'✨ Open My Upgrade':'✨ Upgrade My Consult to Audio';
+      $('debriefEpisode').classList.toggle('ready',!!upInfo?.hasAudio);
+    }
     if($('workspaceBar')){
       const showBar=live||s.stage==='paused'||ended||s.turns.length>0;
       $('workspaceBar').hidden=!showBar;
@@ -1392,10 +1409,10 @@ action('testmic',async()=>{if(state.current?.stage==='live')throw Error('Use the
     async(data)=>{stopTest();$('testresult').textContent='Transcribing on this laptop…';try{const t=await call('listen',{data});$('testresult').textContent=t?'Heard: '+t:'No clear speech detected.';}catch(e){warn(e.message);}},()=>{});
   await device.open();if(req!==testRequest){device.close();return;}testMic=device;$('testmic').textContent='Stop microphone test';$('testresult').textContent='Say a sentence, then pause.';});
 if($('debriefEpisode'))$('debriefEpisode').onclick=()=>{
-  const f=state?.current?.file;
-  if(!f)return;
-  const epInfo=state?.episodeByFile?.[f];
-  window.studioEpisodes?.openForCase(f,epInfo);
+  const s=state?.current;
+  if(!s)return;
+  const epInfo=state?.episodeBySession?.[s.id];
+  window.studioEpisodes?.openForAttempt(s.id,epInfo);
 };
 window.studioUI={
   showTab,
