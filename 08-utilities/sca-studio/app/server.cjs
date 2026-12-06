@@ -26183,6 +26183,8 @@ var appVersion = (() => {
 })();
 var journal = import_node_path6.default.join(data, "practice.json");
 var customCasesDir = import_node_path6.default.join(data, "custom-cases");
+var cribSheetsDir = import_node_path6.default.join(data, "crib-sheets");
+var personaDir = import_node_path6.default.join(data, "persona-overlays");
 var connDir = import_node_path6.default.join(data, "connection");
 var keysEncPath = import_node_path6.default.join(connDir, "api-keys.enc");
 var recordings = new ConsultRecordings(import_node_path6.default.join(data, "Consultations"), here);
@@ -26291,21 +26293,97 @@ function saveStoredKeys(obj) {
   import_node_fs4.default.renameSync(tmp, keysEncPath);
   cachedStoredKeys = { ...obj };
 }
+var cachedVertexToken = null;
+function parseVertexServiceAccount(raw) {
+  if (!raw) return null;
+  let obj = raw;
+  if (typeof raw === "string") {
+    const t = raw.trim();
+    if (!t) return null;
+    try {
+      obj = JSON.parse(t);
+    } catch {
+      throw Error("Invalid GCP Service Account JSON (could not parse JSON).");
+    }
+  }
+  if (!obj || typeof obj !== "object") throw Error("Invalid GCP Service Account JSON.");
+  if (obj.type && obj.type !== "service_account") throw Error("Expected a GCP service_account JSON key file.");
+  const project_id = String(obj.project_id || "").trim();
+  const client_email = String(obj.client_email || "").trim();
+  const private_key = String(obj.private_key || "").replace(/\\n/g, "\n").trim();
+  const token_uri = String(obj.token_uri || "https://oauth2.googleapis.com/token").trim();
+  if (!project_id || !client_email || !private_key.includes("PRIVATE KEY")) {
+    throw Error("Service Account JSON is missing project_id, client_email, or private_key.");
+  }
+  return { type: "service_account", project_id, client_email, private_key, token_uri };
+}
+async function getVertexAccessToken(sa, forceRefresh = false) {
+  if (!sa) throw Error("Upload or paste a GCP Service Account JSON in Connection & audio first.");
+  const now = Date.now();
+  if (!forceRefresh && cachedVertexToken && cachedVertexToken.email === sa.client_email && cachedVertexToken.expiresAt - now > 3e5) {
+    return cachedVertexToken.token;
+  }
+  const b64u = (buf) => Buffer.from(buf).toString("base64").replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+  const iat = Math.floor(now / 1e3);
+  const header = b64u(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const claim = b64u(JSON.stringify({
+    iss: sa.client_email,
+    scope: "https://www.googleapis.com/auth/cloud-platform",
+    aud: sa.token_uri || "https://oauth2.googleapis.com/token",
+    iat,
+    exp: iat + 3600
+  }));
+  const signer = import_node_crypto6.default.createSign("RSA-SHA256");
+  signer.update(`${header}.${claim}`);
+  const sig2 = b64u(signer.sign(sa.private_key));
+  const assertion = `${header}.${claim}.${sig2}`;
+  const res = await fetch(sa.token_uri || "https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: `grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=${encodeURIComponent(assertion)}`,
+    signal: AbortSignal.timeout(15e3)
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || !json.access_token) {
+    throw Error(`GCP OAuth failed (${res.status}): ${json.error_description || json.error || "Check Service Account JSON and system clock."}`);
+  }
+  cachedVertexToken = { token: json.access_token, email: sa.client_email, expiresAt: now + Math.max(600, Number(json.expires_in || 3600)) * 1e3 };
+  return cachedVertexToken.token;
+}
 function getApiKeys() {
   const stored = loadStoredKeys();
   const openai = (stored.openaiApiKey || "").trim() || (process.env.OPENAI_API_KEY || "").trim();
   const gemini = (stored.geminiApiKey || "").trim() || (process.env.GEMINI_API_KEY || "").trim();
   const deepgram = (stored.deepgramApiKey || "").trim() || (process.env.DEEPGRAM_API_KEY || "").trim();
   const googleTts = (stored.googleTtsApiKey || "").trim() || (process.env.GOOGLE_CLOUD_TTS_API_KEY || "").trim();
+  const vertexApiKey = (stored.vertexApiKey || "").trim() || (process.env.VERTEX_API_KEY || "").trim();
+  let vertexSA = null, vertexSASource = "none";
+  try {
+    if (stored.vertexServiceAccount) {
+      vertexSA = parseVertexServiceAccount(stored.vertexServiceAccount);
+      vertexSASource = "saved";
+    } else if (process.env.GOOGLE_APPLICATION_CREDENTIALS && import_node_fs4.default.existsSync(process.env.GOOGLE_APPLICATION_CREDENTIALS)) {
+      vertexSA = parseVertexServiceAccount(import_node_fs4.default.readFileSync(process.env.GOOGLE_APPLICATION_CREDENTIALS, "utf8"));
+      vertexSASource = "env";
+    }
+  } catch {
+    vertexSA = null;
+    vertexSASource = "none";
+  }
   return {
     openai,
     gemini,
     deepgram,
     googleTts,
+    vertexApiKey,
+    vertexSA,
+    hasVertex: !!(vertexSA || vertexApiKey),
     openaiSource: (stored.openaiApiKey || "").trim() ? "saved" : (process.env.OPENAI_API_KEY || "").trim() ? "env" : "none",
     geminiSource: (stored.geminiApiKey || "").trim() ? "saved" : (process.env.GEMINI_API_KEY || "").trim() ? "env" : "none",
     deepgramSource: (stored.deepgramApiKey || "").trim() ? "saved" : (process.env.DEEPGRAM_API_KEY || "").trim() ? "env" : "none",
-    googleTtsSource: (stored.googleTtsApiKey || "").trim() ? "saved" : (process.env.GOOGLE_CLOUD_TTS_API_KEY || "").trim() ? "env" : "none"
+    googleTtsSource: (stored.googleTtsApiKey || "").trim() ? "saved" : (process.env.GOOGLE_CLOUD_TTS_API_KEY || "").trim() ? "env" : "none",
+    vertexApiKeySource: (stored.vertexApiKey || "").trim() ? "saved" : (process.env.VERTEX_API_KEY || "").trim() ? "env" : "none",
+    vertexSASource
   };
 }
 function maskKey(k) {
@@ -26385,10 +26463,16 @@ var GOOGLE_UK_VOICES = [
 var ALL_TUTOR_VOICES = [...UK_KOKORO_VOICES, ...GOOGLE_UK_VOICES];
 var DEFAULT_OPENAI_REALTIME = ["gpt-realtime-2.1-mini", "gpt-realtime-2.1", "gpt-realtime", "gpt-4o-realtime-preview"];
 var DEFAULT_GEMINI_LIVE = ["gemini-3.8-live", "gemini-3.1-flash-live-preview", "gemini-2.5-flash-native-audio-preview-12-2025"];
+var DEFAULT_VERTEX_LIVE = ["gemini-3.8-live", "gemini-live-2.5-flash-native-audio"];
+var DEFAULT_VERTEX_TEXT = ["gemini-3.1-pro-preview", "gemini-3.8-flash", "gemini-3.5-flash-lite"];
+var VERTEX_LOCATIONS = ["europe-west4", "europe-west1", "us-central1"];
 var DEFAULT_OPENAI_TEXT = ["gpt-5.4-mini", "gpt-5.4", "gpt-5-mini", "gpt-5", "gpt-4.1-mini", "gpt-4.1", "gpt-4o-mini", "gpt-4o"];
 var DEFAULT_GEMINI_TEXT = ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-3-pro-preview", "gemini-3-flash-preview"];
 function voiceEngine() {
-  return ["local", "openai-realtime", "gemini-live"].includes(db.voiceEngine) ? db.voiceEngine : "local";
+  return ["local", "openai-realtime", "gemini-live", "vertex-live"].includes(db.voiceEngine) ? db.voiceEngine : "local";
+}
+function vertexLocation() {
+  return VERTEX_LOCATIONS.includes(db.vertexLocation) ? db.vertexLocation : "europe-west4";
 }
 function speechBackendPref() {
   return ["auto", "google-tts", "deepgram", "local"].includes(db.speechBackend) ? db.speechBackend : "auto";
@@ -26396,8 +26480,8 @@ function speechBackendPref() {
 function useGoogleTtsSpeech() {
   const keys = getApiKeys();
   const pref = speechBackendPref();
-  if (pref === "google-tts") return !!(keys.googleTts || keys.gemini);
-  if (pref === "auto") return !!keys.googleTts;
+  if (pref === "google-tts") return !!(keys.vertexSA || keys.googleTts || keys.gemini);
+  if (pref === "auto") return !!(keys.googleTts || keys.vertexSA);
   return false;
 }
 function useDeepgramSpeech() {
@@ -26444,24 +26528,42 @@ function ensureWavBuffer(buf, sampleRate = 24e3) {
 }
 async function googleCloudSpeak(text, voice) {
   const keys = getApiKeys();
-  const apiKey = keys.googleTts || keys.gemini;
-  if (!apiKey) throw Error("Add a Google Cloud TTS API key under Connection & audio to use Google HD UK voices.");
   const clean = String(text || "").trim();
   if (!clean) return "";
   const gVoice = mapGoogleUkVoice(voice);
-  const res = await fetch(`https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(apiKey)}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json; charset=utf-8" },
-    body: JSON.stringify({
-      input: { text: clean },
-      voice: { languageCode: "en-GB", name: gVoice },
-      audioConfig: { audioEncoding: "LINEAR16", sampleRateHertz: 24e3 }
-    }),
-    signal: AbortSignal.timeout(25e3)
+  const payload = JSON.stringify({
+    input: { text: clean },
+    voice: { languageCode: "en-GB", name: gVoice },
+    audioConfig: { audioEncoding: "LINEAR16", sampleRateHertz: 24e3 }
   });
+  const callTts = async (forceRefresh = false) => {
+    if (keys.vertexSA) {
+      const token = await getVertexAccessToken(keys.vertexSA, forceRefresh);
+      return fetch("https://texttospeech.googleapis.com/v1/text:synthesize", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          Authorization: `Bearer ${token}`,
+          "x-goog-user-project": keys.vertexSA.project_id
+        },
+        body: payload,
+        signal: AbortSignal.timeout(25e3)
+      });
+    }
+    const apiKey = keys.googleTts || keys.gemini;
+    if (!apiKey) throw Error("Add a GCP Service Account JSON or Google Cloud TTS API key under Connection & audio to use Google HD UK voices.");
+    return fetch(`https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(apiKey)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json; charset=utf-8" },
+      body: payload,
+      signal: AbortSignal.timeout(25e3)
+    });
+  };
+  let res = await callTts(false);
+  if (res.status === 401 && keys.vertexSA) res = await callTts(true);
   if (!res.ok) {
     const errTxt = await res.text().catch(() => "");
-    throw Error(`Google Cloud TTS (${res.status}): enable Cloud Text-to-Speech API and check your GCP API key. ${errTxt.slice(0, 140)}`);
+    throw Error(`Google Cloud TTS (${res.status}): enable Cloud Text-to-Speech API in your GCP project. ${errTxt.slice(0, 140)}`);
   }
   const json = await res.json();
   if (!json.audioContent) throw Error("Google Cloud TTS returned empty audio.");
@@ -26550,7 +26652,70 @@ async function synthesizeSpeech(text, voice, scope = "reply") {
   lastLocalSpeechAt = Date.now();
   return speech.speak.request({ text, voice: kokoroFallback }, scope === "tutor" ? "reply" : scope);
 }
+function extractPcmFromWav(base64Wav) {
+  const buf = Buffer.from(base64Wav, "base64");
+  if (buf.length > 44 && buf.subarray(0, 4).toString("ascii") === "RIFF") {
+    const sampleRate = buf.readUInt32LE(24) || 16e3;
+    return { pcmBase64: buf.subarray(44).toString("base64"), sampleRate };
+  }
+  return { pcmBase64: base64Wav, sampleRate: 16e3 };
+}
+async function googleCloudListen(base64Wav, hotwords) {
+  const keys = getApiKeys();
+  const { pcmBase64, sampleRate } = extractPcmFromWav(base64Wav);
+  const config = {
+    encoding: "LINEAR16",
+    sampleRateHertz: sampleRate,
+    languageCode: "en-GB",
+    model: "latest_long",
+    enableAutomaticPunctuation: true
+  };
+  if (typeof hotwords === "string" && hotwords.trim()) {
+    const phrases = hotwords.split(/[,\n]+/).map((x) => x.trim()).filter((x) => x.length >= 2 && x.length <= 60).slice(0, 25);
+    if (phrases.length) config.speechContexts = [{ phrases, boost: 12 }];
+  }
+  const payload = JSON.stringify({ config, audio: { content: pcmBase64 } });
+  const callStt = async (forceRefresh = false) => {
+    if (keys.vertexSA) {
+      const token = await getVertexAccessToken(keys.vertexSA, forceRefresh);
+      return fetch("https://speech.googleapis.com/v1/speech:recognize", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          Authorization: `Bearer ${token}`,
+          "x-goog-user-project": keys.vertexSA.project_id
+        },
+        body: payload,
+        signal: AbortSignal.timeout(25e3)
+      });
+    }
+    const apiKey = keys.googleTts || keys.gemini;
+    if (!apiKey) throw Error("Upload a GCP Service Account JSON or Google Cloud API key in Connection & audio first.");
+    return fetch(`https://speech.googleapis.com/v1/speech:recognize?key=${encodeURIComponent(apiKey)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json; charset=utf-8" },
+      body: payload,
+      signal: AbortSignal.timeout(25e3)
+    });
+  };
+  let res = await callStt(false);
+  if (res.status === 401 && keys.vertexSA) res = await callStt(true);
+  if (!res.ok) {
+    const errTxt = await res.text().catch(() => "");
+    throw Error(`Google Cloud STT (${res.status}): enable Cloud Speech-to-Text API in your GCP project. ${errTxt.slice(0, 140)}`);
+  }
+  const json = await res.json();
+  return (json.results || []).map((r) => r.alternatives?.[0]?.transcript || "").join(" ").replace(/\s+/g, " ").trim();
+}
 async function transcribeSpeech(base64Wav, hotwords, recogniser, isCaption = false) {
+  if (useGoogleTtsSpeech()) {
+    if (isCaption) return "";
+    try {
+      return await googleCloudListen(base64Wav, hotwords);
+    } catch (e) {
+      console.error("Google Cloud STT fallback:", e.message);
+    }
+  }
   if (useDeepgramSpeech()) {
     if (isCaption) return "";
     try {
@@ -26566,10 +26731,12 @@ async function transcribeSpeech(base64Wav, hotwords, recogniser, isCaption = fal
 function activeTextProvider() {
   const keys = getApiKeys();
   const pref = db.textProvider || "auto";
+  if (pref === "vertex" && keys.hasVertex) return "vertex";
   if (pref === "openai" && keys.openai) return "openai";
   if (pref === "gemini" && keys.gemini) return "gemini";
   if (pref === "chatgpt" && account?.sharing) return "chatgpt";
   if (account?.sharing) return "chatgpt";
+  if (keys.hasVertex) return "vertex";
   if (keys.openai) return "openai";
   if (keys.gemini) return "gemini";
   return "chatgpt";
@@ -26577,12 +26744,15 @@ function activeTextProvider() {
 function activeDebriefProvider() {
   const keys = getApiKeys();
   const pref = db.debriefProvider || "auto";
+  if (pref === "vertex" && keys.hasVertex) return "vertex";
   if (pref === "openai" && keys.openai) return "openai";
   if (pref === "gemini" && keys.gemini) return "gemini";
   if (pref === "chatgpt" && account?.sharing) return "chatgpt";
   const eng = voiceEngine();
+  if (eng === "vertex-live" && keys.hasVertex) return "vertex";
   if (eng === "openai-realtime" && keys.openai) return "openai";
   if (eng === "gemini-live" && keys.gemini) return "gemini";
+  if (keys.hasVertex) return "vertex";
   if (keys.openai) return "openai";
   if (keys.gemini) return "gemini";
   return "chatgpt";
@@ -26592,7 +26762,9 @@ function canStartStation() {
   const eng = voiceEngine();
   if (eng === "openai-realtime") return !!keys.openai;
   if (eng === "gemini-live") return !!keys.gemini;
+  if (eng === "vertex-live") return !!keys.vertexSA;
   const tp = activeTextProvider();
+  if (tp === "vertex") return keys.hasVertex;
   if (tp === "openai") return !!keys.openai;
   if (tp === "gemini") return !!keys.gemini;
   return !!(account?.sharing && db.creditCheck && modelList.some((m) => m.slug === db.model));
@@ -26600,9 +26772,143 @@ function canStartStation() {
 function canGenerateDebrief() {
   const keys = getApiKeys();
   const dp = activeDebriefProvider();
+  if (dp === "vertex") return keys.hasVertex;
   if (dp === "openai") return !!keys.openai;
   if (dp === "gemini") return !!keys.gemini;
   return !!(account?.sharing && db.creditCheck && modelList.some((m) => m.slug === db.model));
+}
+function assetKey(file) {
+  return String(file || "").replace(/[^a-zA-Z0-9._-]+/g, "_").replace(/\.md$/i, "") + ".json";
+}
+function loadCribSheet(file) {
+  try {
+    const p = import_node_path6.default.join(cribSheetsDir, assetKey(file));
+    if (!import_node_fs4.default.existsSync(p)) return null;
+    return JSON.parse(import_node_fs4.default.readFileSync(p, "utf8"));
+  } catch {
+    return null;
+  }
+}
+function loadPersonaOverlay(file) {
+  try {
+    const p = import_node_path6.default.join(personaDir, assetKey(file));
+    if (!import_node_fs4.default.existsSync(p)) return null;
+    return JSON.parse(import_node_fs4.default.readFileSync(p, "utf8"));
+  } catch {
+    return null;
+  }
+}
+function saveAssetJson(dir, file, obj) {
+  import_node_fs4.default.mkdirSync(dir, { recursive: true });
+  const p = import_node_path6.default.join(dir, assetKey(file));
+  const tmp = p + ".tmp";
+  import_node_fs4.default.writeFileSync(tmp, JSON.stringify(obj, null, 2), "utf8");
+  import_node_fs4.default.renameSync(tmp, p);
+}
+async function generateCaseAssetsForFile(file, { wantCrib = true, wantPersona = true, force = false } = {}) {
+  const c = bank.find((x) => x.file === file);
+  if (!c || !c.playable) throw Error("Playable case not found: " + file);
+  const keys = getApiKeys();
+  if (!keys.hasVertex) throw Error("Upload a GCP Service Account JSON or Vertex AI API key first.");
+  let schedText = "";
+  try {
+    const sched = markingSchedule(c);
+    schedText = (sched.criteria || []).map((k) => `[D${k.domain}] ${k.text}`).join("\n") + (sched.pitfalls?.length ? "\nPITFALLS:\n" + sched.pitfalls.map((p) => `- ${p.text}`).join("\n") : "");
+  } catch {
+  }
+  const out = { file: c.file, crib: "skipped", persona: "skipped" };
+  const ctrl = new AbortController();
+  if (wantPersona && (force || !loadPersonaOverlay(c.file))) {
+    const pPrompt = {
+      instructions: [
+        "You are a UK MRCGP SCA role-player director. Analyse this station actor brief and produce a compact, naturalistic acting guide so a live voice AI sounds like a real British NHS patient \u2014 NOT a textbook or AI.",
+        "RULES:",
+        "- NEVER invent or change any clinical fact, symptom, medication, dose, or timeline from the brief.",
+        "- Return ONLY valid JSON with these exact keys:",
+        "{",
+        '  "voiceTone": "<1 sentence: realistic UK register, emotional state, pacing, age/background feel>",',
+        '  "speechStyle": "<1 sentence: natural British colloquialisms, short-turn rhythm, realistic hesitations>",',
+        '  "withholdingRules": ["<exact fact/secret NOT to volunteer unless asked>", "..."],',
+        '  "pushbackTriggers": ["<what makes them sceptical, curt, or hesitant>", "..."],',
+        '  "warmUpTriggers": ["<what makes them feel heard and agree to a shared plan>", "..."]',
+        "}"
+      ].join("\n"),
+      input: `CASE: ${c.title}
+MODALITY: ${c.modality}
+
+ACTOR BRIEF:
+${c.actor}`
+    };
+    const raw = await vertexGenerateText("gemini-3.8-flash", pPrompt, ctrl.signal, { maxOutputTokens: 1024, thinkingBudget: 0, json: true });
+    const parsed = decodeLooseJson(raw);
+    const clean = {
+      file: c.file,
+      generatedAt: (/* @__PURE__ */ new Date()).toISOString(),
+      model: "gemini-3.8-flash",
+      voiceTone: String(parsed.voiceTone || "").trim(),
+      speechStyle: String(parsed.speechStyle || "").trim(),
+      withholdingRules: Array.isArray(parsed.withholdingRules) ? parsed.withholdingRules.map((x) => String(x).trim()).filter(Boolean).slice(0, 8) : [],
+      pushbackTriggers: Array.isArray(parsed.pushbackTriggers) ? parsed.pushbackTriggers.map((x) => String(x).trim()).filter(Boolean).slice(0, 5) : [],
+      warmUpTriggers: Array.isArray(parsed.warmUpTriggers) ? parsed.warmUpTriggers.map((x) => String(x).trim()).filter(Boolean).slice(0, 5) : []
+    };
+    saveAssetJson(personaDir, c.file, clean);
+    out.persona = "generated";
+  }
+  if (wantCrib && (force || !loadCribSheet(c.file))) {
+    const cPrompt = {
+      instructions: [
+        "You are a senior UK RCGP SCA Examiner creating a permanent, high-yield 1-page NICE/CKS Examiner Crib Sheet & Model GP Phrasing guide for a GP registrar.",
+        "RULES:",
+        "- Ground everything in current UK NICE / CKS / BNF guidance and the exact station marking schedule.",
+        "- Be crisp, scannable, practical, and exam-focused (no fluff).",
+        "- Return ONLY valid JSON with these exact keys:",
+        "{",
+        '  "headline": "<1-line clinical essence & exam trap>",',
+        '  "redFlags": ["<key red flag or must-not-miss differential>", "..."],',
+        '  "niceManagement": ["<concrete UK NICE/CKS step with first-line drug/dose/referral threshold/follow-up>", "..."],',
+        '  "modelPhrasing": {',
+        '    "openingAndIce": "<1-2 verbatim gold-standard GP sentences>",',
+        '    "explanation": "<1-2 verbatim patient-friendly explanation sentences>",',
+        '    "sharedPlan": "<1-2 verbatim shared management sentences>",',
+        '    "safetyNet": "<1-2 verbatim specific safety-netting sentences>"',
+        "  },",
+        '  "pitfalls": ["<common candidate failure to avoid>", "..."]',
+        "}"
+      ].join("\n"),
+      input: `CASE: ${c.title}
+
+CANDIDATE BRIEF:
+${c.brief}
+
+ACTOR BRIEF:
+${c.actor}
+
+MARKING SCHEDULE:
+${schedText}`
+    };
+    const raw = await vertexGenerateText("gemini-3.1-pro-preview", cPrompt, ctrl.signal, { maxOutputTokens: 4096, json: true });
+    const parsed = decodeLooseJson(raw);
+    const mp = parsed.modelPhrasing || {};
+    const clean = {
+      file: c.file,
+      title: c.title,
+      generatedAt: (/* @__PURE__ */ new Date()).toISOString(),
+      model: "gemini-3.1-pro-preview",
+      headline: String(parsed.headline || "").trim(),
+      redFlags: Array.isArray(parsed.redFlags) ? parsed.redFlags.map((x) => String(x).trim()).filter(Boolean).slice(0, 8) : [],
+      niceManagement: Array.isArray(parsed.niceManagement) ? parsed.niceManagement.map((x) => String(x).trim()).filter(Boolean).slice(0, 10) : [],
+      modelPhrasing: {
+        openingAndIce: String(mp.openingAndIce || "").trim(),
+        explanation: String(mp.explanation || "").trim(),
+        sharedPlan: String(mp.sharedPlan || "").trim(),
+        safetyNet: String(mp.safetyNet || "").trim()
+      },
+      pitfalls: Array.isArray(parsed.pitfalls) ? parsed.pitfalls.map((x) => String(x).trim()).filter(Boolean).slice(0, 8) : []
+    };
+    saveAssetJson(cribSheetsDir, c.file, clean);
+    out.crib = "generated";
+  }
+  return out;
 }
 function visible(s) {
   if (!s) return null;
@@ -26638,6 +26944,7 @@ function visible(s) {
     turns: s.turns.map((t) => ({ ...t, text: formatTurnText(t) })),
     report: s.report,
     caseReview,
+    cribSheet: s.stage === "ended" ? loadCribSheet(s.file) : null,
     usage: s.usage || null,
     tutor: s.stage === "ended" ? s.tutor || [] : [],
     latencies: s.latencies,
@@ -26662,7 +26969,7 @@ function state2() {
   const eng = voiceEngine();
   const tp = activeTextProvider();
   const dp = activeDebriefProvider();
-  const effectiveModels = tp === "openai" ? openaiModels : tp === "gemini" ? geminiModels : modelList;
+  const effectiveModels = tp === "vertex" ? DEFAULT_VERTEX_TEXT.map((slug) => ({ slug, displayName: slug })) : tp === "openai" ? openaiModels : tp === "gemini" ? geminiModels : modelList;
   const ready = canStartStation();
   return {
     appVersion,
@@ -26689,15 +26996,28 @@ function state2() {
     activeDebriefProvider: dp,
     realtimeModel: db.realtimeModel || openaiRealtimeModels[0] || DEFAULT_OPENAI_REALTIME[0],
     geminiLiveModel: db.geminiLiveModel || geminiLiveModels[0] || DEFAULT_GEMINI_LIVE[0],
+    vertexLiveModel: DEFAULT_VERTEX_LIVE.includes(db.vertexLiveModel) ? db.vertexLiveModel : DEFAULT_VERTEX_LIVE[0],
+    vertexLocation: vertexLocation(),
+    vertexLocations: VERTEX_LOCATIONS,
     debriefModel: db.debriefModel || "",
     openaiRealtimeModels: openaiRealtimeModels.length ? openaiRealtimeModels : DEFAULT_OPENAI_REALTIME,
     geminiLiveModels: geminiLiveModels.length ? geminiLiveModels : DEFAULT_GEMINI_LIVE,
+    vertexLiveModels: DEFAULT_VERTEX_LIVE,
+    vertexTextModels: DEFAULT_VERTEX_TEXT,
     openaiTextModels: openaiModels.map((m) => m.slug),
     geminiTextModels: geminiModels.map((m) => m.slug),
     hasOpenAIKey: !!keys.openai,
     hasGeminiKey: !!keys.gemini,
     hasDeepgramKey: !!keys.deepgram,
     hasGoogleTtsKey: !!keys.googleTts,
+    hasVertexSA: !!keys.vertexSA,
+    hasVertexApiKey: !!keys.vertexApiKey,
+    hasVertex: keys.hasVertex,
+    vertexProjectId: keys.vertexSA?.project_id || "",
+    vertexClientEmail: keys.vertexSA?.client_email || "",
+    vertexSASource: keys.vertexSASource,
+    vertexApiKeyHint: maskKey(keys.vertexApiKey),
+    vertexApiKeySource: keys.vertexApiKeySource,
     openaiKeyHint: maskKey(keys.openai),
     geminiKeyHint: maskKey(keys.gemini),
     deepgramKeyHint: maskKey(keys.deepgram),
@@ -26849,16 +27169,112 @@ async function geminiGenerateText(apiKey, model, opts, signal) {
   }
   return full;
 }
+async function vertexGenerateText(model, opts, signal, tuning = {}) {
+  const keys = getApiKeys();
+  const cleanModel = String(model || "gemini-2.5-flash").replace(/^models\//, "");
+  const contents = (Array.isArray(opts.input) ? opts.input : [{ role: "user", content: String(opts.input || "") }]).map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] }));
+  const generationConfig = {};
+  if (Number.isFinite(tuning.maxOutputTokens) && tuning.maxOutputTokens > 0) generationConfig.maxOutputTokens = tuning.maxOutputTokens;
+  if (tuning.json) generationConfig.responseMimeType = "application/json";
+  if (tuning.thinkingBudget === 0 && /flash/i.test(cleanModel)) {
+    generationConfig.thinkingConfig = { thinkingBudget: 0 };
+  }
+  const body = {
+    contents,
+    ...opts.instructions ? { systemInstruction: { parts: [{ text: opts.instructions }] } } : {},
+    ...Object.keys(generationConfig).length ? { generationConfig } : {}
+  };
+  const action = opts.onDelta ? "streamGenerateContent?alt=sse" : "generateContent";
+  const loc = vertexLocation();
+  const sendReq = async (forceRefresh = false) => {
+    if (keys.vertexSA) {
+      const token = await getVertexAccessToken(keys.vertexSA, forceRefresh);
+      const url = `https://aiplatform.googleapis.com/v1/projects/${encodeURIComponent(keys.vertexSA.project_id)}/locations/global/publishers/google/models/${encodeURIComponent(cleanModel)}:${action}`;
+      return fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(body),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(18e4)])
+      });
+    }
+    if (keys.vertexApiKey) {
+      const sep = action.includes("?") ? "&" : "?";
+      const url = `https://aiplatform.googleapis.com/v1/publishers/google/models/${encodeURIComponent(cleanModel)}:${action}${sep}key=${encodeURIComponent(keys.vertexApiKey)}`;
+      return fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(18e4)])
+      });
+    }
+    throw Error("Upload a GCP Service Account JSON or Vertex AI API key in Connection & audio first.");
+  };
+  let res = await sendReq(false);
+  if (res.status === 401 && keys.vertexSA) res = await sendReq(true);
+  if (res.status === 400 && body.generationConfig?.thinkingConfig) {
+    const errPeek = await res.text().catch(() => "");
+    if (/thinking/i.test(errPeek)) {
+      delete body.generationConfig.thinkingConfig;
+      res = await sendReq(false);
+    } else {
+      const err = Error(`Vertex AI error (400): ${errPeek.slice(0, 220)}`);
+      err.status = 400;
+      throw err;
+    }
+  }
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    const err = Error(`Vertex AI error (${res.status}): ${errText.slice(0, 220)}`);
+    err.status = res.status;
+    throw err;
+  }
+  if (!opts.onDelta) {
+    const json = await res.json();
+    const parts = json.candidates?.[0]?.content?.parts || [];
+    return parts.filter((p) => !p.thought).map((p) => p.text || "").join("");
+  }
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "", full = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    const lines = buf.split("\n");
+    buf = lines.pop() || "";
+    for (const line of lines) {
+      if (!line.startsWith("data:")) continue;
+      const payload = line.slice(5).trim();
+      if (!payload || payload === "[DONE]") continue;
+      try {
+        const chunk = JSON.parse(payload);
+        const parts = chunk.candidates?.[0]?.content?.parts || [];
+        for (const p of parts) {
+          if (p.text && !p.thought) {
+            full += p.text;
+            opts.onDelta(p.text);
+          }
+        }
+      } catch {
+      }
+    }
+  }
+  return full;
+}
 async function generate(s, opts, { forDebrief = false } = {}) {
   const keys = getApiKeys();
   const prov = forDebrief ? activeDebriefProvider() : activeTextProvider();
   let model = db.model;
   if (forDebrief) {
     if (db.debriefModel) model = db.debriefModel;
+    else if (prov === "vertex") model = "gemini-3.1-pro-preview";
     else if (prov === "openai") model = (openaiModels.find((m) => /^gpt-5(\.4)?$/i.test(m.slug)) || openaiModels.find((m) => /^gpt-4\.1$/i.test(m.slug)) || openaiModels[0])?.slug || "gpt-5.4";
     else if (prov === "gemini") model = (geminiModels.find((m) => /pro/i.test(m.slug)) || geminiModels[0])?.slug || "gemini-2.5-pro";
   }
-  if (prov === "openai") {
+  if (prov === "vertex") {
+    if (!keys.hasVertex) throw Error("Upload a GCP Service Account JSON or Vertex AI API key in Connection & audio.");
+    if (!model || !DEFAULT_VERTEX_TEXT.includes(model)) model = forDebrief ? "gemini-3.1-pro-preview" : "gemini-3.8-flash";
+  } else if (prov === "openai") {
     if (!keys.openai) throw Error("Add an OpenAI API key in Connection & audio.");
     if (!model) model = openaiModels[0]?.slug || "gpt-5.4-mini";
   } else if (prov === "gemini") {
@@ -26866,14 +27282,17 @@ async function generate(s, opts, { forDebrief = false } = {}) {
     if (!model) model = geminiModels[0]?.slug || "gemini-2.5-flash";
   } else {
     if (!db.creditCheck) throw Error("In Connection, check the ChatGPT usage controls and confirm your allowance setting.");
-    if (!account?.sharing || !modelList.some((m) => m.slug === model)) throw Error("Connect ChatGPT or add an OpenAI/Gemini API key in Connection & audio.");
+    if (!account?.sharing || !modelList.some((m) => m.slug === model)) throw Error("Connect ChatGPT or add a Vertex AI / OpenAI / Gemini credential in Connection & audio.");
   }
   if (activeCall) throw Error("A request is already running.");
   const ctrl = new AbortController();
   activeCall = ctrl;
   try {
     let text;
-    if (prov === "openai") {
+    if (prov === "vertex") {
+      const tuning = forDebrief ? { maxOutputTokens: 4096 } : { maxOutputTokens: 280, thinkingBudget: 0 };
+      text = await vertexGenerateText(model, opts, ctrl.signal, tuning);
+    } else if (prov === "openai") {
       const response = await streamResponse(keys.openai, { ...opts, model }, ctrl.signal);
       text = response.text;
     } else if (prov === "gemini") {
@@ -26947,6 +27366,7 @@ async function runIngestAI(rawText, providerPref, modalityPref, genderPref) {
   let prov = providerPref || "auto";
   if (prov === "auto") {
     if (account?.sharing && db.creditCheck && modelList.length) prov = "chatgpt";
+    else if (keys.hasVertex) prov = "vertex";
     else if (keys.openai) prov = "openai";
     else if (keys.gemini) prov = "gemini";
     else prov = "chatgpt";
@@ -27006,6 +27426,12 @@ async function runIngestAI(rawText, providerPref, modalityPref, genderPref) {
       const m = (openaiModels.find((x) => /mini/i.test(x.slug)) || openaiModels[0])?.slug || "gpt-5.4-mini";
       const r = await streamResponse(keys.openai, { ...prompt, model: m }, ctrl.signal);
       return { text: r.text, provider: "openai", model: m };
+    }
+    if (prov === "vertex") {
+      if (!keys.hasVertex) throw Error("Upload a GCP Service Account JSON or Vertex AI API key in Connection & audio first.");
+      const m = "gemini-3.8-flash";
+      const t = await vertexGenerateText(m, prompt, ctrl.signal, { maxOutputTokens: 4096 });
+      return { text: t, provider: "vertex", model: m };
     }
     if (prov === "gemini") {
       if (!keys.gemini) throw Error("Add a Gemini API key in Connection & audio first.");
@@ -27101,6 +27527,11 @@ ${reportSummary}`
       const r = await client.streamResponse({ ...prompt, model: m, signal: ctrl.signal });
       return { text: r.text.trim(), provider: "chatgpt", model: m };
     }
+    if (keys.hasVertex) {
+      const m = "gemini-3.8-flash";
+      const t = await vertexGenerateText(m, prompt, ctrl.signal, { maxOutputTokens: 500, thinkingBudget: 0 });
+      return { text: t.trim(), provider: "vertex", model: m };
+    }
     if (keys.openai) {
       const m = (openaiModels.find((x) => /mini/i.test(x.slug)) || openaiModels[0])?.slug || "gpt-5.4-mini";
       const r = await streamResponse(keys.openai, { ...prompt, model: m }, ctrl.signal);
@@ -27161,6 +27592,9 @@ Give one brief coaching nudge for right now:`
       const r = await client.streamResponse({ ...prompt, model: m, signal: ctrl.signal });
       return r.text.trim();
     }
+    if (keys.hasVertex && (prov === "vertex" || !keys.openai)) {
+      return (await vertexGenerateText("gemini-3.8-flash", prompt, ctrl.signal, { maxOutputTokens: 160, thinkingBudget: 0 })).trim();
+    }
     if (prov === "gemini" && keys.gemini) {
       const m = (geminiModels.find((x) => /flash/i.test(x.slug)) || geminiModels[0])?.slug || "gemini-2.5-flash";
       return (await geminiGenerateText(keys.gemini, m, prompt, ctrl.signal)).trim();
@@ -27198,6 +27632,16 @@ function buildRealtimeInstructions(s) {
     "",
     "ACTOR BRIEF\n" + performerBrief(c.actor)
   ];
+  const overlay = loadPersonaOverlay(s.file);
+  if (overlay) {
+    const ovLines = ["NATURALISTIC ACTING GUIDE (case-specific \u2014 stay 100% faithful to brief facts):"];
+    if (overlay.voiceTone) ovLines.push("- Voice & tone: " + overlay.voiceTone);
+    if (overlay.speechStyle) ovLines.push("- Speech rhythm: " + overlay.speechStyle);
+    if (overlay.withholdingRules?.length) ovLines.push("- Do NOT volunteer unless asked: " + overlay.withholdingRules.join("; "));
+    if (overlay.pushbackTriggers?.length) ovLines.push("- Push back if: " + overlay.pushbackTriggers.join("; "));
+    if (overlay.warmUpTriggers?.length) ovLines.push("- Warm up / agree if: " + overlay.warmUpTriggers.join("; "));
+    parts.push("", ovLines.join("\n"));
+  }
   if (s.turns.length) {
     const recap = s.turns.slice(-24).map((t) => `${t.role === "doctor" ? "GP" : "Patient"}: ${formatTurnText(t)}`).join("\n");
     parts.push("", "CONVERSATION SO FAR (resuming seamlessly after a brief pause \u2014 do NOT re-greet or repeat earlier answers unless asked):\n" + recap);
@@ -27347,6 +27791,21 @@ async function handle(op, a = {}) {
         if (a.googleTtsApiKey.trim()) cur.googleTtsApiKey = a.googleTtsApiKey.trim();
         else delete cur.googleTtsApiKey;
       }
+      if (typeof a.vertexApiKey === "string") {
+        if (a.vertexApiKey.trim()) cur.vertexApiKey = a.vertexApiKey.trim();
+        else delete cur.vertexApiKey;
+      }
+      if (typeof a.vertexServiceAccountJson === "string") {
+        if (a.vertexServiceAccountJson.trim()) {
+          const parsedSA = parseVertexServiceAccount(a.vertexServiceAccountJson);
+          cachedVertexToken = null;
+          await getVertexAccessToken(parsedSA, true);
+          cur.vertexServiceAccount = parsedSA;
+        } else {
+          delete cur.vertexServiceAccount;
+          cachedVertexToken = null;
+        }
+      }
       saveStoredKeys(cur);
       await accountState();
       return state2();
@@ -27383,14 +27842,16 @@ async function handle(op, a = {}) {
         else if (current()?.stage === "live" && voiceEngine() === "local" && !speech.caption.child) speech.caption.request({ warm: true }).catch(() => {
         });
       }
-      if (["local", "openai-realtime", "gemini-live"].includes(a.voiceEngine)) db.voiceEngine = a.voiceEngine;
+      if (["local", "openai-realtime", "gemini-live", "vertex-live"].includes(a.voiceEngine)) db.voiceEngine = a.voiceEngine;
       if (["auto", "google-tts", "deepgram", "local"].includes(a.speechBackend)) db.speechBackend = a.speechBackend;
+      if (VERTEX_LOCATIONS.includes(a.vertexLocation)) db.vertexLocation = a.vertexLocation;
+      if (DEFAULT_VERTEX_LIVE.includes(a.vertexLiveModel)) db.vertexLiveModel = a.vertexLiveModel;
       if (["relaxed", "balanced", "fast"].includes(a.turnPatience)) db.turnPatience = a.turnPatience;
       if (["near_field", "far_field", "off"].includes(a.noiseReduction)) db.noiseReduction = a.noiseReduction;
       if (typeof a.autoGreet === "boolean") db.autoGreet = a.autoGreet;
       if (typeof a.coachEnabled === "boolean") db.coachEnabled = a.coachEnabled;
-      if (["auto", "chatgpt", "openai", "gemini"].includes(a.textProvider)) db.textProvider = a.textProvider;
-      if (["auto", "chatgpt", "openai", "gemini"].includes(a.debriefProvider)) db.debriefProvider = a.debriefProvider;
+      if (["auto", "vertex", "chatgpt", "openai", "gemini"].includes(a.textProvider)) db.textProvider = a.textProvider;
+      if (["auto", "vertex", "chatgpt", "openai", "gemini"].includes(a.debriefProvider)) db.debriefProvider = a.debriefProvider;
       if (typeof a.realtimeModel === "string" && a.realtimeModel.trim()) db.realtimeModel = a.realtimeModel.trim();
       if (typeof a.geminiLiveModel === "string" && a.geminiLiveModel.trim()) db.geminiLiveModel = a.geminiLiveModel.trim();
       if (typeof a.debriefModel === "string") db.debriefModel = a.debriefModel.trim();
@@ -27820,6 +28281,16 @@ async function handle(op, a = {}) {
       const hotwords = s?.stage === "live" && s.id === a.id ? extractHotwords(lookup(s)) : null;
       return transcribeSpeech(a.data, hotwords, db.recogniser, false);
     }
+    case "generateCaseAssets": {
+      const targetFile = a.file || current()?.file;
+      if (!targetFile) throw Error("No case file specified.");
+      const res = await generateCaseAssetsForFile(targetFile, {
+        wantCrib: a.wantCrib !== false,
+        wantPersona: a.wantPersona !== false,
+        force: a.force === true
+      });
+      return { ...res, cribSheet: loadCribSheet(targetFile) };
+    }
     case "speak": {
       if (typeof a.text !== "string" || a.text.length > 1e3) throw Error("Voice input too long.");
       const s = current(), cached = firstVoice;
@@ -27911,8 +28382,9 @@ function attachGeminiLiveProxy(server) {
       socket.destroy();
       return;
     }
-    wss.handleUpgrade(req, socket, head, (clientWs) => {
+    wss.handleUpgrade(req, socket, head, async (clientWs) => {
       const sid = url.searchParams.get("id") || "";
+      const reqEngine = url.searchParams.get("engine") || "";
       const keys = getApiKeys();
       let s;
       try {
@@ -27922,26 +28394,51 @@ function attachGeminiLiveProxy(server) {
         clientWs.close();
         return;
       }
-      if (!keys.gemini) {
-        clientWs.send(JSON.stringify({ proxyError: "Add a Gemini API key in Connection & audio first." }));
-        clientWs.close();
-        return;
+      const useVertex = reqEngine === "vertex-live" || !reqEngine && (s.voiceEngine || voiceEngine()) === "vertex-live";
+      let upstreamUrl = "", upstreamHeaders = null, modelCandidates = [];
+      const loc = vertexLocation();
+      if (useVertex) {
+        if (!keys.vertexSA) {
+          clientWs.send(JSON.stringify({ proxyError: "Upload or paste your GCP Service Account JSON in Connection & audio to use Vertex AI Gemini Live." }));
+          clientWs.close();
+          return;
+        }
+        let token;
+        try {
+          token = await getVertexAccessToken(keys.vertexSA, false);
+        } catch (e) {
+          clientWs.send(JSON.stringify({ proxyError: e.message }));
+          clientWs.close();
+          return;
+        }
+        const primary = DEFAULT_VERTEX_LIVE.includes(db.vertexLiveModel) ? db.vertexLiveModel : DEFAULT_VERTEX_LIVE[0];
+        modelCandidates = [primary, ...DEFAULT_VERTEX_LIVE.filter((m) => m !== primary)];
+        upstreamUrl = `wss://${loc}-aiplatform.googleapis.com/ws/google.cloud.aiplatform.v1beta1.LlmBidiService/BidiGenerateContent`;
+        upstreamHeaders = { Authorization: `Bearer ${token}` };
+      } else {
+        if (!keys.gemini) {
+          clientWs.send(JSON.stringify({ proxyError: "Add a Gemini API key in Connection & audio first." }));
+          clientWs.close();
+          return;
+        }
+        const primary = (db.geminiLiveModel || geminiLiveModels[0] || DEFAULT_GEMINI_LIVE[0]).replace(/^models\//, "");
+        modelCandidates = [primary];
+        upstreamUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(keys.gemini)}`;
       }
-      const model = (db.geminiLiveModel || geminiLiveModels[0] || DEFAULT_GEMINI_LIVE[0]).replace(/^models\//, "");
       const voice = mapGeminiVoice(s.voice || lookup(s).voice);
       const instructions = buildRealtimeInstructions(s);
       const patience = ["relaxed", "balanced", "fast"].includes(db.turnPatience) ? db.turnPatience : "balanced";
       const autoGreet = db.autoGreet !== false && s.turns.length === 0;
-      const upstreamUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(keys.gemini)}`;
       liveGeminiSockets.add(clientWs);
       let upstream = null;
       let setupReady = false;
-      let triedFallback = false;
+      let triedMinimal = false;
+      let modelIdx = 0;
       const queued = [];
       const cleanup = () => {
         liveGeminiSockets.delete(clientWs);
         try {
-          if (upstream && (upstream.readyState === WebSocket.OPEN || upstream.readyState === WebSocket.CONNECTING)) upstream.close();
+          if (upstream && (upstream.readyState === import_ws.WebSocket.OPEN || upstream.readyState === import_ws.WebSocket.CONNECTING)) upstream.close();
         } catch {
         }
         try {
@@ -27950,11 +28447,17 @@ function attachGeminiLiveProxy(server) {
         }
       };
       const connectUpstream = (minimal = false) => {
-        const ws = new WebSocket(upstreamUrl);
+        const activeModel = modelCandidates[modelIdx] || modelCandidates[0];
+        const ws = upstreamHeaders ? new import_ws.WebSocket(upstreamUrl, { headers: upstreamHeaders }) : new import_ws.WebSocket(upstreamUrl);
         upstream = ws;
-        ws.addEventListener("open", () => {
+        ws.on("open", () => {
+          if (clientWs.readyState !== 1) {
+            ws.close();
+            return;
+          }
+          const modelPath = useVertex ? `projects/${keys.vertexSA.project_id}/locations/${loc}/publishers/google/models/${activeModel}` : `models/${activeModel}`;
           const setupObj = {
-            model: `models/${model}`,
+            model: modelPath,
             generationConfig: {
               responseModalities: ["AUDIO"],
               speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } }
@@ -27976,9 +28479,9 @@ function attachGeminiLiveProxy(server) {
           }
           ws.send(JSON.stringify({ setup: setupObj }));
         });
-        ws.addEventListener("message", async (ev) => {
+        ws.on("message", (raw) => {
           try {
-            const text = typeof ev.data === "string" ? ev.data : Buffer.from(await ev.data.arrayBuffer()).toString("utf8");
+            const text = typeof raw === "string" ? raw : Buffer.from(raw).toString("utf8");
             const parsed = JSON.parse(text);
             if (parsed.setupComplete) {
               setupReady = true;
@@ -27997,24 +28500,40 @@ function attachGeminiLiveProxy(server) {
           } catch {
           }
         });
-        ws.addEventListener("error", () => {
-          if (!setupReady && !triedFallback) {
-            triedFallback = true;
+        ws.on("error", (err) => {
+          if (ws !== upstream) return;
+          if (!setupReady && !triedMinimal) {
+            triedMinimal = true;
             connectUpstream(true);
             return;
           }
-          if (clientWs.readyState === 1) clientWs.send(JSON.stringify({ proxyError: "Gemini Live connection error. Check your Gemini API key and model selection." }));
+          if (!setupReady && modelIdx + 1 < modelCandidates.length) {
+            modelIdx++;
+            triedMinimal = false;
+            connectUpstream(false);
+            return;
+          }
+          const label = useVertex ? "Vertex AI Gemini Live" : "Gemini Live";
+          if (clientWs.readyState === 1) clientWs.send(JSON.stringify({ proxyError: `${label} connection error${err?.message ? ": " + err.message : ""}. Check credentials, region (${loc}), and Vertex AI API enablement.` }));
           cleanup();
         });
-        ws.addEventListener("close", (ev) => {
+        ws.on("close", (code, reasonBuf) => {
           if (ws !== upstream) return;
-          if (!setupReady && !triedFallback && (ev.code === 1007 || ev.code === 1008)) {
-            triedFallback = true;
+          const reason = reasonBuf ? reasonBuf.toString("utf8") : "";
+          if (!setupReady && !triedMinimal && (code === 1007 || code === 1008)) {
+            triedMinimal = true;
             connectUpstream(true);
             return;
           }
-          if (clientWs.readyState === 1 && ev.code !== 1e3) {
-            clientWs.send(JSON.stringify({ proxyError: `Gemini Live closed (${ev.code}${ev.reason ? ": " + ev.reason : ""}). Try another Gemini Live model in Connection & audio.` }));
+          if (!setupReady && modelIdx + 1 < modelCandidates.length && (code === 1007 || code === 1008)) {
+            modelIdx++;
+            triedMinimal = false;
+            connectUpstream(false);
+            return;
+          }
+          if (clientWs.readyState === 1 && code !== 1e3) {
+            const label = useVertex ? "Vertex AI Gemini Live" : "Gemini Live";
+            clientWs.send(JSON.stringify({ proxyError: `${label} closed (${code}${reason ? ": " + reason : ""}). Try switching model or region in Connection & audio.` }));
           }
           cleanup();
         });
@@ -28022,7 +28541,7 @@ function attachGeminiLiveProxy(server) {
       connectUpstream(false);
       clientWs.on("message", (raw) => {
         const msg = typeof raw === "string" ? raw : raw.toString("utf8");
-        if (setupReady && upstream?.readyState === WebSocket.OPEN) upstream.send(msg);
+        if (setupReady && upstream?.readyState === import_ws.WebSocket.OPEN) upstream.send(msg);
         else if (queued.length < 120) queued.push(msg);
       });
       clientWs.on("close", cleanup);
@@ -28138,7 +28657,7 @@ async function start() {
       const p = url.pathname;
       if ((req.method === "GET" || req.method === "HEAD") && p === "/health") {
         const keys = getApiKeys();
-        const body = JSON.stringify({ ok: true, version: appVersion, bank: bank.length, voiceEngine: voiceEngine(), speechBackend: activeSpeechBackendName(), connected: !!account?.sharing, hasOpenAIKey: !!keys.openai, hasGeminiKey: !!keys.gemini, hasDeepgramKey: !!keys.deepgram, hasGoogleTtsKey: !!keys.googleTts });
+        const body = JSON.stringify({ ok: true, version: appVersion, bank: bank.length, voiceEngine: voiceEngine(), speechBackend: activeSpeechBackendName(), connected: !!account?.sharing, hasOpenAIKey: !!keys.openai, hasGeminiKey: !!keys.gemini, hasDeepgramKey: !!keys.deepgram, hasGoogleTtsKey: !!keys.googleTts, hasVertexSA: !!keys.vertexSA, hasVertexApiKey: !!keys.vertexApiKey, vertexLocation: vertexLocation() });
         res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store", "Content-Length": Buffer.byteLength(body) });
         res.end(req.method === "HEAD" ? void 0 : body);
         return;

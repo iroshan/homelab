@@ -107,23 +107,32 @@
     card.id = 'cloudCard';
     card.innerHTML = `
       <div class="row"><h3>Voice engine &amp; cloud APIs</h3><b id="cloudStatus">Local</b></div>
-      <p>Switch anytime between free local Whisper/Kokoro, instant <strong>OpenAI Realtime (WebRTC)</strong>, or <strong>Google Gemini Live</strong>. API keys are saved AES-256-GCM encrypted on the server (or via <code>.env</code>).</p>
+      <p>Switch anytime between <strong>Vertex AI (uses your GCP Free Trial credits)</strong>, <strong>OpenAI Realtime (WebRTC)</strong>, <strong>Google AI Studio</strong>, or free local Whisper/Kokoro. Credentials are saved AES-256-GCM encrypted on the server.</p>
       <label for="voiceEngine">Live consultation voice engine</label>
       <select id="voiceEngine">
-        <option value="local">ChatGPT / Text LLM + Deepgram or Local Speech ($0 out-of-pocket)</option>
+        <option value="local">ChatGPT / Text LLM + Google HD / Deepgram / Local Speech ($0 out-of-pocket)</option>
+        <option value="vertex-live">Vertex AI Gemini Live (Uses £228.80 GCP Free Trial Credits · native audio)</option>
         <option value="openai-realtime">OpenAI Realtime Voice (WebRTC · ~300–600 ms phone call)</option>
-        <option value="gemini-live">Google Gemini Live Voice (WebSocket · native audio)</option>
+        <option value="gemini-live">Google AI Studio Gemini Live (WebSocket · Developer Program credits)</option>
       </select>
       <label for="speechBackend">Speech engine (for ChatGPT stations &amp; AI Voice Tutor)</label>
       <select id="speechBackend">
-        <option value="auto">Auto · Google Cloud HD TTS (if key set) → Deepgram → Local Kokoro</option>
-        <option value="google-tts">Google Cloud TTS (Chirp 3 HD UK · uses GCP Free Credits)</option>
+        <option value="auto">Auto · Google Cloud STT + HD TTS (if GCP SA/key set) → Deepgram → Local</option>
+        <option value="google-tts">Google Cloud Speech-to-Text + Chirp 3 HD UK TTS (Uses GCP Free Credits)</option>
         <option value="deepgram">Deepgram Nova-3 STT + Aura-2 UK TTS (~7× faster, uses credits)</option>
         <option value="local">Local Whisper + Kokoro on server (offline)</option>
       </select>
+      <label for="vertexLiveModel">Vertex AI Live voice model (GCP Free Credits)</label>
+      <select id="vertexLiveModel"></select>
+      <label for="vertexLocation">Vertex AI region (EU/US supported Live regions)</label>
+      <select id="vertexLocation">
+        <option value="europe-west4">europe-west4 · Netherlands (closest supported EU region to UK)</option>
+        <option value="europe-west1">europe-west1 · Belgium (EU)</option>
+        <option value="us-central1">us-central1 · Iowa (US — widest model availability)</option>
+      </select>
       <label for="realtimeModel">OpenAI Realtime voice model</label>
       <select id="realtimeModel"></select>
-      <label for="geminiLiveModel">Gemini Live voice model</label>
+      <label for="geminiLiveModel">Google AI Studio Gemini Live model</label>
       <select id="geminiLiveModel"></select>
       <label for="turnPatience">Live turn patience (pause tolerance while thinking)</label>
       <select id="turnPatience">
@@ -138,26 +147,36 @@
         <option value="off">Off · standard browser microphone only</option>
       </select>
       <label class="check" style="margin-top:10px"><input type="checkbox" id="autoGreet" checked> Patient answers the call first (“Hello, doctor.”) on connect</label>
-      <label for="debriefProvider">Examiner debrief (v3 RCGP feedback) provider</label>
+      <label for="debriefProvider">Examiner debrief (v4 RCGP feedback) provider</label>
       <select id="debriefProvider">
-        <option value="auto">Auto (match active API key / ChatGPT)</option>
-        <option value="openai">OpenAI API (recommended flagship: gpt-5.4 / gpt-5)</option>
-        <option value="gemini">Google Gemini API (gemini-2.5-pro / latest Pro)</option>
-        <option value="chatgpt">ChatGPT Subscription</option>
+        <option value="auto">Auto (prefers Vertex AI GCP credits if configured, else active key)</option>
+        <option value="vertex">Vertex AI Gemini (Uses £228.80 GCP Free Trial Credits · gemini-2.5-pro)</option>
+        <option value="openai">OpenAI API (flagship: gpt-5.4 / gpt-5)</option>
+        <option value="gemini">Google AI Studio Gemini API (gemini-2.5-pro)</option>
+        <option value="chatgpt">ChatGPT Subscription ($0 extra)</option>
       </select>
       <label for="debriefModel">Examiner debrief model (optional override)</label>
       <select id="debriefModel"></select>
       <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
+        <div class="row">
+          <label for="vertexSaInput" style="margin:0">GCP Service Account JSON (unlocks Vertex AI Live + Vertex Pro/Flash + Google Cloud STT &amp; HD TTS) <span id="vertexSaBadge" style="font-weight:400;opacity:.75"></span></label>
+          <label class="file-pick">Load .json file<input type="file" id="vertexSaFile" accept=".json,application/json" hidden></label>
+        </div>
+        <textarea id="vertexSaInput" rows="3" placeholder='Paste GCP Service Account JSON ({"type":"service_account",...}) or click Load .json file above…' style="margin-top:6px;font-family:ui-monospace,monospace;font-size:12px"></textarea>
+        <label for="vertexApiKeyInput">Vertex AI Express API key (optional text-only alternative if no Service Account) <span id="vertexApiKeyBadge" style="font-weight:400;opacity:.75"></span></label>
+        <div class="row"><input id="vertexApiKeyInput" type="password" autocomplete="off" placeholder="AQ.… or AIza… (optional; Service Account JSON covers everything)"></div>
         <label for="openaiKeyInput">OpenAI API key <span id="openaiKeyBadge" style="font-weight:400;opacity:.75"></span></label>
         <div class="row"><input id="openaiKeyInput" type="password" autocomplete="off" placeholder="sk-… (leave blank to keep current)"></div>
-        <label for="geminiKeyInput">Google Gemini API key <span id="geminiKeyBadge" style="font-weight:400;opacity:.75"></span></label>
+        <label for="geminiKeyInput">Google AI Studio Gemini API key <span id="geminiKeyBadge" style="font-weight:400;opacity:.75"></span></label>
         <div class="row"><input id="geminiKeyInput" type="password" autocomplete="off" placeholder="AIza… (leave blank to keep current)"></div>
         <label for="deepgramKeyInput">Deepgram API key <span id="deepgramKeyBadge" style="font-weight:400;opacity:.75"></span></label>
         <div class="row"><input id="deepgramKeyInput" type="password" autocomplete="off" placeholder="Paste Deepgram key for fast Nova-3 STT + Aura-2 UK TTS…"></div>
-        <label for="googleTtsKeyInput">Google Cloud TTS API key (for Chirp 3 HD UK voices · GCP Free Credits) <span id="googleTtsKeyBadge" style="font-weight:400;opacity:.75"></span></label>
-        <div class="row"><input id="googleTtsKeyInput" type="password" autocomplete="off" placeholder="AIza… (from your GCP Free Trial project with Cloud Text-to-Speech API enabled)"></div>
+        <label for="googleTtsKeyInput">Google Cloud Speech &amp; TTS API key (optional — Service Account JSON above already covers both) <span id="googleTtsKeyBadge" style="font-weight:400;opacity:.75"></span></label>
+        <div class="row"><input id="googleTtsKeyInput" type="password" autocomplete="off" placeholder="AIza… (only needed if not using a GCP Service Account JSON)"></div>
         <div class="actions">
-          <button type="button" id="saveKeys" class="primary">Save API keys</button>
+          <button type="button" id="saveKeys" class="primary">Save credentials</button>
+          <button type="button" id="clearVertexSA" class="quiet">Clear GCP Service Account</button>
+          <button type="button" id="clearVertexApiKey" class="quiet">Clear Vertex key</button>
           <button type="button" id="clearOpenAIKey" class="quiet">Clear OpenAI key</button>
           <button type="button" id="clearGeminiKey" class="quiet">Clear Gemini key</button>
           <button type="button" id="clearDeepgramKey" class="quiet">Clear Deepgram key</button>
@@ -178,6 +197,8 @@
     };
     $('voiceEngine').onchange = () => applySetting({ voiceEngine: $('voiceEngine').value });
     $('speechBackend').onchange = () => applySetting({ speechBackend: $('speechBackend').value });
+    if ($('vertexLiveModel')) $('vertexLiveModel').onchange = () => applySetting({ vertexLiveModel: $('vertexLiveModel').value });
+    if ($('vertexLocation')) $('vertexLocation').onchange = () => applySetting({ vertexLocation: $('vertexLocation').value });
     $('realtimeModel').onchange = () => applySetting({ realtimeModel: $('realtimeModel').value });
     $('geminiLiveModel').onchange = () => applySetting({ geminiLiveModel: $('geminiLiveModel').value });
     $('turnPatience').onchange = () => applySetting({ turnPatience: $('turnPatience').value });
@@ -186,31 +207,65 @@
     $('debriefProvider').onchange = () => applySetting({ debriefProvider: $('debriefProvider').value, debriefModel: '' });
     $('debriefModel').onchange = () => applySetting({ debriefModel: $('debriefModel').value });
 
+    if ($('vertexSaFile')) {
+      $('vertexSaFile').onchange = async () => {
+        const f = $('vertexSaFile').files?.[0];
+        if (!f) return;
+        try {
+          $('vertexSaInput').value = await f.text();
+          $('keysMsg').textContent = `Loaded ${f.name} — click Save credentials to verify and encrypt on server.`;
+        } catch (e) { $('keysMsg').textContent = e.message; }
+        $('vertexSaFile').value = '';
+      };
+    }
+
     $('saveKeys').onclick = async () => {
       const btn = $('saveKeys');
       btn.disabled = true;
-      $('keysMsg').textContent = 'Saving keys and checking available models…';
+      $('keysMsg').textContent = 'Verifying and saving credentials encrypted on server…';
       try {
         const payload = {};
+        const sa = $('vertexSaInput')?.value.trim() || '';
+        const vk = $('vertexApiKeyInput')?.value.trim() || '';
         const oa = $('openaiKeyInput').value.trim();
         const gm = $('geminiKeyInput').value.trim();
         const dg = $('deepgramKeyInput').value.trim();
         const gt = $('googleTtsKeyInput')?.value.trim() || '';
+        if (sa) payload.vertexServiceAccountJson = sa;
+        if (vk) payload.vertexApiKey = vk;
         if (oa) payload.openaiApiKey = oa;
         if (gm) payload.geminiApiKey = gm;
         if (dg) payload.deepgramApiKey = dg;
         if (gt) payload.googleTtsApiKey = gt;
-        if (!oa && !gm && !dg && !gt) { $('keysMsg').textContent = 'Paste an OpenAI, Gemini, Deepgram, or Google Cloud TTS API key first.'; return; }
+        if (!sa && !vk && !oa && !gm && !dg && !gt) { $('keysMsg').textContent = 'Paste a GCP Service Account JSON or API key first.'; return; }
         const next = await call('saveKeys', payload);
+        if ($('vertexSaInput')) $('vertexSaInput').value = '';
+        if ($('vertexApiKeyInput')) $('vertexApiKeyInput').value = '';
         $('openaiKeyInput').value = '';
         $('geminiKeyInput').value = '';
         $('deepgramKeyInput').value = '';
         if ($('googleTtsKeyInput')) $('googleTtsKeyInput').value = '';
-        $('keysMsg').textContent = 'Saved encrypted on server and refreshed model list.';
+        $('keysMsg').textContent = sa
+          ? 'GCP Service Account verified (OAuth token OK) and saved encrypted on server.'
+          : 'Saved encrypted on server and refreshed model list.';
         if (typeof render === 'function') render(next);
       } catch (e) {
         $('keysMsg').textContent = e.message;
       } finally { btn.disabled = false; }
+    };
+    if ($('clearVertexSA')) $('clearVertexSA').onclick = async () => {
+      try {
+        const next = await call('saveKeys', { vertexServiceAccountJson: '' });
+        $('keysMsg').textContent = 'Cleared saved GCP Service Account.';
+        if (typeof render === 'function') render(next);
+      } catch (e) { $('keysMsg').textContent = e.message; }
+    };
+    if ($('clearVertexApiKey')) $('clearVertexApiKey').onclick = async () => {
+      try {
+        const next = await call('saveKeys', { vertexApiKey: '' });
+        $('keysMsg').textContent = 'Cleared saved Vertex AI API key.';
+        if (typeof render === 'function') render(next);
+      } catch (e) { $('keysMsg').textContent = e.message; }
     };
     $('clearOpenAIKey').onclick = async () => {
       try {
@@ -266,15 +321,18 @@
     $('voiceEngine').value = eng;
     const statusMap = {
       'local': st.activeSpeechBackend === 'google-tts'
-        ? 'Google Cloud Chirp 3 HD UK TTS active'
+        ? 'Google Cloud STT + Chirp 3 HD UK TTS active'
         : st.activeSpeechBackend === 'deepgram'
         ? 'Deepgram Nova-3 + Aura-2 UK active'
         : 'Local Whisper + Kokoro',
+      'vertex-live': st.hasVertexSA ? `Vertex AI Live ready (${st.vertexProjectId} · ${st.vertexLocation})` : 'Needs GCP Service Account JSON',
       'openai-realtime': st.hasOpenAIKey ? 'OpenAI Realtime ready' : 'Needs OpenAI API key',
       'gemini-live': st.hasGeminiKey ? 'Gemini Live ready' : 'Needs Gemini API key',
     };
     $('cloudStatus').textContent = statusMap[eng] || eng;
     if ($('speechBackend')) $('speechBackend').value = st.speechBackend || 'auto';
+    fillSelect($('vertexLiveModel'), st.vertexLiveModels || [], st.vertexLiveModel);
+    if ($('vertexLocation')) $('vertexLocation').value = st.vertexLocation || 'europe-west4';
     fillSelect($('realtimeModel'), st.openaiRealtimeModels || [], st.realtimeModel);
     fillSelect($('geminiLiveModel'), st.geminiLiveModels || [], st.geminiLiveModel);
     if ($('turnPatience')) $('turnPatience').value = st.turnPatience || 'balanced';
@@ -282,14 +340,19 @@
     if ($('autoGreet')) $('autoGreet').checked = st.autoGreet !== false;
     $('debriefProvider').value = st.debriefProvider || 'auto';
     const dp = st.activeDebriefProvider || 'chatgpt';
-    const debriefPool = dp === 'openai' ? (st.openaiTextModels || [])
+    const debriefPool = dp === 'vertex' ? (st.vertexTextModels || [])
+      : dp === 'openai' ? (st.openaiTextModels || [])
       : dp === 'gemini' ? (st.geminiTextModels || [])
       : (st.models || []);
-    fillSelect($('debriefModel'), debriefPool, st.debriefModel || '', `Auto (${dp === 'openai' ? 'Flagship OpenAI' : dp === 'gemini' ? 'Flagship Gemini' : 'Active model'})`);
+    fillSelect($('debriefModel'), debriefPool, st.debriefModel || '', `Auto (${dp === 'vertex' ? 'Vertex gemini-2.5-pro' : dp === 'openai' ? 'Flagship OpenAI' : dp === 'gemini' ? 'Flagship Gemini' : 'Active model'})`);
+    if ($('vertexSaBadge')) $('vertexSaBadge').textContent = st.hasVertexSA ? `· ${st.vertexProjectId} (${st.vertexClientEmail})` : '· not set';
+    if ($('vertexApiKeyBadge')) $('vertexApiKeyBadge').textContent = st.hasVertexApiKey ? `· ${st.vertexApiKeyHint} (${st.vertexApiKeySource})` : '· not set';
     $('openaiKeyBadge').textContent = st.hasOpenAIKey ? `· ${st.openaiKeyHint} (${st.openaiKeySource})` : '· not set';
     $('geminiKeyBadge').textContent = st.hasGeminiKey ? `· ${st.geminiKeyHint} (${st.geminiKeySource})` : '· not set';
     $('deepgramKeyBadge').textContent = st.hasDeepgramKey ? `· ${st.deepgramKeyHint} (${st.deepgramKeySource})` : '· not set';
-    if ($('googleTtsKeyBadge')) $('googleTtsKeyBadge').textContent = st.hasGoogleTtsKey ? `· ${st.googleTtsKeyHint} (${st.googleTtsKeySource})` : '· not set';
+    if ($('googleTtsKeyBadge')) $('googleTtsKeyBadge').textContent = st.hasGoogleTtsKey ? `· ${st.googleTtsKeyHint} (${st.googleTtsKeySource})` : (st.hasVertexSA ? '· covered by GCP Service Account' : '· not set');
+    if ($('clearVertexSA')) $('clearVertexSA').hidden = st.vertexSASource !== 'saved';
+    if ($('clearVertexApiKey')) $('clearVertexApiKey').hidden = st.vertexApiKeySource !== 'saved';
     $('clearOpenAIKey').hidden = st.openaiKeySource !== 'saved';
     $('clearGeminiKey').hidden = st.geminiKeySource !== 'saved';
     $('clearDeepgramKey').hidden = st.deepgramKeySource !== 'saved';
@@ -480,8 +543,9 @@
     };
   }
 
-  async function startGeminiLive(station, hooks) {
-    hooks.setStatus('Connecting Google Gemini Live…', 'Connecting…');
+  async function startGeminiLive(station, hooks, engine = 'gemini-live') {
+    const isVertex = engine === 'vertex-live';
+    hooks.setStatus(isVertex ? 'Connecting Vertex AI Gemini Live…' : 'Connecting Google Gemini Live…', 'Connecting…');
     const rawStream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
     });
@@ -520,7 +584,7 @@
     };
 
     const wsProto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(`${wsProto}//${location.host}/ws/gemini-live?id=${encodeURIComponent(station.id)}`);
+    const ws = new WebSocket(`${wsProto}//${location.host}/ws/gemini-live?id=${encodeURIComponent(station.id)}&engine=${encodeURIComponent(engine)}`);
 
     let doctorBuf = '';
     let patientBuf = '';
@@ -592,7 +656,13 @@
         }
         if (msg.setupComplete && !settled) {
           settled = true; clearTimeout(timer);
-          hooks.setStatus(`Live call · Gemini Live (${latestState?.geminiLiveModel || 'native audio'}) — just speak naturally`, 'Live · Gemini');
+          const liveModelLabel = isVertex ? (latestState?.vertexLiveModel || 'gemini-3.8-live') : (latestState?.geminiLiveModel || 'native audio');
+          hooks.setStatus(
+            isVertex
+              ? `Live call · Vertex AI (${liveModelLabel} · ${latestState?.vertexLocation || 'europe-west4'}) — just speak naturally`
+              : `Live call · Gemini Live (${liveModelLabel}) — just speak naturally`,
+            isVertex ? 'Live · Vertex AI' : 'Live · Gemini'
+          );
           resolve();
           return;
         }
@@ -611,7 +681,9 @@
           if (!outAudio && !outText && um.responseTokenCount) outAudio = Number(um.responseTokenCount);
           if (inAudio || inText || outAudio || outText) {
             call('realtimeUsage', {
-              id: station.id, engine: 'gemini-live', model: latestState?.geminiLiveModel || 'gemini-3.8-live',
+              id: station.id,
+              engine: isVertex ? 'vertex-live' : 'gemini-live',
+              model: isVertex ? (latestState?.vertexLiveModel || 'gemini-3.8-live') : (latestState?.geminiLiveModel || 'gemini-3.8-live'),
               inputAudioTokens: inAudio, inputTextTokens: inText,
               outputAudioTokens: outAudio, outputTextTokens: outText,
             }).catch(() => {});
@@ -685,7 +757,7 @@
     hooks.attachMic?.(stream);
 
     return {
-      engine: 'gemini-live',
+      engine: isVertex ? 'vertex-live' : 'gemini-live',
       stream,
       interrupt() {
         stopPlayback();
@@ -743,13 +815,13 @@
     renderSetup,
     isRealtimeMode(st) {
       const eng = st?.current?.stage === 'live' ? (st.current.voiceEngine || st.voiceEngine) : st?.voiceEngine;
-      return eng === 'openai-realtime' || eng === 'gemini-live';
+      return eng === 'openai-realtime' || eng === 'gemini-live' || eng === 'vertex-live';
     },
     isActive() { return !!active; },
     async start(station, engine, hooks) {
       this.stop();
-      const ctrl = engine === 'gemini-live'
-        ? await startGeminiLive(station, hooks)
+      const ctrl = (engine === 'gemini-live' || engine === 'vertex-live')
+        ? await startGeminiLive(station, hooks, engine)
         : await startOpenAIRealtime(station, hooks);
       active = ctrl;
       return ctrl;

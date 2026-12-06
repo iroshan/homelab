@@ -454,6 +454,55 @@ function renderFullCase(s){
   if(!box||!body)return;
   if(s.stage!=='ended'||!s.caseReview){box.hidden=true;body.replaceChildren();return;}
   box.hidden=false;body.replaceChildren();
+  // NICE / CKS 1-Page Examiner Crib Sheet & Model GP Phrasing (permanent study asset)
+  const cribWrap=document.createElement('div');
+  cribWrap.className='crib-sheet';
+  cribWrap.style.cssText='margin:0 0 18px;padding:14px 16px;border:1px solid var(--border);border-radius:12px;background:var(--surface-2,rgba(127,127,127,.06))';
+  if(s.cribSheet){
+    const cs=s.cribSheet;
+    cribWrap.append(node('h4','NICE / CKS 1-Page Examiner Crib Sheet & Model GP Phrasing'));
+    if(cs.headline){const p=node('p',cs.headline);p.style.fontWeight='600';cribWrap.append(p);}
+    const addList=(heading,items)=>{
+      if(!items?.length)return;
+      cribWrap.append(node('h5',heading));
+      const ul=document.createElement('ul');
+      for(const item of items)ul.append(node('li',item));
+      cribWrap.append(ul);
+    };
+    addList('Key red flags & differentials',cs.redFlags);
+    addList('UK NICE / CKS clinical management',cs.niceManagement);
+    const mp=cs.modelPhrasing||{};
+    const phrases=[
+      ['Opening & ICE',mp.openingAndIce],
+      ['Patient-friendly explanation',mp.explanation],
+      ['Shared management plan',mp.sharedPlan],
+      ['Specific safety-netting',mp.safetyNet],
+    ].filter(([,v])=>v);
+    if(phrases.length){
+      cribWrap.append(node('h5','Model GP phrasing (verbatim examples)'));
+      const ul=document.createElement('ul');
+      for(const [k,v] of phrases){
+        const li=document.createElement('li');
+        li.append(node('strong',k+': '),document.createTextNode(`“${v}”`));
+        ul.append(li);
+      }
+      cribWrap.append(ul);
+    }
+    addList('Common examiner pitfalls',cs.pitfalls);
+  }else if(state?.hasVertex){
+    cribWrap.append(node('h4','NICE / CKS Examiner Crib Sheet'));
+    const btn=node('button','Generate NICE / CKS crib sheet (GCP Credits)');
+    btn.type='button';btn.className='quiet';
+    btn.onclick=async()=>{
+      btn.disabled=true;btn.textContent='Generating via Vertex AI Pro…';
+      try{
+        const r=await call('generateCaseAssets',{file:s.file,wantCrib:true,wantPersona:true});
+        if(state?.current?.id===s.id){state.current.cribSheet=r.cribSheet;renderFullCase(state.current);}
+      }catch(e){warn(e.message);btn.disabled=false;btn.textContent='Generate NICE / CKS crib sheet (GCP Credits)';}
+    };
+    cribWrap.append(btn);
+  }
+  if(cribWrap.childNodes.length)body.append(cribWrap);
   const domains=['Domain 1 · Data gathering & diagnosis','Domain 2 · Clinical management & medical complexity','Domain 3 · Relating to others'];
   for(const [i,title] of domains.entries()){
     const items=(s.caseReview.criteria||[]).filter(k=>k.domain===i+1);
@@ -662,8 +711,8 @@ function render(next){
     }
     if($('enginePill')){
       const eng=s.stage==='live'?(s.voiceEngine||state.voiceEngine):state.voiceEngine;
-      const localLabel=state.activeSpeechBackend==='deepgram'?'Deepgram + ChatGPT':'Local speech';
-      const engMap={'openai-realtime':'OpenAI Realtime','gemini-live':'Gemini Live','local':localLabel};
+      const localLabel=state.activeSpeechBackend==='google-tts'?'Google Cloud Speech + ChatGPT':state.activeSpeechBackend==='deepgram'?'Deepgram + ChatGPT':'Local speech';
+      const engMap={'openai-realtime':'OpenAI Realtime','vertex-live':'Vertex AI Live (GCP)','gemini-live':'Gemini Live','local':localLabel};
       if(eng&&engMap[eng]){$('enginePill').textContent=engMap[eng];$('enginePill').hidden=false;}
       else $('enginePill').hidden=true;
     }
@@ -683,7 +732,7 @@ function render(next){
     }
     $('startbox').hidden=!['brief','paused'].includes(s.stage);$('livebox').hidden=!live;
     const readyToBegin=typeof state.canBegin==='boolean'?state.canBegin:(state.connected&&state.creditCheck&&!!state.models.length);
-    const engLabel=state.voiceEngine==='openai-realtime'?'OpenAI Realtime Voice (WebRTC)':state.voiceEngine==='gemini-live'?'Google Gemini Live Voice':'Local speech';
+    const engLabel=state.voiceEngine==='openai-realtime'?'OpenAI Realtime Voice (WebRTC)':state.voiceEngine==='vertex-live'?'Vertex AI Gemini Live (GCP Credits)':state.voiceEngine==='gemini-live'?'Google Gemini Live Voice':'Local speech';
     $('ready').textContent=readyToBegin?`Engine: ${engLabel}. The timer begins when you start.`:'Configure your selected voice engine / API key (or ChatGPT plan) in Connection & audio before starting.';
     $('stationlength').hidden=s.stage!=='brief';
     if($('picker'))$('picker').hidden=s.stage!=='brief';
