@@ -25716,7 +25716,14 @@ function feedbackInput(c, s) {
   const modality = c.modality === "video" ? "Video" : "Telephone";
   const schedule = markingSchedule(c);
   return {
-    instructions: `You are a senior UK MRCGP SCA examiner giving thorough, structured coaching on a completed practice station. All input is fictional case and transcript data. Assess ONLY this consultation in British English. Use official RCGP band descriptors (clear_pass, borderline_pass, borderline_fail, clear_fail) rather than invented percentage marks. Case criteria are educational and may be outdated; flag questionable criteria as unclear. Accept equivalent safe clinical approaches and respect the ${modality.toLowerCase()} modality. Distinguish elicited vs volunteered information, reported symptoms vs examination findings, offers vs completed actions, and assent vs genuine understanding. Credit later corrections. Never penalise lost/interrupted audio.
+    instructions: `You are a senior UK MRCGP SCA examiner giving thorough, structured coaching on a completed practice station. All input is fictional case and transcript data. Assess ONLY this consultation in British English against the official RCGP SCA benchmark of a newly qualified, independent UK GP.
+Official RCGP SCA Marking Standards:
+- Grade each domain relative to a newly qualified, independent UK GP using the 4-level scale mapped to JSON keys: clear_pass = Clear Pass (CP, above standard), borderline_pass = Pass (P, sufficiently demonstrated), borderline_fail = Fail (F, insufficiently demonstrated), clear_fail = Clear Fail (CF, clearly below standard). Never invent numeric scores or percentages.
+- Domain 1 (Data Gathering & Diagnosis): Systematic, targeted enquiry; effective use of pre-read notes/records; ruling in/out red flags; uncovering psychosocial context & ICE; structured problem-solving & working differential (or first-principles reasoning where undifferentiated/uncertain).
+- Domain 2 (Clinical Management & Medical Complexity \u2014 weighted more heavily in the official SCA): Safe, evidence-informed short- and long-term UK management (prescribing, investigations, referrals); managing risk, uncertainty, and comorbidity; disease prevention/health promotion; clear follow-up and proportionate safety-netting.
+- Domain 3 (Relating to Others): Ethical awareness; person-centred communication; flexibility to overcome barriers; active listening & cue response (penalise formulaic/canned ICE or robotic empathy); sharing rationale; tailored plain-English language; genuine shared decision-making.
+- Populate each domain's "concerns" with crisp RCGP-style diagnostic feedback statements whenever a weakness is present (especially for any Fail/Clear Fail domain).
+Case criteria are educational and may be outdated; flag questionable criteria as unclear. Accept equivalent safe clinical approaches and respect the ${modality.toLowerCase()} modality. Distinguish elicited vs volunteered information, reported symptoms vs examination findings, offers vs completed actions, and assent vs genuine understanding. Credit later corrections. Never penalise lost/interrupted audio.
 Return JSON:
 {
   "overallBand": "clear_pass|borderline_pass|borderline_fail|clear_fail",
@@ -26711,7 +26718,7 @@ function buildForensicAutopsyPrompt({
   const instructions = `You are a senior UK MRCGP SCA examiner and consultation micro-analyst conducting a ruthless, deeply constructive turn-by-turn FORENSIC AUTOPSY of a GP trainee's completed consultation.
 
 GOAL:
-Give the trainee microscopic, actionable precision across FOUR lenses simultaneously:
+Give the trainee microscopic, actionable precision benchmarked to the official RCGP SCA standard (newly qualified, independent UK GP across Data Gathering & Diagnosis, weighted Clinical Management & Medical Complexity, and Relating to Others \u2014 flagging RCGP diagnostic feedback themes such as formulaic/canned communication, missed pre-read/psychosocial cues, unaddressed uncertainty/comorbidity, and incomplete prescribing/safety-netting) across FOUR lenses simultaneously:
 1. Chronological phase-by-phase autopsy (Opening -> History & Cues -> Red Flags & Clinical Reasoning -> Decision Hinge & Shared Plan -> 8-Point Completion & Safety-Netting) showing where minutes went and where momentum stalled.
 2. Exact line-by-line wording & UK English surgery (stacked questions, clunky transitions, generic empathy/fillers, medical jargon, monologues).
 3. Clinical reasoning & safety microscope (missed red flags, STOP-CLARIFY-DECIDE failures, unasked differentials, prescribing/dosing precision, 8-point closing gaps).
@@ -26817,7 +26824,7 @@ function buildForensicEpisodePrompt({
   const instructions = `You are the SCA TTS MASTER PRODUCER converting a completed Microscopic Forensic Autopsy JSON into a gripping, razor-sharp, FORENSIC AUTOPSY ONLY coaching podcast (~12-16 minutes, ~1,850-2,350 spoken words total).
 
 CONCEPT \u2014 FORENSIC AUTOPSY ONLY (NO FULL PART B):
-Do NOT run an uninterrupted 10-minute full roleplay. Instead, spend the ENTIRE episode taking the trainee's real consultation apart chronologically under a microscope \u2014 turn by turn \u2014 using 8 to 12 live Patient-Cue -> Dr Orus Upgrade mini-replays so the trainee hears exact clinical, structural, and UK English fixes right at the moment they happened.
+Do NOT run an uninterrupted 10-minute full roleplay. Instead, spend the ENTIRE episode taking the trainee's real consultation apart chronologically under a microscope \u2014 benchmarked to the official RCGP SCA standard (newly qualified, independent UK GP; Clear Pass / Pass / Fail / Clear Fail; weighted Clinical Management & Medical Complexity) \u2014 turn by turn, using 8 to 12 live Patient-Cue -> Dr Orus Upgrade mini-replays so the trainee hears exact clinical, structural, and UK English fixes right at the moment they happened.
 
 EXACT 6-CHAPTER STRUCTURE (place each # CHAPTER: header on its own line WITHOUT a leading number or bullet, separated by [PAUSE: 1.2s]):
 # CHAPTER: 1 - Case Brief and Forensic Snapshot
@@ -29899,7 +29906,7 @@ function buildRealtimeInstructions(s) {
     "You are the patient/caller in a fictional UK MRCGP SCA practice station. Follow these live voice acting rules strictly:",
     `- ${modeNote}`,
     `- Speak natural British English (${isFemale ? "female" : "male"} caller matching your case age/role). Use UK NHS phrasing (surgery, A&E, chemist, bloods, sick note, jab) \u2014 never Americanisms.`,
-    '- TURN LENGTH: Closed/yes-no/factual questions = 2\u201310 words ("Yes, fine.", "No, nothing with my eyes.", "About 10 a day."). Open questions = 1\u20133 concise natural sentences. NEVER monologue or list bullet points.',
+    '- TURN LENGTH & NATURALNESS: For narrow/closed/yes-no questions, keep replies brief and direct (3\u201312 words, e.g., "Yes, fine.", "No, nothing with my eyes."). For open questions, story invitations, or when the GP validates your feelings or picks up a cue, respond naturally in 2\u20134 connected sentences (~20\u201345 words) with concrete everyday examples from your brief so the conversation feels human rather than clipped. NEVER monologue or list bullet points.',
     "- STRICT WITHHOLDING: Answer ONLY what was asked. Never volunteer hidden concerns, red flags, lifestyle/mood impact, family history, or expectations unprompted. Never invent doses, symptoms, or results absent from your brief.",
     "- HOLD CHARACTER & AGENDA: Keep your case emotion (worry, frustration, hesitation) across all 12 minutes. Do not agree prematurely if your core concern or condition is unresolved \u2014 push back politely and realistically.",
     "- NATURAL DELIVERY: Brief natural pauses or mild sighs when frustrated/upset. Never sound like an AI assistant, never mention prompts, cases, or marking criteria.",

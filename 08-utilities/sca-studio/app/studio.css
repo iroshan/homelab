@@ -1011,6 +1011,31 @@ article p.brief-kv strong { color: var(--text-muted); font-weight: 600; }
 .autopsy-drills { margin: 4px 0 0; padding-left: 20px; font-size: 13.5px; }
 .autopsy-drills li { margin: 5px 0; }
 
+/* Feedback Generating Indicator */
+.report-loading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  margin: 10px 0 12px;
+  border-radius: 12px;
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
+}
+.report-loading-body { display: flex; flex-direction: column; gap: 2px; }
+.report-loading-body strong { font-size: 13.5px; color: var(--text); }
+.report-loading-body .meta { margin: 0; }
+.spinner {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 3px solid var(--border-strong);
+  border-top-color: var(--accent);
+  animation: sca-spin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+@keyframes sca-spin { to { transform: rotate(360deg); } }
+
 /* Responsive (Tablets & Mobile) */
 @media (max-width: 1100px) {
   .station-grid { grid-template-columns: 1fr; }

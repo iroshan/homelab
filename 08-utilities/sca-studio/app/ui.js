@@ -604,7 +604,7 @@ function renderReport(s){
       panel.append(node('h4',title),node('p',r[k]));
     return;
   }
-  const bandLabels={clear_pass:'Clear Pass',borderline_pass:'Borderline Pass',borderline_fail:'Borderline Fail',clear_fail:'Clear Fail'};
+  const bandLabels={clear_pass:'Clear Pass (CP)',borderline_pass:'Pass (P)',borderline_fail:'Fail (F)',clear_fail:'Clear Fail (CF)'};
   if(r.bands){
     const grid=node('div','');grid.className='bands';
     if(r.overallBand){
@@ -612,7 +612,7 @@ function renderReport(s){
       ob.append(node('span','Overall estimate'),node('strong',bandLabels[r.overallBand]||r.overallBand));
       grid.append(ob);
     }
-    for(const [key,title] of [['d1','Data Gathering'],['d2','Clinical Management'],['d3','Relating to Others']]){
+    for(const [key,title] of [['d1','Data Gathering'],['d2','Clinical Management (Weighted)'],['d3','Relating to Others']]){
       const b=node('div','');b.className='band '+(r.bands[key]||'');
       b.append(node('span',title),node('strong',bandLabels[r.bands[key]]||r.bands[key]));
       grid.append(b);
@@ -1385,7 +1385,34 @@ if($('libsearch'))$('libsearch').oninput=renderLibrary;
 if($('libfilter'))$('libfilter').onchange=renderLibrary;
 if($('safetyonly'))$('safetyonly').onchange=renderHistory;
 if($('stationMode'))$('stationMode').onchange=async()=>render(await call('settings',{stationMode:$('stationMode').value}));
-action('mark',async()=>{const b=$('mark');b.disabled=true;b.textContent='Reviewing transcript…';try{render(await call('report',{upgrade:true}));}finally{if(state.current)renderReport(state.current);}});
+action('mark',async()=>{
+  const b=$('mark'), box=$('reportLoading'), titleEl=$('reportLoadingTitle'), detailEl=$('reportLoadingDetail');
+  const upBtn=$('debriefEpisode');
+  b.disabled=true;b.textContent='Generating feedback…';
+  if(upBtn)upBtn.disabled=true;
+  const provMap={vertex:'Vertex AI Gemini 3.1 Pro',openai:'OpenAI',gemini:'Google AI Studio Gemini',chatgpt:'ChatGPT'};
+  const provLabel=provMap[state?.activeDebriefProvider]||'AI Examiner';
+  if(titleEl)titleEl.textContent=`Generating RCGP Examiner Feedback (${provLabel})…`;
+  const startedAt=Date.now();
+  const updateLoading=()=>{
+    const sec=Math.floor((Date.now()-startedAt)/1000);
+    const stage=sec<8?'Reading your consultation transcript & mapping turns…'
+      :sec<20?'Scoring all 3 RCGP domains (DG&D, weighted CM&C, RTO)…'
+      :'Auditing clinical safety & writing targeted GP rewrites…';
+    if(detailEl)detailEl.textContent=`${stage} (${sec}s)`;
+  };
+  updateLoading();
+  if(box)box.hidden=false;
+  const timer=setInterval(updateLoading,1000);
+  try{
+    render(await call('report',{upgrade:true}));
+  }finally{
+    clearInterval(timer);
+    if(box)box.hidden=true;
+    if(upBtn)upBtn.disabled=false;
+    if(state?.current)renderReport(state.current);
+  }
+});
 action('connect',async()=>{const b=$('connect');b.disabled=true;
   try{if(state.connected){render(await call('disconnect'));}else{$('cancel').hidden=false;render(await call('connect'));}}finally{b.disabled=false;$('cancel').hidden=true;}});
 action('cancel',()=>call('cancelLogin'));

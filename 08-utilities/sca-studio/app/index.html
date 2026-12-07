@@ -236,6 +236,13 @@
               </div>
               <p id="mp3status" role="status" class="meta"></p>
               <audio id="mp3player" controls hidden></audio>
+              <div id="reportLoading" class="report-loading" role="status" aria-live="polite" hidden>
+                <span class="spinner" aria-hidden="true"></span>
+                <div class="report-loading-body">
+                  <strong id="reportLoadingTitle">Generating RCGP Examiner Feedback…</strong>
+                  <span id="reportLoadingDetail" class="meta">Reading your consultation transcript &amp; mapping turns… (0s)</span>
+                </div>
+              </div>
               <div id="report"></div>
             </div>
 
