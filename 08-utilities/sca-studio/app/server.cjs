@@ -26419,18 +26419,16 @@ function buildUpgradeEpisodePrompt({
     }))
   } : null;
   const lengthRules = isFull ? [
-    "LENGTH MODE: FULL PERSONALISED UPGRADE (~18-21 min total).",
+    "LENGTH MODE: FULL PERSONALISED UPGRADE (~20-24 min total) \u2014 MISTAKES & COACHING FIRST, THEN COMPLETE UPGRADED CONSULTATION.",
     "- # CHAPTER: Part A - Doctor Information (exact doctor-visible brief, spoken naturally).",
-    "- # CHAPTER: PRIME Coaching (~35-45s brisk pre-read framing of the trap without spoiling Part B).",
-    "- # CHAPTER: Part B - Your Upgraded Consultation (complete upgraded consultation under 12 minutes, ~1,100-1,350 words).",
-    "- # CHAPTER: Part C - Personalised Before vs After Debrief (~3.5-4.5 min: quote 1-2 strong trainee lines verbatim, then 3-4 Before vs After contrasts with Dr Orus voicing each upgraded phrasing once naturally).",
+    "- # CHAPTER: Part C - Your Attempt Breakdown and Key Upgrades (~4-5 min: Alistair & Chloe coach the trainee directly FIRST \u2014 celebrate 1-2 genuine strengths by quoting exact trainee lines verbatim, then dissect 3-4 highest-yield mistakes/Before-vs-After upgrades with Dr Orus voicing each upgraded line once naturally so the trainee knows exactly what to listen for in the upgraded consultation).",
+    "- # CHAPTER: Part B - Your Upgraded Consultation (complete, uninterrupted upgraded consultation under 12 minutes, ~1,100-1,350 words \u2014 keeping the trainee's natural voice, rapport style, and genuine strengths while applying the optimal Master Handbook structure and seamlessly fixing every mistake just discussed).",
     "- # CHAPTER: Part D - Targeted Clinical Pearls and Pivots (~4-5 min: verified UK NICE/CKS/BNF pearls aimed at this attempt's gaps + exactly THREE contrasting What If? pivots: Escalation, De-escalation, Complexity twist)."
   ].join("\n") : [
-    "LENGTH MODE: FOCUSED PERSONAL UPGRADE (~12-15 min total, DEFAULT).",
+    "LENGTH MODE: FOCUSED PERSONAL UPGRADE (~14-17 min total) \u2014 MISTAKES & COACHING FIRST, THEN COMPLETE UPGRADED CONSULTATION.",
     "- # CHAPTER: Part A - Doctor Information (exact doctor-visible brief, spoken naturally).",
-    "- # CHAPTER: PRIME Coaching (~25-35s brisk pre-read framing of the real clinical/communication trap without spoiling Part B).",
-    "- # CHAPTER: Part B - Your Upgraded Consultation (complete upgraded consultation under 12 minutes, ~950-1,200 words).",
-    "- # CHAPTER: Part C - Personalised Before vs After Debrief (~2.5-3.5 min: celebrate 1-2 genuine strengths by quoting the trainee's actual line, then deliver 2-4 crisp Before vs After upgrades contrasting what the trainee actually said or omitted against Dr Orus voicing the upgraded line).",
+    "- # CHAPTER: Part C - Your Attempt Breakdown and Key Upgrades (~3-4 min: Alistair & Chloe coach the trainee directly FIRST \u2014 celebrate 1-2 genuine strengths by quoting the trainee's actual line, then deliver 2-4 crisp Before-vs-After mistake breakdowns contrasting what the trainee actually said or omitted against Dr Orus voicing the upgraded line so the trainee knows exactly what to listen for next).",
+    "- # CHAPTER: Part B - Your Upgraded Consultation (complete, uninterrupted upgraded consultation under 12 minutes, ~950-1,200 words \u2014 keeping the trainee's natural voice, rapport style, and genuine strengths while applying the optimal Master Handbook structure and seamlessly fixing every mistake just discussed).",
     "- # CHAPTER: Part D - Targeted Clinical Pearls and Pivots (~2.5-3.5 min: high-yield UK NICE/CKS/BNF pearls specifically targeting the clinical/prescribing/safety gaps from THIS attempt + 1 to 2 targeted What If? pivots directly contrasting the main safety/complexity risk)."
   ].join("\n");
   const instructions = `You are the SCA TTS MASTER PRODUCER creating a PERSONALISED "MY CONSULT, UPGRADED" audio teaching episode based on a GP trainee's actual completed SCA attempt and their verified RCGP v4 Examiner Debrief.
@@ -26457,9 +26455,10 @@ STRICT SPOKEN-NATURALISM & TTS RULES (MANDATORY):
 4. NO FORMULAIC ICE BOLT-ONS, NO ROBOTIC CLOSING RECAP, NO UNCHECKED SERVICE PROMISES, and KEEP FOUR-PART CLINICAL REALITY CHECK (dated prior records vs patient report vs checked today vs provisional).
 5. STRICT ACTOR TURN DISCIPLINE: in Part B, [${patientVoiceTag}] answers ONLY what the upgraded GP actually asks and keeps "ONLY SAY IF ASKED" facts conditional until earned.
 6. NATURAL BRITISH TTS PROSODY: NEVER use ALL-CAPS emphasis words inside dialogue (never TWO, AND, NOT, ANY, ALL, UNLESS, NEVER, ALWAYS, MUST, ONLY, VERY, REALLY). Avoid stock clich\xE9s.
-7. ZERO TITLE OR PRIME SPOILER LEAKAGE: # TITLE:, # ALBUM:, and PRIME Coaching MUST reflect ONLY doctor-visible information from Part A.
+7. ZERO TITLE SPOILER LEAKAGE: # TITLE: and # ALBUM: MUST reflect ONLY doctor-visible information from Part A.
 8. CRITICAL SPEAKER TAGS & GENDER LOCK:
    - Approved tags ONLY: [HOST_1], [HOST_2], [DOCTOR], [${patientVoiceTag}] (${isCarer ? "Third-party caller" : "Patient"}, ${genderLabel} \u2014 locked across Part B and ALL Part D pivots!).
+   - Place Part C (Mistakes & Upgrades Breakdown) BEFORE Part B (Your Upgraded Consultation) so the trainee hears their exact mistakes and upgrades first, then hears the full upgraded consultation demonstrating all of them in action.
    - Part C uses ONLY [HOST_1], [HOST_2], and [DOCTOR] (zero [${patientVoiceTag}] in Part C).
    - Part D orders each pivot as one [HOST_2]/[HOST_1] framing block followed immediately by one [${patientVoiceTag}] + [DOCTOR] mini-exchange.
    - Put [SPEAKER_TAG] followed by one space and plain spoken text on the SAME line (e.g. "[HOST_1] Welcome back."). No markdown headings/bullets/bold inside spoken dialogue lines. Use [PAUSE: 1.2s] between chapters.
@@ -26821,36 +26820,34 @@ function buildForensicEpisodePrompt({
   const modality = (session?.modality || caseRecord?.modality) === "video" ? "Video consultation" : "Telephone consultation";
   const genderLabel = caseRecord?.gender === "m" ? "Male" : caseRecord?.gender === "f" ? "Female" : "Match source case strictly";
   const isCarer = String(patientVoiceTag || "").startsWith("CARER_");
-  const instructions = `You are the SCA TTS MASTER PRODUCER converting a completed Microscopic Forensic Autopsy JSON into a gripping, razor-sharp, FORENSIC AUTOPSY ONLY coaching podcast (~12-16 minutes, ~1,850-2,350 spoken words total).
+  const turns = Array.isArray(session?.turns) ? session.turns : [];
+  const transcriptLines = turns.map(
+    (t, i) => `${i + 1}. [${t.role === "doctor" ? "TRAINEE_GP" : "PATIENT"}] ${String(t.text || "").trim()}`
+  ).join("\n");
+  const instructions = `You are the SCA TTS MASTER PRODUCER converting a completed Microscopic Forensic Autopsy JSON and the trainee's real consultation into a gripping, high-retention PERSONALISED FORENSIC UPGRADE podcast (~18-22 minutes, ~2,600-3,200 spoken words total).
 
-CONCEPT \u2014 FORENSIC AUTOPSY ONLY (NO FULL PART B):
-Do NOT run an uninterrupted 10-minute full roleplay. Instead, spend the ENTIRE episode taking the trainee's real consultation apart chronologically under a microscope \u2014 benchmarked to the official RCGP SCA standard (newly qualified, independent UK GP; Clear Pass / Pass / Fail / Clear Fail; weighted Clinical Management & Medical Complexity) \u2014 turn by turn, using 8 to 12 live Patient-Cue -> Dr Orus Upgrade mini-replays so the trainee hears exact clinical, structural, and UK English fixes right at the moment they happened.
+CONCEPT \u2014 MISTAKES & FORENSIC BREAKDOWN FIRST, THEN YOUR COMPLETE UPGRADED CONSULTATION:
+1. FIRST (Chapters 1 & 2): Take the trainee's real consultation apart chronologically under a microscope \u2014 benchmarked to the official RCGP SCA standard (newly qualified, independent UK GP; Clear Pass / Pass / Fail / Clear Fail; weighted Clinical Management & Medical Complexity) \u2014 celebrating 1-2 genuine strengths verbatim, then dissecting their exact mistakes with 5 to 8 concise Patient-Cue -> Dr Orus Upgrade mini-replays so the trainee knows exactly what went wrong and what to listen for.
+2. SECOND (Chapter 3): Run a COMPLETE, uninterrupted, <12-minute UPGRADED CONSULTATION ([DOCTOR] + [${patientVoiceTag}], ~1,000-1,250 words) \u2014 "LIKE YOU, BUT BETTER". Preserve the trainee's own natural conversational style, warm rapport, and genuine strengths from their transcript, while anchoring the call cleanly to the optimal Master Handbook structure (PATIENT'S PART -> DOCTOR'S PART -> DECISION HINGE -> 4-BEAT SHARED PLAN -> 8-POINT COMPLETION LOOP, STOP -> CLARIFY -> DECIDE, One Breath One Question) and seamlessly fixing EVERY mistake just dissected in Chapter 2. Keep all patient disclosures 100% faithful to the source actor brief (never invent facts).
+3. THIRD (Chapter 4): Deliver the targeted plain-English UK NICE/CKS/BNF clinical pearls for this attempt's gaps, 1-2 rapid 'What If?' stress-tests, and the Top 3 next-call habits.
 
-EXACT 6-CHAPTER STRUCTURE (place each # CHAPTER: header on its own line WITHOUT a leading number or bullet, separated by [PAUSE: 1.2s]):
+EXACT 4-CHAPTER STRUCTURE (place each # CHAPTER: header on its own line WITHOUT a leading number or bullet, separated by [PAUSE: 1.2s]):
 # CHAPTER: 1 - Case Brief and Forensic Snapshot
-- Briefly state the doctor-visible brief (no spoilers), then give the headline verdict and exact real telemetry (duration, GP talk %, pivot turn, stacked question count, safety cap) plus 1-2 genuine strengths quoted verbatim from "keepDoing" so the trainee consolidates what already works.
-# CHAPTER: 2 - Opening, Cues and First Impressions
-- Dissect early turns (opening, agenda, ICE, missed emotional/practical cues) with 2-3 chronological mini-replays.
-# CHAPTER: 3 - History, Questioning Discipline and UK English
-- Dissect stacked questions, wasted turns, clunky phrasing, generic empathy/fillers, and wording habits with 2-3 chronological mini-replays.
-# CHAPTER: 4 - Red Flags, Safety Override and Clinical Reasoning
-- Dissect missed red flags, STOP-CLARIFY-DECIDE moments, and unasked differentials with 2-3 chronological mini-replays.
-# CHAPTER: 5 - Decision Hinge, Shared Plan and Closing Loop
-- Dissect the management pivot, Plan A -> barrier adaptation, prescribing precision, and the 8-point completion audit gaps with 2-3 chronological mini-replays.
-# CHAPTER: 6 - Targeted UK Clinical Pearls and Next-Call Action Plan
-- Give the exact plain-English NICE/CKS/BNF rules for the clinical gaps in this attempt, run 1-2 rapid 'What If?' stress-tests ([${patientVoiceTag}] + [DOCTOR]), and end crisply with the Top 3 next-call habits.
-
-STRICT MINI-REPLAY VOICING PATTERN (FOR EVERY MICRO-MOMENT):
-1. [HOST_1] and/or [HOST_2] set the exact turn context, quote verbatim what the trainee actually said (or omitted), and deliver the surgical critique.
-2. Immediately follow with the clean 2-line replay (using ONLY these two tags together so TTS batches them cleanly):
-   [${patientVoiceTag}] <exact patientCue from autopsy>
-   [DOCTOR] <exact upgradedLine from autopsy>
-3. [HOST_1] or [HOST_2] immediately lock in why that shift wins marks/safety in 1-2 sharp sentences before moving to the next turn.
+- Briefly state the doctor-visible brief (no spoilers), then give the headline verdict, exact real telemetry (duration, GP talk %, pivot turn, stacked question count, safety cap), and 1-2 genuine strengths quoted verbatim from "keepDoing" so the trainee consolidates what already works.
+# CHAPTER: 2 - Forensic Breakdown of Your Mistakes and Upgrades
+- Dissect the trainee's mistakes chronologically across opening & missed cues, questioning discipline & UK English wording surgery, red flags & safety override, weighted Clinical Management & Medical Complexity, and the 8-point closing loop.
+- Include 5 to 8 tight, chronological micro-moment mini-replays: [HOST_1]/[HOST_2] name the turn and quote verbatim what the trainee actually said (or omitted) and why it cost marks/safety, then play the 2-line replay ([${patientVoiceTag}] <exact patientCue> -> [DOCTOR] <exact upgradedLine>), then lock in the lesson in 1-2 sharp sentences.
+- End Chapter 2 with a crisp 1-sentence handoff: now hear how your own consultation flows from start to finish with your natural style kept intact and every one of these upgrades woven into the optimal structure.
+# CHAPTER: 3 - Your Upgraded Consultation
+- Play the complete, uninterrupted upgraded consultation (<12 minutes, ~1,000-1,250 words) using ONLY [DOCTOR] and [${patientVoiceTag}].
+- Keep the trainee's authentic style, warmth, and best phrasing ("keepDoing"), while applying the Master Handbook spine (PATIENT'S PART -> DOCTOR'S PART -> HINGE -> 4-BEAT SHARED PLAN -> 8-POINT COMPLETION LOOP), One Breath One Question, chunked turns (<95 words), zero spoken meta-labels, and strict actor turn discipline ("ONLY SAY IF ASKED" facts stay conditional until earned).
+# CHAPTER: 4 - UK Clinical Pearls, Pivots and Next-Call Action Plan
+- Give the exact plain-English NICE/CKS/BNF rules for the clinical gaps in this attempt, run 1-2 rapid 'What If?' stress-tests ([HOST_2]/[HOST_1] frame -> [${patientVoiceTag}] + [DOCTOR] mini-exchange), and end crisply with the Top 3 next-call habits.
 
 STRICT TTS & NATURALISM RULES:
-- Approved tags ONLY: [HOST_1] (Alistair), [HOST_2] (Chloe), [DOCTOR] (Dr Orus \u2014 ONLY voices clean upgraded lines, NEVER weak lines!), [${patientVoiceTag}] (${isCarer ? "Third-party caller" : "Patient"}, ${genderLabel} \u2014 locked across the entire episode!).
+- Approved tags ONLY: [HOST_1] (Alistair), [HOST_2] (Chloe), [DOCTOR] (Dr Orus \u2014 ONLY voices clean upgraded lines and Chapter 3, NEVER weak lines!), [${patientVoiceTag}] (${isCarer ? "Third-party caller" : "Patient"}, ${genderLabel} \u2014 locked across the entire episode!).
 - Put [SPEAKER_TAG] followed by one space and plain spoken text on the SAME line (e.g. "[HOST_1] Let us look at turn eleven.").
-- Every [DOCTOR] line MUST obey ONE BREATH, ONE QUESTION (strictly <= 1 question mark ?), stay under 85 words, and use zero medical jargon or guideline codes.
+- Every [DOCTOR] line MUST obey ONE BREATH, ONE QUESTION (strictly <= 1 question mark ?), stay under 95 words, and use zero tutor meta-labels ("Decision Hinge", "Plan A", "Data Gathering") or guideline codes.
 - NEVER use ALL-CAPS emphasis words inside spoken dialogue (never TWO, AND, NOT, ANY, ALL, UNLESS, NEVER, ALWAYS, MUST, ONLY, VERY, REALLY).
 - NEVER speak guideline codes (like NG12, CG184) aloud \u2014 keep codes/URLs/dates in Producer Notes only.
 - Do NOT put markdown headings, bullets, asterisks, or brackets (except sparse acting cues like [gently], [sighs], [warmly]) inside dialogue lines.
@@ -26858,7 +26855,7 @@ STRICT TTS & NATURALISM RULES:
 REQUIRED METADATA PREAMBLE:
 # EPISODE: ${epNumStr}
 # TITLE: <Neutral non-spoiler title reflecting only doctor-visible reason for contact>
-# ALBUM: Station ${epNumStr} - <Same Neutral Title> (Forensic Autopsy)
+# ALBUM: Station ${epNumStr} - <Same Neutral Title> (Forensic Upgrade)
 # SERIES: SCA Casebook
 # ARTIST: SCA Masterclass
 # DOMAIN: <Clinical specialty/domain>
@@ -26879,21 +26876,37 @@ REQUIRED OUTPUT FORMAT (USE EXACT DELIMITERS):
 # CHAPTER: 1 - Case Brief and Forensic Snapshot
 [HOST_1] ...
 [PAUSE: 1.2s]
-# CHAPTER: 2 - Opening, Cues and First Impressions
+# CHAPTER: 2 - Forensic Breakdown of Your Mistakes and Upgrades
+...
+[PAUSE: 1.2s]
+# CHAPTER: 3 - Your Upgraded Consultation
+...
+[PAUSE: 1.2s]
+# CHAPTER: 4 - UK Clinical Pearls, Pivots and Next-Call Action Plan
 ...
 ===AUDIO_SCRIPT_END===
 
 ===PRODUCER_NOTES_START===
 - Forensic Summary & Telemetry:
 - Micro-Moments Ledger (Turn, Category, Patient Cue -> Trainee Line -> Dr Orus Upgrade):
+- Style Preserved & Chapter 3 Upgraded Consultation Audit (1. Key disclosure | 2. Urgency finding | 3. Patient influence | 4. Action/follow-up owner | 5. Failure fallback):
 - 8-Point Completion Audit & UK Clinical Sources (with dates/limits):
 ===PRODUCER_NOTES_END===`;
   const inputParts = [
     `STATION: Station ${epNumStr} (${caseRecord?.title || ""}) \xB7 ${modality}`,
     `LOCKED PATIENT/CALLER VOICE TAG: [${patientVoiceTag}] (${genderLabel})`,
     `
---- CANDIDATE BRIEF ---
+--- CANDIDATE BRIEF (DOCTOR-VISIBLE FACTS) ---
 ${caseRecord?.brief || ""}`,
+    `
+--- ROLE PLAYER / ACTOR BRIEF (PATIENT-ONLY & CONDITIONAL DISCLOSURES \u2014 KEEP CHAPTER 3 100% FAITHFUL) ---
+${caseRecord?.actor || ""}`,
+    `
+--- MARKING SCHEDULE / CASE NOTES ---
+${caseRecord?.rubric || ""}`,
+    `
+--- TRAINEE'S ACTUAL CONSULTATION TRANSCRIPT (PRESERVE THEIR NATURAL STYLE & STRENGTHS IN CHAPTER 3) ---
+${transcriptLines}`,
     `
 --- DETERMINISTIC TELEMETRY ---
 ${JSON.stringify(telemetry)}`,
