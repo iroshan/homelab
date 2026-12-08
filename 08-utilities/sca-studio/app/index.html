@@ -137,7 +137,15 @@
 
               <details id="picker" class="sub-details">
                 <summary>Choose a specific topic or station</summary>
-                <div class="row"><input id="stationfilter" autocomplete="off" placeholder="Filter by topic, e.g. asthma, safeguarding, paediatric…"></div>
+                <div class="row">
+                  <select id="stationPlanScope" aria-label="Station list scope">
+                    <option value="all">All remote stations</option>
+                    <option value="top100">Feb 2027 Top 100 (#1–100)</option>
+                    <option value="top100_active">Top 100 · Weeks 1–7 (#1–88)</option>
+                    <option value="plan_mock">Reserved Mock (#89–100)</option>
+                  </select>
+                  <input id="stationfilter" autocomplete="off" placeholder="Filter by topic, e.g. asthma, safeguarding, paediatric…">
+                </div>
                 <div class="row"><select id="stationpick" aria-label="Choose station"></select><button type="button" id="pickload">Load station</button></div>
               </details>
             </div>
@@ -411,11 +419,26 @@
           <input id="libsearch" autocomplete="off" placeholder="Search by topic, diagnosis, patient name, or number…">
           <select id="libfilter" aria-label="Filter stations">
             <option value="all">All remote</option>
-            <option value="unseen">Unseen only</option>
-            <option value="done">Completed</option>
-            <option value="telephone">Telephone only</option>
-            <option value="video">Video only</option>
-            <option value="custom">Custom added</option>
+            <optgroup label="Feb 2027 Top 100 Study Plan">
+              <option value="top100">Feb 2027 Top 100 · All (#1–100)</option>
+              <option value="top100_active">Top 100 · Active Weeks 1–7 (#1–88)</option>
+              <option value="plan_w1">Week 1 · 8–13 Dec (#1–12)</option>
+              <option value="plan_w2">Week 2 · 14–20 Dec (#13–26)</option>
+              <option value="plan_w3">Week 3 · 21–27 Dec (#27–36)</option>
+              <option value="plan_w4">Week 4 · 28 Dec–3 Jan (#37–48)</option>
+              <option value="plan_w5">Week 5 · 4–10 Jan (#49–62)</option>
+              <option value="plan_w6">Week 6 · 11–17 Jan (#63–76)</option>
+              <option value="plan_w7">Week 7 · 18–24 Jan (#77–88)</option>
+              <option value="plan_mock">Reserved Mock · 30–31 Jan (#89–100)</option>
+            </optgroup>
+            <optgroup label="Status &amp; Modality">
+              <option value="unseen">Unseen only</option>
+              <option value="done">Completed</option>
+              <option value="telephone">Telephone only</option>
+              <option value="video">Video only</option>
+              <option value="photo">With clinical photos</option>
+              <option value="custom">Custom added</option>
+            </optgroup>
           </select>
         </div>
         <p id="libcount" class="meta"></p>

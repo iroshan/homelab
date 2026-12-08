@@ -25116,7 +25116,7 @@ function parseCaseMarkdown(source, file, number, custom = false) {
   const headerConsult = (header.match(/>\s*\*\*Consultation:\*\*\s*([^\n]+)/i)?.[1] || "").toLowerCase();
   const modText = isScaPrep || isNative ? headerConsult + " " + summary + " " + normal(brief).toLowerCase() + " " + normal(actor.slice(0, 1200)).toLowerCase() : summary;
   const isVideo = /\bvideo\b/.test(headerConsult) || /\b(?:video\s+(?:consult\w*|appointment|call|follow[\s-]up|link)|(?:on|over|via|by)\s+(?:a\s+)?video|requested\s+a\s+video)\b/.test(modText);
-  const isF2F = /\bface[\s-]to[\s-]face\b/.test(headerConsult) || /\bface[\s-]to[\s-]face\s+(?:consultation|appointment|call)\b/.test(summary);
+  const isF2F = !/\b(?:telephone|phone|video)\b/.test(headerConsult) && (/\bface[\s-]to[\s-]face\b/.test(headerConsult) || /\bface[\s-]to[\s-]face\s+(?:consultation|appointment|call)\b/.test(summary));
   const isVideoOrF2F = isVideo || isF2F;
   let hasRubric = false, schedule = null;
   try {
@@ -25126,7 +25126,7 @@ function parseCaseMarkdown(source, file, number, custom = false) {
   }
   const explicitTel = /\b(?:telephone|phone)\b/.test(headerConsult) || /\b(?:telephone|phone)\s+(?:consultation|appointment|call)\b|\b(?:over|on)\s+the\s+phone\b/.test(modText);
   const telephone = !missingActor && !isVideoOrF2F && (explicitTel || (isScaPrep || isNative) && hasRubric);
-  const video = !missingActor && !telephone && isVideo && hasRubric;
+  const video = !missingActor && !telephone && !isF2F && hasRubric && (isVideo || !isScaPrep && !isNative);
   const modality = telephone ? "telephone" : video ? "video" : "other";
   const playable = telephone || video;
   const title = file.replace(/_/g, " ").replace(/\.md$/, "");
@@ -25285,7 +25285,10 @@ function newStation(bank2, history, replay, excludeFile = null, options = {}) {
     return { id: (0, import_node_crypto4.randomUUID)(), file: picked.file, number: picked.number, modality: picked.modality, created: Date.now(), stage: "brief", deadline: 0, turns: [], latencies: [], turnTimings: [], report: null, pending: null };
   }
   const used = new Set(history.map((h) => h.file));
-  const pool = mode === "remote" ? bank2.filter((c2) => c2.playable) : bank2.filter((c2) => c2.telephone);
+  const mockSet = options?.excludeMockFiles instanceof Set ? options.excludeMockFiles : new Set(options?.excludeMockFiles || []);
+  const rawPool = mode === "remote" ? bank2.filter((c2) => c2.playable) : bank2.filter((c2) => c2.telephone);
+  const nonMockPool = !replay && mockSet.size ? rawPool.filter((c2) => !mockSet.has(c2.file)) : rawPool;
+  const pool = nonMockPool.length ? nonMockPool : rawPool;
   const unseen = pool.filter((c2) => !used.has(c2.file));
   const baseChoices = unseen.length ? unseen : pool;
   const filtered = excludeFile && baseChoices.length > 1 ? baseChoices.filter((c2) => c2.file !== excludeFile) : baseChoices;
@@ -25764,6 +25767,12 @@ function markingSchedule(c) {
         criteria.push({ id: criteria.length + 1, domain: curDomain, text });
       }
     }
+  }
+  if (criteria.some((k) => k.domain === 1) && criteria.some((k) => k.domain === 2) && !criteria.some((k) => k.domain === 3)) {
+    criteria.push(
+      { id: criteria.length + 1, domain: 3, text: "Elicits and responds sensitively to the patient\u2019s ideas, concerns, expectations, and emotional cues." },
+      { id: criteria.length + 2, domain: 3, text: "Explains clinical reasoning and options in plain language and agrees a shared management plan." }
+    );
   }
   if ([1, 2, 3].some((d) => !criteria.some((k) => k.domain === d))) throw Error("This case needs a review of its marking schedule before detailed feedback is available.");
   return { criteria, pitfalls };
@@ -27045,6 +27054,166 @@ function splitProducerOutput(rawText) {
   }
   script = script.replace(/^```(?:text|txt|markdown|md)?\s*\n/i, "").replace(/\n```\s*$/i, "").trim();
   return { script, producerNotes };
+}
+
+// studio/study-plan.mjs
+var STUDY_PLAN_WEEKS = [
+  { id: "w1", label: "Week 1 \xB7 8\u201313 Dec (#1\u201312)", short: "W1", focus: "Safe management & uncovering the agenda" },
+  { id: "w2", label: "Week 2 \xB7 14\u201320 Dec (#13\u201326)", short: "W2", focus: "Prescribing, referrals & red-flag escalation" },
+  { id: "w3", label: "Week 3 \xB7 21\u201327 Dec (#27\u201336)", short: "W3", focus: "Results, patient concerns & clear handovers" },
+  { id: "w4", label: "Week 4 \xB7 28 Dec\u20133 Jan (#37\u201348)", short: "W4", focus: "Proxy calls, red flags, CSE & drug safety" },
+  { id: "w5", label: "Week 5 \xB7 4\u201310 Jan (#49\u201362)", short: "W5", focus: "Photos, referrals, eating/cardiac/safeguarding risks" },
+  { id: "w6", label: "Week 6 \xB7 11\u201317 Jan (#63\u201376)", short: "W6", focus: "Timed blocks, DVLA, psychiatry & complex care" },
+  { id: "w7", label: "Week 7 \xB7 18\u201324 Jan (#77\u201388)", short: "W7", focus: "First-pass completion, lipids, alcohol & ethics" },
+  { id: "mock", label: "Reserved Mock \xB7 30\u201331 Jan (#89\u2013100)", short: "MOCK", focus: "Cold 12-station rehearsal (9 Video + 3 Audio \xB7 all 12 CEGs)" }
+];
+var WEEK_BY_ID = new Map(STUDY_PLAN_WEEKS.map((w) => [w.id, w]));
+var MOCK_ORDER = /* @__PURE__ */ new Map([
+  [92, 1],
+  [89, 2],
+  [99, 3],
+  [91, 4],
+  [93, 5],
+  [96, 6],
+  [90, 7],
+  [94, 8],
+  [98, 9],
+  [97, 10],
+  [95, 11],
+  [100, 12]
+]);
+var RAW_ENTRIES = [
+  // Week 1 · 8–13 Dec (Cases 1–12)
+  [1, "w1", 10, "Diabetes_review_following_blood_tests_Martin_Ellis.md", "Reconcile what the patient actually takes, then agree a tolerable regimen using current NICE NG28."],
+  [2, "w1", 5, "Urgent_appointment_requesting_to_speak_to_a_doctor_urgently_Colin_Harper.md", "Ask directly about immediate suicide safety and agree who will act now, including if disengaged."],
+  [3, "w1", 6, "Indigestion_since_this_morning_wants_something_stronger_Steve_Tanner.md", "Recognise time-critical ACS on the phone and own the immediate 999 emergency handover."],
+  [4, "w1", 3, "AF_Anticoagulation_Janice_Roberts.md", "Explain stroke and bleeding risk in plain language and negotiate an informed DOAC decision."],
+  [5, "w1", 7, "Tom_has_requested_a_telephone_call_about_a_mark_on_his_babys_arm_Oliver_Bennett.md", "Establish the account calmly and explain the mandatory same-day paediatric safeguarding pathway."],
+  [6, "w1", 12, "025_Duty_of_Candour_Amanda_Coleman_caller.md", "Check patient safety, support the colleague, and agree who discloses, documents, and logs SEA."],
+  [7, "w1", 1, "Michelle_has_requested_a_same_day_telephone_call_about_her_son_wetting_the_bed_Jayden_Okafor.md", "Follow the parent\u2019s cues to spot new T1DM and arrange same-day paediatric assessment."],
+  [8, "w1", 9, "Booked_a_routine_appointment_reception_note_says_a_small_personal_matter_not_urgent_Carol_Hutchinson.md", "Create a safe space to uncover postmenopausal bleeding, explain 2WW referral and follow-up."],
+  [9, "w1", 12, "Booked_to_discuss_taking_over_her_ADHD_medication_prescriptions_Leah_Kowalski.md", "Decline voluntary private shared care empathetically and agree safe prescribing continuity."],
+  [10, "w1", 3, "006_Insulin_Management_in_Type_2_Diabetes_Amir_Khan.md", "Elicit HGV driver\u2019s priorities and align NG28 options, glucose monitoring, and Group 2 DVLA rules."],
+  [11, "w1", 3, "Asthma_New_Jake_Halliwell.md", "Explain objective asthma testing and agree an AIR/MART plan aligned with BTS/NICE/SIGN NG245."],
+  [12, "w1", 7, "Telephone_consultation_concerned_about_husband_s_behaviour_Lakshmi_Reddy.md", "Check privacy and immediate safety first, then follow domestic abuse cues with a practical safety plan."],
+  // Week 2 · 14–20 Dec (Cases 13–26)
+  [13, "w2", 2, "HRT_Bleeding_Jennifer_Alderson.md", "Confirm HRT regimen, timing, and risk factors to stratify unscheduled bleeding per NICE NG23."],
+  [14, "w2", 4, "Recurrent_falls_at_home_3_in_6_months_most_recent_yesterday_Edna_Whitfield.md", "Integrate syncope vs mechanical causes, culprit meds, bone health, and a workable falls plan."],
+  [15, "w2", 1, "MMRV_hesitancy_Matei_Ionescu.md", "Explore vaccine concern non-judgementally, check birth cohort for UKHSA MMRV schedule, agree next steps."],
+  [16, "w2", 7, "016_Rectal_Bleeding_in_Adult_with_Learning_Disability_Philip_Gorman.md", "Check decision-specific capacity & LPA authority; use non-invasive FIT and Best Interests approach."],
+  [17, "w2", 5, "Low_mood_3_months_postnatal_health_visitor_referral_Aiyana_Rodgers.md", "Assess maternal and infant safety, practical support, and treatment tailored to postnatal life."],
+  [18, "w2", 10, "Contraception_GLP_1_Amelia_Khan.md", "Apply MHRA GLP-1/tirzepatide contraception rules (4-week barrier/switch & conception washout)."],
+  [19, "w2", 11, "Chest_X_ray_result_Lorraine_Pike.md", "Give a warning shot for suspicious CXR, allow silence, and own the urgent CT / 2WW lung pathway."],
+  [20, "w2", 8, "Diabetes_Insulin_and_Ramadan_Nisar_Ahmed.md", "Respect fasting autonomy, stratify hypo/DKA risk, adjust insulin, and agree clear rules to break fast."],
+  [21, "w2", 10, "093_Unwell_Patient_On_Lithium_Karen_Miller.md", "Spot lithium toxicity triggers (dehydration/NSAIDs/ACEi) and arrange urgent levels/same-day escalation."],
+  [22, "w2", 3, "NHS_Health_Check_follow_up_elevated_blood_pressure_Mr_Marcus_Edwards.md", "Explain ABPM/HBPM confirmation, overall cardiovascular risk, and shared treatment choice."],
+  [23, "w2", 6, "Cauda_Equina_Syndrome_Jessica_Selby.md", "Complete systematic cauda equina red-flag screen and arrange immediate same-day emergency transfer."],
+  [24, "w2", 10, "Methotrexate_monitoring_bloods_flagged_raised_ALT_Margaret_Ellison.md", "Hold methotrexate safely, check interacting drugs/alcohol, and liaise with rheumatology."],
+  [25, "w2", 9, "Red_eye_with_pain_and_photophobia_Sarah_Whitfield.md", "Use history + clinical photo to spot sight-threatening red eye and arrange same-day ophthalmology."],
+  [26, "w2", 8, "019_Type_2_Diabetes_in_a_Gypsy_Traveller_Shawn_OLeary.md", "Adapt NG28 plan, monitoring, and GP2GP continuity around travelling lifestyle and access barriers."],
+  // Week 3 · 21–27 Dec (Cases 27–36)
+  [27, "w3", 11, "It_says_I_have_chronic_kidney_disease_nobody_ever_told_me_Gerald_Foss.md", "Validate NHS App shock, demystify CKD/eGFR trend in plain English, and agree renal/CVD protection."],
+  [28, "w3", 5, "Concerned_mother_son_becoming_isolated_and_hearing_voices_Adam_Khan.md", "Clarify emerging psychosis risks, who can be assessed safely, and early intervention referral."],
+  [29, "w3", 12, "Disagreeing_with_Paramedic_PE_Elena_Morrison.md", "Firmly but collegially override paramedic non-conveyance for suspected PE with clear handover."],
+  [30, "w3", 11, "190_Abnormal_Thyroid_function_in_Patient_Taking_Carbimazole_Ann_Green.md", "Screen for agranulocytosis (sore throat/fever -> urgent FBC & stop) alongside TFT dose plan."],
+  [31, "w3", 9, "Episode_of_blood_in_urine_5_days_ago_now_resolved_nearly_didn_t_come_Alan_Bridges.md", "Overcome minimisation of resolved painless visible haematuria and arrange urgent 2WW urology."],
+  [32, "w3", 10, "Requesting_weight_loss_injections_GLP_1_Gemma_Royle.md", "Separate clinical indication from NHSE TA1026 funded eligibility and negotiate a realistic plan."],
+  [33, "w3", 10, "Statin_discussion_after_NHS_health_check_QRISK3_14_Raymond_Okafor.md", "Explain QRISK in natural frequencies, elicit preferences, and agree review and side-effect advice."],
+  [34, "w3", 6, "Urgent_same_day_appointment_worsening_breathlessness_over_4_days_Derek_Hargreaves.md", "Assess COPD exacerbation severity and differentials; decide community rescue vs hospital escalation."],
+  [35, "w3", 4, "254_Choking_in_a_Patient_with_Motor_Neurone_Disease_David_Church.md", "Assess bulbar aspiration risk, address practical barriers, and coordinate SALT/MDT/palliative care."],
+  [36, "w3", 12, "066_Request_to_Amend_Medical_Records_Raj_Patel.md", "Distinguish factual correction vs clinical opinion (cannot delete \u2014 offer addendum & GDPR process)."],
+  // Week 4 · 28 Dec–3 Jan (Cases 37–48)
+  [37, "w4", 4, "Proxy_call_about_anticipatory_medicines_Margaret_Holt.md", "Explain NICE NG31 anticipatory meds clearly: who administers what, contacts, and escalation triggers."],
+  [38, "w4", 1, "Rash_and_reduced_oral_intake_phone_consultation_with_mother_Leo_Baxter.md", "Use NICE traffic-light assessment + photo by phone; exclude meningococcal/dehydration red flags."],
+  [39, "w4", 2, "Menopause_HRT_Contraception_Estelle_Morton.md", "Separate HRT symptom control from contraception (e.g., 52mg LNG-IUS + oestrogen) per NICE/CoSRH."],
+  [40, "w4", 7, "STI_14_year_old_Penelope_Cruze.md", "Mandatory under-16 CSE screen (age gap/grooming/coercion), Fraser guidelines, GUM & safeguarding."],
+  [41, "w4", 5, "010_Depression_And_Firearms_Barry_Martins.md", "Explore depression relapse, immediate risk, 6-month remission rule, and firearms licensing duty."],
+  [42, "w4", 6, "PMR_Flare_GCA_Brenda_Callaghan.md", "Differentiate PMR flare from sight-threatening GCA on audio; immediate high-dose steroids & referral."],
+  [43, "w4", 11, "Hyperkalaemia_Peter_Walters.md", "Stratify cardiac risk (immediate A&E vs pseudohyperkalaemia repeat) and review culprit medicines."],
+  [44, "w4", 10, "244_Suspected_Drug_Reaction_in_a_Patient_with_Gout_Richard_Brentwood.md", "Spot allopurinol SCARs/DRESS/SJS red flags with skin photo -> stop immediately & urgent assessment."],
+  [45, "w4", 2, "Contraception_Emergency_Quick_Start_Fiona_Bruce.md", "Select Cu-IUD vs oral emergency contraception and give exact Quick Start bridging rules without BNF."],
+  [46, "w4", 4, "Anticholinergic_Burden_Geri_Ackermann.md", "Recognise anticholinergic-driven confusion/falls and agree staged deprescribing with clear review."],
+  [47, "w4", 8, "Medication_request_Mia_Callaghan.md", "Communicate respectfully about self-sourced gender-affirming hormones; harm reduction & specialist support."],
+  [48, "w4", 10, "Fluoroquinolones_Suicide_Risk_James_Morgan.md", "Recognise MHRA psychiatric/suicidal adverse effects of fluoroquinolones + urgent suicide risk screen."],
+  // Week 5 · 4–10 Jan (Cases 49–62)
+  [49, "w5", 9, "Wife_concerned_about_a_changing_mole_photo_sent_via_Accurx_Graham_Moffat.md", "Combine Accurx photo + history for melanoma risk, arrange 2WW skin referral, engage reluctant patient."],
+  [50, "w5", 1, "198_Unvaccinated_Child_with_Suspected_Whooping_Cough_David_Webster.md", "Check apnoea/cyanosis red flags, macrolide window (<21d), UKHSA notification, exclusion & vaccines."],
+  [51, "w5", 2, "Telephone_appointment_to_discuss_a_swab_result_Sophie_Bennett.md", "Explain positive chlamydia swab clearly; agree treatment, partner notification, and re-testing."],
+  [52, "w5", 2, "Newly_discovered_breast_lump_while_on_HRT_Claire_Mitchell.md", "Assess new breast lump urgently (2WW), address HRT concerns safely, and confirm follow-up ownership."],
+  [53, "w5", 4, "049_Accidental_Overdose_in_Patient_with_Memory_Concerns_Fred_Callaway.md", "Triage immediate toxicity risk and build safe dosing support (dosette/pharmacy/carer + cognitive work-up)."],
+  [54, "w5", 5, "Early_opioid_request_Daniel_Mercer.md", "Explore pain, dependence, and withdrawal non-judgementally while holding firm safe prescribing limits."],
+  [55, "w5", 11, "004_Back_Pain_With_Abnormal_Blood_Test_Thomas_Hansford.md", "Recognise suspected myeloma (night back pain + pancytopenia/high PV) -> SPEP, BJP, PPI & CES safety net."],
+  [56, "w5", 4, "Waterworks_finally_getting_it_seen_to_Sylvia_Trent.md", "Differentiate stress vs urge incontinence, exclude red flags, and agree practical first-line measures."],
+  [57, "w5", 9, "Aortic_Stenosis_New_John_Greenwood.md", "Recognise exertional syncope red flag -> urgent cardiology/echo + stop strenuous exertion & driving."],
+  [58, "w5", 7, "Epilepsy_medicine_ran_out_Samira_Haddad.md", "Verify exact antiepileptic regimen and remove practical barriers to immediate medication continuity."],
+  [59, "w5", 5, "Anorexia_Nervosa_Ellie_Ribbing.md", "Assess weight trajectory and cardiovascular/electrolyte red flags; non-judgemental urgent specialist referral."],
+  [60, "w5", 1, "Mum_concerned_about_worsening_eczema_photo_sent_via_Accurx_Lily_Chen.md", "Use Accurx photo to exclude eczema herpeticum/infection; give exact emollient, steroid & FTU plan."],
+  [61, "w5", 8, "Hypertension_Homeless_Michael_Thompson.md", "Design realistic BP monitoring, prescribing, and follow-up around homelessness and access barriers."],
+  [62, "w5", 7, "220_Parental_Anxiety_Following_Safeguarding_Referral_Toni_Beckham.md", "De-escalate distress, explain statutory child-centred duty transparently, and rebuild trust."],
+  // Week 6 · 11–17 Jan (Cases 63–76)
+  [63, "w6", 5, "Post_Partum_Psychosis_Angela_Joshua.md", "Recognise acute postpartum confusion/delusions via proxy -> immediate crisis/perinatal psychiatry & baby safety."],
+  [64, "w6", 11, "197_UTI_in_a_Patient_with_Poorly_Controlled_Type_2_Diabetes_Elizabeth_Scott.md", "Combine symptoms, culture, and renal function for safe antibiotic choice and diabetes follow-up."],
+  [65, "w6", 12, "HIV_Confidentiality_Patrick_Malone.md", "Navigate GMC confidentiality when an identifiable sexual partner is at serious risk; support voluntary disclosure."],
+  [66, "w6", 4, "161_Crushing_Tablets_for_Elderly_Relative_Mrs_Karen_Camberwell.md", "Spot MR/enteric-coated crushing hazard; arrange dysphagia assessment and pharmacist formulation review."],
+  [67, "w6", 5, "Stress_can_t_sleep_fit_note_review_Jason_Cartwright.md", "Follow trauma/mental-health cues behind a fit-note request, assess risk, and agree holistic support."],
+  [68, "w6", 2, "Waterworks_trouble_and_I_want_that_prostate_blood_test_my_mate_had_Terry_Mullins.md", "Screen LUTS/red flags and deliver balanced PSA shared decision-making (false results, biopsy, exclusions)."],
+  [69, "w6", 8, "Seeking_CT_Scan_as_Health_Check_Jure_Novak.md", "Validate request, uncover health anxiety/expectations, and explain radiation/incidentaloma harms clearly."],
+  [70, "w6", 4, "Dementia_Lewy_Body_Glenis_Steed.md", "Recognise visual hallucinations + parkinsonism -> avoid antipsychotics (neuroleptic sensitivity) & refer."],
+  [71, "w6", 6, "Sickle_cell_pain_Adeola_Okafor.md", "Validate pain experience without bias, exclude acute chest/sepsis red flags, and coordinate urgent analgesia."],
+  [72, "w6", 12, "Dementia_Driving_Concern_Margaret_Smith.md", "Handle high-friction DVLA driving dilemma, notification duty, and confidentiality breach threshold."],
+  [73, "w6", 7, "Prison_release_Piotr_Kowalski.md", "Verify OST/opioid prescribing safely on prison release; address overdose risk, naloxone & continuity."],
+  [74, "w6", 9, "First_Seizure_Cillian_Murphy.md", "Focused first-seizure history, urgent neurology referral, mandatory DVLA driving ban & water safety."],
+  [75, "w6", 5, "026_Mental_Health_Concerns_in_Military_Veteran_Joel_Plymouth.md", "Screen PTSD, firearms, and risk; offer veterans priority pathway (Combat Stress) & safe sleep boundaries."],
+  [76, "w6", 1, "Post_A_E_follow_up_anaphylaxis_to_peanuts_mum_Lisa_Morgan_accompanying_Sophie_Morgan.md", "Turn A&E discharge into a usable adrenaline auto-injector & school/family emergency action plan."],
+  // Week 7 · 18–24 Jan (Cases 77–88)
+  [77, "w7", 10, "Lipid_Management_Secondary_Prevention_Jeremy_Hunt.md", "Apply secondary CVD lipid targets (LDL <=2.0 / non-HDL <=2.6) and negotiate statin side effects without BNF."],
+  [78, "w7", 1, "Sudden_testicular_pain_Jack_Marshall.md", "Triage acute testicular torsion over the phone while respecting adolescent privacy -> immediate A&E."],
+  [79, "w7", 5, "Alcohol_Misuse_Withdrawal_Olivia_Parker.md", "Never advise abrupt unsupervised alcohol cessation (seizures/DTs); thiamine & specialist detox referral."],
+  [80, "w7", 11, "127_Microcytic_Anaemia_In_A_Patient_On_Dual_Antiplatelet_Patrick_OSullivan.md", "Investigate GI bleed urgently without blindly stopping DAPT (stent thrombosis -> cardiology + PPI)."],
+  [81, "w7", 2, "Suspected_Ovarian_Cancer_Claire_Hibbald.md", "Avoid IBS misdiagnosis in persistent bloating/early satiety -> CA125 + pelvic USS & clear communication."],
+  [82, "w7", 12, "Assisted_Dying_Request_Bret_Gumming.md", "Explain current UK law (Suicide Act 1961) neutrally; explore suffering, depression, coercion & palliative options."],
+  [83, "w7", 5, "Can_t_sleep_need_something_to_help_Dominic_Reeve.md", "Explore insomnia drivers, decline routine hypnotics safely, and agree CBT-I / structured review."],
+  [84, "w7", 11, "015_Hyponatraemia_in_Older_Male_Nigel_Kent.md", "Recognise thiazide-induced hyponatraemia (avoid restarting bendroflumethiazide), switch safely & own repeats."],
+  [85, "w7", 3, "Chronic_Plaque_Psoriasis_with_Possible_Psoriatic_Arthritis_Jake_Thornton.md", "Check topical adherence, screen psoriatic arthritis (PEST/joint cues) & cardiovascular/mood impact."],
+  [86, "w7", 6, "Addison_s_Disease_Crisis_Andrea_Adamson.md", "Recognise adrenal crisis on phone, reinforce steroid sick-day rules, emergency hydrocortisone / 999."],
+  [87, "w7", 7, "Concerns_about_daughter_being_taken_abroad_Mariam_Al_Hashimi.md", "Clarify travel timeline & FGM/forced-marriage safeguarding risk; act calmly with statutory reporting."],
+  [88, "w7", 8, "Palliative_Care_Islam_Ahmed_Khan.md", "Explore faith and family preferences sensitively at end of life and build a respectful shared care plan."],
+  // Reserved Cold Mock · 30–31 Jan (Cases 89–100 · Exact 12-CEG, 9 Video + 3 Audio [#91, #94, #100])
+  [89, "mock", 1, "Faltering_Growth_Coeliac_Mia_Patel.md", "MOCK #2 (Video \xB7 CEG1): Centile crossing + coeliac work-up \u2014 keep gluten in diet until confirmed."],
+  [90, "mock", 2, "001_Bleeding_In_Pregnancy_Aimee_Drayton.md", "MOCK #7 (Video \xB7 CEG2): Early pregnancy bleeding, exclude ectopic red flags, EPAU referral & grief care."],
+  [91, "mock", 3, "Heart_Failure_Deterioration_Margaret_Smith.md", "MOCK #4 (Audio \xB7 CEG3): Decompensated HF admission threshold vs community diuretics, U&Es & daily weights."],
+  [92, "mock", 4, "EOL_Care_End_Stage_COPD_Trevor_Bickerstaff.md", "MOCK #1 (Video \xB7 CEG4): Advance care planning, ReSPECT, preferred place of care & palliative cues."],
+  [93, "mock", 5, "Booked_review_after_starting_sertraline_for_depression_Jamie_Foster.md", "MOCK #5 (Video \xB7 CEG5): Early SSRI review \u2014 spot hypomania/suicide cues and make an urgent safety plan."],
+  [94, "mock", 6, "Postpartum_calf_pain_and_breathlessness_Aisha_Khan.md", "MOCK #8 (Audio \xB7 CEG6): High-risk postpartum VTE/PE audio triage -> immediate same-day hospital transfer."],
+  [95, "mock", 7, "222_Mental_Capacity_Assessment_in_a_Patient_with_Schizophrenia_Jeffrey_Sweeney.md", "MOCK #11 (Video \xB7 CEG7): Decision-specific MCA 2005 2-stage functional assessment & values-led care."],
+  [96, "mock", 8, "Hypertension_in_Pregnancy_Traveller_Community_Vadoma_Gray.md", "MOCK #6 (Video \xB7 CEG8): Pre-eclampsia red flags -> same-day maternity triage with culturally respectful care."],
+  [97, "mock", 9, "Brother_died_from_HCM_Daniel_Okoro.md", "MOCK #10 (Video \xB7 CEG9): Focused inherited cardiac family history, red-flag syncope screen & ICC referral."],
+  [98, "mock", 10, "Heavy_Periods_Epilepsy_Katie_Gleeson.md", "MOCK #9 (Video \xB7 CEG10): AED interactions with hormonal HMB/contraception + MHRA pregnancy prevention rules."],
+  [99, "mock", 11, "011_Hypercalcaemia_in_Older_Female_with_Cancer_History_Margaret_English.md", "MOCK #3 (Video \xB7 CEG11): Mild hypercalcaemia + breast Ca history -> 2WW clinic, PTH/Vit D & stop Vit D."],
+  [100, "mock", 12, "Son_calling_to_discuss_mother_s_care_urgently_Mrs_Ruth_Morrison.md", "MOCK #12 (Audio \xB7 CEG12): Angry paramedic son challenging DNACPR \u2014 de-escalate & explain care still offered."]
+];
+var normKey = (f) => String(f || "").replace(/\.md$/i, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+var STUDY_PLAN_ENTRIES = RAW_ENTRIES.map(([rank, week, ceg, matchFile, focus]) => {
+  const wk = WEEK_BY_ID.get(week);
+  return {
+    rank,
+    week,
+    weekShort: wk?.short || week.toUpperCase(),
+    weekLabel: wk?.label || week,
+    ceg,
+    mock: week === "mock",
+    mockOrder: MOCK_ORDER.get(rank) || null,
+    matchFile,
+    focus
+  };
+});
+var BY_EXACT = new Map(STUDY_PLAN_ENTRIES.map((e) => [e.matchFile.toLowerCase(), e]));
+var BY_NORM = new Map(STUDY_PLAN_ENTRIES.map((e) => [normKey(e.matchFile), e]));
+function matchStudyPlan(file) {
+  if (!file) return null;
+  const exact = BY_EXACT.get(String(file).toLowerCase());
+  if (exact) return exact;
+  return BY_NORM.get(normKey(file)) || null;
 }
 
 // studio/episodes.mjs
@@ -29301,7 +29470,21 @@ function state2() {
   const doneFiles = new Set(db.sessions.filter((x) => x.stage === "ended").map((x) => x.file));
   const safetyFiles = new Set(db.sessions.filter((x) => x.stage === "ended" && x.report?.safetyId).map((x) => x.file));
   const stationMode = db.stationMode === "telephone" ? "telephone" : "remote";
-  const mapItem = (c) => ({ number: c.number, file: c.file, title: c.title, modality: c.modality, custom: !!c.custom, hasImages: !!c.hasImages, sourcePlatform: c.sourcePlatform || "scarevision", done: doneFiles.has(c.file), safety: safetyFiles.has(c.file) });
+  const mapItem = (c) => {
+    const p = matchStudyPlan(c.file);
+    return {
+      number: c.number,
+      file: c.file,
+      title: c.title,
+      modality: c.modality,
+      custom: !!c.custom,
+      hasImages: !!c.hasImages,
+      sourcePlatform: c.sourcePlatform || "scarevision",
+      done: doneFiles.has(c.file),
+      safety: safetyFiles.has(c.file),
+      plan: p ? { rank: p.rank, week: p.week, weekShort: p.weekShort, weekLabel: p.weekLabel, ceg: p.ceg, mock: p.mock, mockOrder: p.mockOrder, focus: p.focus } : null
+    };
+  };
   const allCatalog = bank.filter((c) => c.playable).map(mapItem);
   const episodeByFile = buildEpisodeByFileIndex();
   const episodeBySession = buildEpisodeBySessionIndex();
@@ -29318,6 +29501,7 @@ function state2() {
     remote: allCatalog.length,
     stationMode,
     allCatalog,
+    studyPlanWeeks: STUDY_PLAN_WEEKS,
     episodeByFile,
     episodeBySession,
     episodeCount: Object.keys(episodeByFile).length,
@@ -30230,9 +30414,10 @@ async function handle(op, a = {}) {
       check(old);
       if (["live", "paused"].includes(old?.stage)) throw Error("Finish the current station first.");
       const past = a.replay ? db.sessions.find((s2) => s2.id === a.replay && s2.stage === "ended") : null;
+      const mockFiles = new Set(bank.filter((c) => matchStudyPlan(c.file)?.mock).map((c) => c.file));
       let s;
       try {
-        s = newStation(bank, db.sessions.filter((s2) => s2.started), past?.file, old?.stage === "brief" ? old.file : null, { mode: db.stationMode === "telephone" ? "telephone" : "remote", pickFile: a.file || null });
+        s = newStation(bank, db.sessions.filter((s2) => s2.started), past?.file, old?.stage === "brief" ? old.file : null, { mode: db.stationMode === "telephone" ? "telephone" : "remote", pickFile: a.file || null, excludeMockFiles: mockFiles });
       } catch (e) {
         if (past?.locked) {
           s = { id: import_node_crypto7.default.randomUUID(), file: past.file, number: past.number, created: Date.now(), stage: "brief", deadline: 0, turns: [], latencies: [], turnTimings: [], report: null, pending: null, locked: past.locked };

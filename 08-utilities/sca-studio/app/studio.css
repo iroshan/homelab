@@ -1039,6 +1039,13 @@ article p.brief-kv strong { color: var(--text-muted); font-weight: 600; }
 /* Clinical Case Photos & Lightbox */
 .pill.photo { background: rgba(14, 165, 233, 0.16); color: #38bdf8; }
 [data-theme="light"] .pill.photo { color: #0369a1; }
+.pill.plan { background: rgba(245, 158, 11, 0.18); color: #fbbf24; }
+[data-theme="light"] .pill.plan { color: #b45309; }
+.pill.mock { background: rgba(239, 68, 68, 0.18); color: #f87171; }
+[data-theme="light"] .pill.mock { color: #b91c1c; }
+.pill.ceg { background: rgba(148, 163, 184, 0.18); color: var(--text-muted); }
+.lib-title-wrap { display: flex; flex-direction: column; gap: 3px; text-align: left; }
+.lib-focus { font-size: 12px; color: var(--text-muted); font-weight: 400; line-height: 1.35; }
 .case-photo {
   margin: 12px 0;
   padding: 10px;

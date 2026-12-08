@@ -371,14 +371,29 @@ function renderCatalog(){
   const sel=$('stationpick');
   const pool=state?.catalog||(state?.stationMode==='telephone'?(state?.allCatalog||[]).filter(c=>c.modality==='telephone'):(state?.allCatalog||[]));
   if(!sel||!pool.length)return;
+  const scope=$('stationPlanScope')?.value||'all';
   const q=($('stationfilter')?.value||'').trim().toLowerCase();
   const prev=sel.value;
   sel.replaceChildren();
-  const items=pool.filter(c=>!q||c.title.toLowerCase().includes(q)||String(c.number).includes(q)||c.modality.includes(q));
+  let items=pool.filter(c=>{
+    if(scope==='top100'&&!c.plan)return false;
+    if(scope==='top100_active'&&(!c.plan||c.plan.mock))return false;
+    if(scope==='plan_mock'&&!c.plan?.mock)return false;
+    if(!q)return true;
+    return c.title.toLowerCase().includes(q)||String(c.number).includes(q)||c.modality.includes(q)||(c.plan?.focus||'').toLowerCase().includes(q)||(`ceg${c.plan?.ceg||''}`).includes(q);
+  });
+  if(scope==='plan_mock')items=[...items].sort((a,b)=>(a.plan?.mockOrder||99)-(b.plan?.mockOrder||99));
+  else if(scope==='top100'||scope==='top100_active')items=[...items].sort((a,b)=>(a.plan?.rank||999)-(b.plan?.rank||999));
   if(!items.length){sel.append(new Option('No matching stations',''));$('pickload').disabled=true;return;}
   for(const c of items){
     const tag=c.modality==='video'?'Video':'Tel';
-    sel.append(new Option(`${String(c.number).padStart(3,'0')} · ${c.title} [${tag}]${c.done?' ✓':''}`,c.file));
+    const prefix=scope==='plan_mock'&&c.plan
+      ? `Mock #${String(c.plan.mockOrder).padStart(2,'0')} (#${c.plan.rank}) · `
+      : (scope==='top100'||scope==='top100_active')&&c.plan
+      ? `#${String(c.plan.rank).padStart(2,'0')} [${c.plan.weekShort}] · `
+      : `${String(c.number).padStart(3,'0')} · `;
+    const mockTag=scope==='all'&&c.plan?.mock?' [MOCK]':'';
+    sel.append(new Option(`${prefix}${c.title} [${tag}]${mockTag}${c.done?' ✓':''}`,c.file));
   }
   if(items.some(c=>c.file===prev))sel.value=prev;
   $('pickload').disabled=false;
@@ -388,32 +403,64 @@ function renderLibrary(){
   if(!list||!state?.allCatalog)return;
   const q=($('libsearch')?.value||'').trim().toLowerCase();
   const filter=$('libfilter')?.value||'all';
-  const items=state.allCatalog.filter(c=>{
+  const isPlanView=filter==='top100'||filter==='top100_active'||filter.startsWith('plan_');
+  let items=state.allCatalog.filter(c=>{
+    if(filter==='top100'&&!c.plan)return false;
+    if(filter==='top100_active'&&(!c.plan||c.plan.mock))return false;
+    if(filter.startsWith('plan_')){
+      const wk=filter.slice(5);
+      if(c.plan?.week!==wk)return false;
+    }
     if(filter==='unseen'&&c.done)return false;
     if(filter==='done'&&!c.done)return false;
     if(filter==='telephone'&&c.modality!=='telephone')return false;
     if(filter==='video'&&c.modality!=='video')return false;
+    if(filter==='photo'&&!c.hasImages)return false;
     if(filter==='custom'&&!c.custom)return false;
     if(!q)return true;
-    return c.title.toLowerCase().includes(q)||String(c.number).includes(q)||c.modality.includes(q);
+    return c.title.toLowerCase().includes(q)||String(c.number).includes(q)||c.modality.includes(q)||(c.plan?.focus||'').toLowerCase().includes(q)||(`ceg${c.plan?.ceg||''}`).includes(q);
   });
+  if(filter==='plan_mock')items=[...items].sort((a,b)=>(a.plan?.mockOrder||99)-(b.plan?.mockOrder||99));
+  else if(isPlanView)items=[...items].sort((a,b)=>(a.plan?.rank||999)-(b.plan?.rank||999));
   const blocked=['live','paused'].includes(state.current?.stage);
-  if(count)count.textContent=`Showing ${items.length} of ${state.allCatalog.length} stations`+(blocked?' · Finish or end your active consultation before switching stations.':'');
+  const doneInView=items.filter(c=>c.done).length;
+  if(count){
+    const baseMsg=isPlanView
+      ? `Feb 2027 Plan · Showing ${items.length} stations (${doneInView}/${items.length} completed)`+(filter==='plan_mock'?' · Sitting order: 1–6 → 10-min break → 7–12 (9 Video + 3 Audio)':' · Reserved Mock (#89–100) excluded from random picks')
+      : `Showing ${items.length} of ${state.allCatalog.length} stations`;
+    count.textContent=baseMsg+(blocked?' · Finish or end your active consultation before switching stations.':'');
+  }
   list.replaceChildren();
   if(!items.length){list.append(node('p','No stations match that filter.'));return;}
   for(const c of items){
     const b=document.createElement('button');
     b.type='button';
     b.disabled=blocked;
-    const label=node('span',`Station ${String(c.number).padStart(3,'0')} · ${c.title}`);
+    const titleWrap=node('span','');titleWrap.className='lib-title-wrap';
+    const titleText=filter==='plan_mock'&&c.plan
+      ? `Mock #${String(c.plan.mockOrder).padStart(2,'0')} (Plan #${c.plan.rank}) · ${c.title}`
+      : isPlanView&&c.plan
+      ? `#${String(c.plan.rank).padStart(2,'0')} · ${c.title}`
+      : `Station ${String(c.number).padStart(3,'0')} · ${c.title}`;
+    titleWrap.append(node('span',titleText));
+    if(isPlanView&&c.plan?.focus){
+      const f=node('span',c.plan.focus);f.className='lib-focus';
+      titleWrap.append(f);
+    }
     const tags=node('span','');tags.className='tags';
+    if(c.plan?.mock){
+      const mp=node('span',filter==='plan_mock'?`Slot ${c.plan.mockOrder}`:'MOCK');mp.className='pill mock';tags.append(mp);
+    }else if(c.plan){
+      const pp=node('span',isPlanView?c.plan.weekShort:`Top #${c.plan.rank}`);pp.className='pill plan';tags.append(pp);
+    }
+    if(isPlanView&&c.plan?.ceg){const cg=node('span',`CEG${c.plan.ceg}`);cg.className='pill ceg';tags.append(cg);}
     if(c.custom){const cp=node('span','Custom');cp.className='pill custom';tags.append(cp);}
     if(c.hasImages){const ph=node('span','Photo');ph.className='pill photo';tags.append(ph);}
     const mod=node('span',c.modality==='video'?'Video':'Telephone');mod.className='pill '+(c.modality==='video'?'video':'');
     tags.append(mod);
     if(c.done){const d=node('span','Done');d.className='pill done';tags.append(d);}
     if(c.safety){const sf=node('span','Safety');sf.className='pill safety';tags.append(sf);}
-    b.append(label,tags);
+    b.append(titleWrap,tags);
     b.onclick=async()=>{
       warn('');
       try{prepDeadline=0;render(await call('sheet',{file:c.file}));showTab('practice');call('warm').catch(e=>warn(e.message));}
@@ -1242,6 +1289,7 @@ async function ended(expired=false){
 action('new',async()=>{prepDeadline=0;render(await call('sheet'));call('warm').catch(e=>warn(e.message));});
 action('random',async()=>{prepDeadline=0;render(await call('sheet'));call('warm').catch(e=>warn(e.message));});
 action('pickload',async()=>{const file=$('stationpick')?.value;if(!file)return;prepDeadline=0;render(await call('sheet',{file}));call('warm').catch(e=>warn(e.message));});
+if($('stationPlanScope'))$('stationPlanScope').onchange=renderCatalog;
 action('preptimer',()=>{prepDeadline=prepDeadline?0:Date.now()+180000;$('preptimer').textContent=prepDeadline?'Stop reading timer':'3:00 reading timer';clock();});
 action('next',async()=>{prepDeadline=0;render(await call('sheet'));call('warm').catch(e=>warn(e.message));});
 action('replay',async()=>{prepDeadline=0;render(await call('sheet',{replay:state.current.id}));call('warm').catch(e=>warn(e.message));});
