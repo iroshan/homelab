@@ -26602,6 +26602,21 @@ function computeTranscriptTelemetry(session) {
   const fillerCounts = Object.fromEntries(fillerPatterns.map(([k]) => [k, { count: 0, turns: [] }]));
   let estimatedPivotTurn = null;
   const pivotRe = /\b(?:sounds most like|most likely|likely explanation|diagnosis|recommend|suggest|our plan|my plan|prescrib|treatment|refer|blood test|scan|x-ray|fit note|safety|come back if|review)\b/i;
+  const openQRe = /\b(?:tell me|walk me through|talk me through|what(?:'s| is| has) been|how has (?:this|that|it)|how are you (?:coping|feeling|managing)|what worries|what concerns|what are you hoping|what were you hoping|what do you think|anything on your mind|how does (?:this|that) affect)\b/i;
+  const teachBackRe = /\b(?:in your own words|talk me through what|just to make sure i(?:'ve| have) explained|what will you do if|how does that plan sound|repeat back|what(?:'s| is) your understanding|summarise what we(?:'ve| have) agreed|check (?:we(?:'re| are) on the same page|that makes sense))\b/i;
+  let openQuestionCount = 0;
+  let teachBackDetected = false;
+  const closedPingPongRuns = [];
+  let runStart = null;
+  let runEnd = null;
+  let runCount = 0;
+  const flushRun = () => {
+    if (runCount >= 3) closedPingPongRuns.push({ startTurn: runStart, endTurn: runEnd, count: runCount });
+    runStart = null;
+    runEnd = null;
+    runCount = 0;
+  };
+  const lateThreshold = Math.floor(turns.length * 0.65);
   for (let i = 0; i < turns.length; i++) {
     const turnNum = i + 1;
     const t = turns[i];
@@ -26613,6 +26628,17 @@ function computeTranscriptTelemetry(session) {
       const qCount = (text.match(/\?/g) || []).length;
       if (qCount >= 2) stackedQuestionTurns.push({ turn: turnNum, qCount, text: text.slice(0, 180) });
       if (words > 80) monologueTurns.push({ turn: turnNum, words, text: text.slice(0, 180) });
+      const isOpen = openQRe.test(text);
+      if (isOpen) openQuestionCount++;
+      if (i >= lateThreshold && teachBackRe.test(text)) teachBackDetected = true;
+      const isShortClosed = qCount >= 1 && words <= 14 && !isOpen;
+      if (isShortClosed) {
+        if (runStart === null) runStart = turnNum;
+        runEnd = turnNum;
+        runCount++;
+      } else {
+        flushRun();
+      }
       for (const [label, re] of fillerPatterns) {
         if (re.test(text)) {
           fillerCounts[label].count++;
@@ -26627,8 +26653,10 @@ function computeTranscriptTelemetry(session) {
       patientWords += words;
     }
   }
+  flushRun();
   const totalWords = doctorWords + patientWords;
   const doctorTalkPct = totalWords ? Math.round(doctorWords / totalWords * 100) : 0;
+  const avgDoctorWords = doctorTurns ? Math.round(doctorWords / doctorTurns) : 0;
   const estimatedPivotPct = estimatedPivotTurn && turns.length ? Math.round(estimatedPivotTurn / turns.length * 100) : null;
   const durationSec = session?.started && session?.ended ? Math.max(0, Math.round((session.ended - session.started) / 1e3)) : null;
   const durationLabel = durationSec != null ? `${Math.floor(durationSec / 60)}m ${String(durationSec % 60).padStart(2, "0")}s` : "Unknown";
@@ -26639,6 +26667,10 @@ function computeTranscriptTelemetry(session) {
     doctorWords,
     patientWords,
     doctorTalkPct,
+    avgDoctorWords,
+    openQuestionCount,
+    closedPingPongRuns,
+    teachBackDetected,
     stackedQuestionTurns,
     monologueTurns,
     fillerCounts,
@@ -26646,6 +26678,58 @@ function computeTranscriptTelemetry(session) {
     estimatedPivotPct,
     durationSec,
     durationLabel
+  };
+}
+function buildTraineeProfile(sessions, excludeSessionId = null, maxRecent = 8) {
+  const ended = (Array.isArray(sessions) ? sessions : []).filter((s) => s && s.stage === "ended" && s.id !== excludeSessionId && Array.isArray(s.turns) && s.turns.length >= 6).slice(-maxRecent);
+  if (!ended.length) return null;
+  let docTurnsSum = 0;
+  let stackedSum = 0;
+  const domainCounts = {
+    d1: { pass: 0, fail: 0 },
+    d2: { pass: 0, fail: 0 },
+    d3: { pass: 0, fail: 0 }
+  };
+  const concernMap = /* @__PURE__ */ new Map();
+  const recentDrills = [];
+  const recentStrengths = [];
+  for (const s of ended) {
+    const docTurns = s.turns.filter((t) => t.role === "doctor");
+    docTurnsSum += docTurns.length;
+    stackedSum += docTurns.filter((t) => (String(t.text || "").match(/\?/g) || []).length >= 2).length;
+    const r = s.report;
+    if (!r) continue;
+    const label = String(s.file || "").replace(/_/g, " ").replace(/\.md$/i, "").slice(0, 60);
+    if (r.bands) {
+      for (const d of ["d1", "d2", "d3"]) {
+        const b = r.bands[d];
+        if (b === "clear_pass" || b === "borderline_pass") domainCounts[d].pass++;
+        else if (b === "borderline_fail" || b === "clear_fail") domainCounts[d].fail++;
+      }
+    }
+    if (r.domains) {
+      for (const d of ["d1", "d2", "d3"]) {
+        for (const c of r.domains[d]?.concerns || []) {
+          const clean = String(c || "").trim();
+          if (clean) concernMap.set(clean, (concernMap.get(clean) || 0) + 1);
+        }
+      }
+    }
+    if (r.drill) recentDrills.push({ station: label, drill: String(r.drill).trim() });
+    if (r.strength) recentStrengths.push({ station: label, strength: String(r.strength).trim() });
+  }
+  const domainNames = { d1: "Domain 1 (Data Gathering)", d2: "Domain 2 (Clinical Management)", d3: "Domain 3 (Relating to Others)" };
+  const rankedDomains = ["d1", "d2", "d3"].map((d) => ({ d, ...domainCounts[d], total: domainCounts[d].pass + domainCounts[d].fail })).filter((x) => x.total > 0).sort((a, b) => b.fail / b.total - a.fail / a.total);
+  const primaryBottleneck = rankedDomains.length && rankedDomains[0].fail > 0 ? `${domainNames[rankedDomains[0].d]} (${rankedDomains[0].fail}/${rankedDomains[0].total} recent stations failed)` : null;
+  return {
+    sessionsAnalysed: ended.length,
+    avgDoctorTurns: Math.round(docTurnsSum / ended.length),
+    avgStackedPerStation: Number((stackedSum / ended.length).toFixed(1)),
+    domainCounts,
+    primaryBottleneck,
+    recurringConcerns: [...concernMap.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([concern, count]) => ({ concern, count })),
+    recentDrills: recentDrills.slice(-3),
+    recentStrengths: recentStrengths.slice(-3)
   };
 }
 var EIGHT_PT_ITEM_SCHEMA = {
@@ -26750,15 +26834,39 @@ var FORENSIC_AUTOPSY_SCHEMA = {
     topThreeDrills: {
       type: "ARRAY",
       items: { type: "STRING" }
+    },
+    recurringPatternCheck: {
+      type: "OBJECT",
+      properties: {
+        repeatedHabits: { type: "ARRAY", items: { type: "STRING" } },
+        improvedHabits: { type: "ARRAY", items: { type: "STRING" } },
+        lastDrillCheck: { type: "STRING" }
+      },
+      required: ["repeatedHabits", "improvedHabits", "lastDrillCheck"]
+    },
+    questionEfficiencyAudit: { type: "STRING" },
+    ukEnglishSurgery: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          turn: { type: "INTEGER" },
+          said: { type: "STRING" },
+          naturalUkGp: { type: "STRING" },
+          why: { type: "STRING" }
+        },
+        required: ["turn", "said", "naturalUkGp", "why"]
+      }
     }
   },
-  required: ["headlineVerdict", "handbookScorecard", "keepDoing", "microMoments", "eightPointAudit", "wordingHabits", "clinicalGaps", "topThreeDrills"]
+  required: ["headlineVerdict", "handbookScorecard", "keepDoing", "microMoments", "eightPointAudit", "wordingHabits", "clinicalGaps", "topThreeDrills", "recurringPatternCheck", "questionEfficiencyAudit", "ukEnglishSurgery"]
 };
 function buildForensicAutopsyPrompt({
   caseRecord,
   session,
   report,
   telemetry,
+  traineeProfile = null,
   cribSheet = null
 }) {
   const turns = Array.isArray(session?.turns) ? session.turns : [];
@@ -26789,6 +26897,11 @@ Give the trainee microscopic, actionable precision benchmarked to the official R
 2. Exact line-by-line wording & UK English surgery (stacked questions, clunky transitions, generic empathy/fillers, medical jargon, monologues).
 3. Clinical reasoning & safety microscope (missed red flags, STOP-CLARIFY-DECIDE failures, unasked differentials, prescribing/dosing precision, 8-point closing gaps).
 4. Missed patient cues replay (exact verbatim sentences the patient said that the GP walked past or under-explored).
+5. Cross-station personal habit accountability (using the LONGITUDINAL TRAINEE PROFILE from their recent stations: explicitly check whether they repeated known bottlenecks like excessive closed ping-pong turns, missed psychosocial context, or skipping teach-back, AND celebrate any past habit or drill they actually improved on this call!).
+6. Question-efficiency & UK English surgery (audit closed ping-pong runs vs open/signposted enquiry, and provide 3\u20135 concrete UK English phrasing upgrades turning clunky/literal/medical wording into natural, warm British GP speech).
+
+COACHING TONE:
+- Mixed honest + encouraging: be unapologetically surgical and sometimes ruthless on fail-risk traps, missed cues, safety gaps, and wasted turns (never sugarcoat an RCGP Fail error), while balancing that with genuine, specific encouragement for real strengths and progress from past stations.
 
 STRICT RULES:
 - Return ONLY valid JSON matching the exact schema below.
@@ -26844,12 +26957,28 @@ RETURN THIS EXACT JSON SCHEMA:
   "clinicalGaps": [
     { "topic": "<clinical topic>", "missedInConsult": "<what was missed or unsafe>", "ukGuidanceRule": "<plain-English NICE/CKS/BNF rule>", "whatIfPivot": "<short adjacent station twist>" }
   ],
-  "topThreeDrills": ["<concrete habit 1>", "<concrete habit 2>", "<concrete habit 3>"]
+  "topThreeDrills": ["<concrete habit 1>", "<concrete habit 2>", "<concrete habit 3>"],
+  "recurringPatternCheck": {
+    "repeatedHabits": ["<0-3 habits repeated from their recent stations, or empty array if first station>"],
+    "improvedHabits": ["<0-3 habits genuinely improved compared to their recent stations>"],
+    "lastDrillCheck": "<1-2 sentences auditing whether they applied their recent station drill(s) on this call>"
+  },
+  "questionEfficiencyAudit": "<2-3 concrete sentences auditing doctor turn count, closed ping-pong runs vs open/signposted questions, and teach-back/checking understanding>",
+  "ukEnglishSurgery": [
+    { "turn": 1, "said": "<exact clunky/literal/clinical GP phrase from transcript>", "naturalUkGp": "<crisp, warm idiomatic British GP replacement>", "why": "<1 short sentence on why it sounds more natural and wins D3 marks>" }
+  ]
 }`;
   const inputParts = [
     `STATION: Station ${String(caseRecord?.number || 1).padStart(3, "0")} (${caseRecord?.title || ""}) \xB7 ${modality}`,
     `DETERMINISTIC TELEMETRY:
-${JSON.stringify(telemetry, null, 2)}`,
+${JSON.stringify(telemetry, null, 2)}`
+  ];
+  if (traineeProfile) {
+    inputParts.push(`
+--- LONGITUDINAL TRAINEE PROFILE (LAST ${traineeProfile.sessionsAnalysed} COMPLETED STATIONS \u2014 USE FOR PERSONAL HABIT & DRILL TRACKING) ---
+${JSON.stringify(traineeProfile, null, 2)}`);
+  }
+  inputParts.push(
     `
 --- CANDIDATE BRIEF ---
 ${caseRecord?.brief || ""}`,
@@ -26865,7 +26994,7 @@ ${transcriptLines}`,
     `
 --- RCGP v4 DEBRIEF ---
 ${JSON.stringify(debriefPayload, null, 2)}`
-  ];
+  );
   if (cribSheet) {
     inputParts.push(`
 --- VERIFIED CRIB SHEET REFERENCE ---
@@ -26879,6 +27008,7 @@ function buildForensicEpisodePrompt({
   report,
   telemetry,
   autopsy,
+  traineeProfile = null,
   cribSheet = null,
   patientVoiceTag = "PATIENT_F",
   episodeNumber = 1
@@ -26893,17 +27023,20 @@ function buildForensicEpisodePrompt({
   ).join("\n");
   const instructions = `You are the SCA TTS MASTER PRODUCER converting a completed Microscopic Forensic Autopsy JSON and the trainee's real consultation into a gripping, high-retention PERSONALISED FORENSIC UPGRADE podcast (~18-22 minutes, ~2,600-3,200 spoken words total).
 
-CONCEPT \u2014 MISTAKES & FORENSIC BREAKDOWN FIRST, THEN YOUR COMPLETE UPGRADED CONSULTATION:
-1. FIRST (Chapters 1 & 2): Take the trainee's real consultation apart chronologically under a microscope \u2014 benchmarked to the official RCGP SCA standard (newly qualified, independent UK GP; Clear Pass / Pass / Fail / Clear Fail; weighted Clinical Management & Medical Complexity) \u2014 celebrating 1-2 genuine strengths verbatim, then dissecting their exact mistakes with 5 to 8 concise Patient-Cue -> Dr Orus Upgrade mini-replays so the trainee knows exactly what went wrong and what to listen for.
-2. SECOND (Chapter 3): Run a COMPLETE, uninterrupted, <12-minute UPGRADED CONSULTATION ([DOCTOR] + [${patientVoiceTag}], ~1,000-1,250 words) \u2014 "LIKE YOU, BUT BETTER". Preserve the trainee's own natural conversational style, warm rapport, and genuine strengths from their transcript, while anchoring the call cleanly to the optimal Master Handbook structure (PATIENT'S PART -> DOCTOR'S PART -> DECISION HINGE -> 4-BEAT SHARED PLAN -> 8-POINT COMPLETION LOOP, STOP -> CLARIFY -> DECIDE, One Breath One Question) and seamlessly fixing EVERY mistake just dissected in Chapter 2. Keep all patient disclosures 100% faithful to the source actor brief (never invent facts).
-3. THIRD (Chapter 4): Deliver the targeted plain-English UK NICE/CKS/BNF clinical pearls for this attempt's gaps, 1-2 rapid 'What If?' stress-tests, and the Top 3 next-call habits.
+CONCEPT \u2014 HYPER-PERSONALISED FORENSIC BREAKDOWN FIRST, THEN YOUR COMPLETE UPGRADED CONSULTATION:
+- COACHING TONE: Honest, surgical, and sometimes ruthless on fail-risk traps, missed cues, safety gaps, and wasted closed ping-pong turns (name the exact RCGP Domain 1/2/3 mark lost \u2014 never sugarcoat!) \u2014 balanced with genuine, motivating encouragement when celebrating verbatim strengths ("keepDoing") and habits improved from previous stations.
+1. FIRST (Chapters 1 & 2): Take the trainee's real consultation apart chronologically under a microscope \u2014 benchmarked to the official RCGP SCA standard (newly qualified, independent UK GP; Clear Pass / Pass / Fail / Clear Fail; weighted Clinical Management & Medical Complexity) \u2014 calling out their cross-station recurring habits & last-drill accountability, celebrating 1-2 genuine strengths verbatim, auditing question efficiency (closed ping-pong vs open enquiry) and UK English wording surgery, and running 5 to 8 concise Patient-Cue -> Dr Orus Upgrade mini-replays.
+   - ACTIVE-RECALL "PAUSE & SAY IT" BEATS (TOP 3 MISTAKES): For the 3 highest-severity mistakes in Chapter 2, immediately after [${patientVoiceTag}] speaks the cue, have [HOST_1] or [HOST_2] give a 1-line prompt ("Pause for two seconds and say your upgraded line aloud before Dr Orus answers."), insert [PAUSE: 2.5s] on its own line, and THEN have [DOCTOR] deliver the clean upgraded line! This builds active spoken recall while listening.
+2. SECOND (Chapter 3): Run a COMPLETE, uninterrupted, <12-minute UPGRADED CONSULTATION ([DOCTOR] + [${patientVoiceTag}], ~1,000-1,250 words) \u2014 "LIKE YOU, BUT BETTER". Preserve the trainee's own natural conversational style, warm rapport, and genuine strengths from their transcript, while anchoring the call cleanly to the optimal Master Handbook structure (PATIENT'S PART -> DOCTOR'S PART -> DECISION HINGE -> 4-BEAT SHARED PLAN -> 8-POINT COMPLETION LOOP, STOP -> CLARIFY -> DECIDE, One Breath One Question, open high-yield questions instead of closed ping-pong, idiomatic UK GP English) and seamlessly fixing EVERY mistake just dissected in Chapter 2. Keep all patient disclosures 100% faithful to the source actor brief (never invent facts).
+3. THIRD (Chapter 4): Deliver the targeted plain-English UK NICE/CKS/BNF clinical pearls for this attempt's gaps, 1-2 rapid 'What If?' stress-tests, and an encouraging, concrete Top 3 next-call action plan.
 
 EXACT 4-CHAPTER STRUCTURE (place each # CHAPTER: header on its own line WITHOUT a leading number or bullet, separated by [PAUSE: 1.2s]):
 # CHAPTER: 1 - Case Brief and Forensic Snapshot
-- Briefly state the doctor-visible brief (no spoilers), then give the headline verdict, exact real telemetry (duration, GP talk %, pivot turn, stacked question count, safety cap), and 1-2 genuine strengths quoted verbatim from "keepDoing" so the trainee consolidates what already works.
+- Briefly state the doctor-visible brief (no spoilers), then give the headline verdict, exact real telemetry (duration, doctor turn count, GP talk %, closed ping-pong runs, open questions, pivot turn, teach-back status, safety cap), a crisp Cross-Station Pattern Check (calling out any recurring habit from their recent stations and whether they applied their previous drill), and 1-2 genuine strengths quoted verbatim from "keepDoing" so they feel real momentum before the tough critique.
 # CHAPTER: 2 - Forensic Breakdown of Your Mistakes and Upgrades
-- Dissect the trainee's mistakes chronologically across opening & missed cues, questioning discipline & UK English wording surgery, red flags & safety override, weighted Clinical Management & Medical Complexity, and the 8-point closing loop.
-- Include 5 to 8 tight, chronological micro-moment mini-replays: [HOST_1]/[HOST_2] name the turn and quote verbatim what the trainee actually said (or omitted) and why it cost marks/safety, then play the 2-line replay ([${patientVoiceTag}] <exact patientCue> -> [DOCTOR] <exact upgradedLine>), then lock in the lesson in 1-2 sharp sentences.
+- Dissect the trainee's mistakes chronologically across opening & missed cues, question efficiency (ping-pong closed turns vs open signposted questions), UK English natural GP phrasing surgery, red flags & safety override, weighted Clinical Management & Medical Complexity, and the 8-point closing / teach-back loop.
+- Include 5 to 8 tight, chronological micro-moment mini-replays: [HOST_1]/[HOST_2] name the turn, quote verbatim what the trainee actually said (or omitted), and state bluntly which RCGP domain mark it cost. For the TOP 3 highest-impact mistakes, include the Active-Recall beat ([${patientVoiceTag}] <cue> -> [HOST_1] Pause and say your upgraded line aloud. -> [PAUSE: 2.5s] -> [DOCTOR] <upgradedLine>). For the remaining mini-replays, go straight from [${patientVoiceTag}] to [DOCTOR]. Lock in the lesson in 1-2 sharp sentences.
+- Include a brief UK English Wording Surgery hit-list (2-3 rapid Before -> Dr Orus natural British GP phrasing swaps from "ukEnglishSurgery").
 - End Chapter 2 with a crisp 1-sentence handoff: now hear how your own consultation flows from start to finish with your natural style kept intact and every one of these upgrades woven into the optimal structure.
 # CHAPTER: 3 - Your Upgraded Consultation
 - Play the complete, uninterrupted upgraded consultation (<12 minutes, ~1,000-1,250 words) using ONLY [DOCTOR] and [${patientVoiceTag}].
@@ -26981,6 +27114,9 @@ ${JSON.stringify(telemetry)}`,
 --- FORENSIC AUTOPSY JSON ---
 ${JSON.stringify(autopsy, null, 2)}`
   ];
+  if (traineeProfile) inputParts.push(`
+--- LONGITUDINAL TRAINEE PROFILE (LAST ${traineeProfile.sessionsAnalysed} STATIONS) ---
+${JSON.stringify(traineeProfile)}`);
   if (report?.safetyCap) inputParts.push(`
 SAFETY CAP: ${report.safetyCap}`);
   if (cribSheet) inputParts.push(`
@@ -28952,12 +29088,13 @@ var ALL_TUTOR_VOICES = [...UK_KOKORO_VOICES, ...ALL_GOOGLE_TTS_VOICES];
 var DEFAULT_OPENAI_REALTIME = ["gpt-realtime-2.1-mini", "gpt-realtime-2.1", "gpt-realtime", "gpt-4o-realtime-preview"];
 var DEFAULT_GEMINI_LIVE = ["gemini-3.8-live", "gemini-3.1-flash-live-preview", "gemini-2.5-flash-native-audio-preview-12-2025"];
 var DEFAULT_VERTEX_LIVE = ["gemini-3.8-live", "gemini-live-2.5-flash-native-audio"];
-var DEFAULT_VERTEX_TEXT = ["gemini-3.1-pro-preview", "gemini-3.8-flash", "gemini-3.5-flash-lite"];
+var DEFAULT_VERTEX_TEXT = ["gemini-3.8-flash", "gemini-3.1-pro-preview", "gemini-3.5-flash-lite"];
 var VERTEX_LOCATIONS = ["europe-west4", "europe-west1", "us-central1"];
 var DEFAULT_OPENAI_TEXT = ["gpt-5.4-mini", "gpt-5.4", "gpt-5-mini", "gpt-5", "gpt-4.1-mini", "gpt-4.1", "gpt-4o-mini", "gpt-4o"];
-var DEFAULT_GEMINI_TEXT = ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-3-pro-preview", "gemini-3-flash-preview"];
+var DEFAULT_GEMINI_TEXT = ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-3-flash-preview", "gemini-3-pro-preview"];
 function voiceEngine() {
-  return ["local", "openai-realtime", "gemini-live", "vertex-live"].includes(db.voiceEngine) ? db.voiceEngine : "local";
+  if (["local", "openai-realtime", "gemini-live", "vertex-live"].includes(db.voiceEngine)) return db.voiceEngine;
+  return getApiKeys().vertexSA ? "vertex-live" : "local";
 }
 function vertexLocation() {
   return VERTEX_LOCATIONS.includes(db.vertexLocation) ? db.vertexLocation : "europe-west4";
@@ -29557,7 +29694,7 @@ function state2() {
     liveCaptions: db.liveCaptions !== false,
     creditCheck: db.creditCheck,
     voiceChoice: db.voiceChoice || "auto",
-    tutorVoice: ALL_TUTOR_VOICES.includes(db.tutorVoice) ? db.tutorVoice : "bf_emma",
+    tutorVoice: ALL_TUTOR_VOICES.includes(db.tutorVoice) ? db.tutorVoice : keys.hasVertex ? "gemini-tts:Aoede" : "bf_emma",
     recogniser: db.recogniser ?? "base.en",
     protectPlayback: db.protectPlayback === true,
     notice: notice || void 0,
@@ -29798,6 +29935,73 @@ async function vertexGenerateText(model, opts, signal, tuning = {}) {
   }
   return full;
 }
+var DEBRIEF_BAND_ENUM = ["clear_pass", "borderline_pass", "borderline_fail", "clear_fail"];
+var DEBRIEF_DOMAIN_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    concerns: { type: "ARRAY", items: { type: "STRING" } },
+    doneWell: { type: "ARRAY", items: { type: "STRING" } },
+    missing: { type: "ARRAY", items: { type: "STRING" } },
+    improve: { type: "ARRAY", items: { type: "STRING" } }
+  },
+  required: ["concerns", "doneWell", "missing", "improve"]
+};
+var DEBRIEF_V4_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    overallBand: { type: "STRING", enum: DEBRIEF_BAND_ENUM },
+    safetyCap: { type: "STRING", nullable: true },
+    bands: {
+      type: "OBJECT",
+      properties: {
+        d1: { type: "STRING", enum: DEBRIEF_BAND_ENUM },
+        d2: { type: "STRING", enum: DEBRIEF_BAND_ENUM },
+        d3: { type: "STRING", enum: DEBRIEF_BAND_ENUM }
+      },
+      required: ["d1", "d2", "d3"]
+    },
+    domains: {
+      type: "OBJECT",
+      properties: { d1: DEBRIEF_DOMAIN_SCHEMA, d2: DEBRIEF_DOMAIN_SCHEMA, d3: DEBRIEF_DOMAIN_SCHEMA },
+      required: ["d1", "d2", "d3"]
+    },
+    findings: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          id: { type: "INTEGER" },
+          status: { type: "STRING", enum: ["met", "partial", "absent", "unclear"] },
+          doctorTurn: { type: "INTEGER", nullable: true },
+          patientTurn: { type: "INTEGER", nullable: true },
+          outcomeTurn: { type: "INTEGER", nullable: true },
+          note: { type: "STRING" }
+        },
+        required: ["id", "status", "doctorTurn", "patientTurn", "outcomeTurn", "note"]
+      }
+    },
+    safetyId: { type: "INTEGER", nullable: true },
+    iceCheck: { type: "STRING" },
+    pacingNote: { type: "STRING" },
+    rewrites: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          turn: { type: "INTEGER" },
+          better: { type: "STRING" },
+          why: { type: "STRING" }
+        },
+        required: ["turn", "better", "why"]
+      }
+    },
+    strength: { type: "STRING" },
+    opportunity: { type: "STRING" },
+    example: { type: "STRING" },
+    drill: { type: "STRING" }
+  },
+  required: ["overallBand", "safetyCap", "bands", "domains", "findings", "safetyId", "iceCheck", "pacingNote", "rewrites", "strength", "opportunity", "example", "drill"]
+};
 async function generate(s, opts, { forDebrief = false } = {}) {
   const keys = getApiKeys();
   const prov = forDebrief ? activeDebriefProvider() : activeTextProvider();
@@ -29827,7 +30031,7 @@ async function generate(s, opts, { forDebrief = false } = {}) {
   try {
     let text;
     if (prov === "vertex") {
-      const tuning = forDebrief ? { maxOutputTokens: 4096 } : { maxOutputTokens: 280, thinkingBudget: 0 };
+      const tuning = forDebrief ? { maxOutputTokens: 8192, responseSchema: DEBRIEF_V4_SCHEMA } : { maxOutputTokens: 280, thinkingBudget: 0 };
       text = await vertexGenerateText(model, opts, ctrl.signal, tuning);
     } else if (prov === "openai") {
       const response = await streamResponse(keys.openai, { ...opts, model }, ctrl.signal);
@@ -30161,6 +30365,7 @@ function buildRealtimeInstructions(s) {
     "You are the patient/caller in a fictional UK MRCGP SCA practice station. Follow these live voice acting rules strictly:",
     `- ${modeNote}`,
     `- Speak natural British English (${isFemale ? "female" : "male"} caller matching your case age/role). Use UK NHS phrasing (surgery, A&E, chemist, bloods, sick note, jab) \u2014 never Americanisms.`,
+    `- CALL OPENING DISCIPLINE (CRITICAL): Do NOT blurt out your medical problem, symptoms, or Opening Sentence when the call first connects! Start ONLY with a brief natural greeting (${modLabel === "video" ? '"Hello doctor, can you hear me okay?" or "Hello doctor."' : '"Hello?" or "Hello, speaking."'}) and STOP. If the GP introduces themselves, checks your name/DOB/age, or asks if you are somewhere private, answer ONLY that check briefly and WAIT. Give your Opening Sentence / reason for calling ONLY AFTER the GP invites you to begin (e.g., "How can I help today?", "What brings you in?", "Tell me what's been happening").`,
     '- TURN LENGTH & NATURALNESS: For narrow/closed/yes-no questions, keep replies brief and direct (3\u201312 words, e.g., "Yes, fine.", "No, nothing with my eyes."). For open questions, story invitations, or when the GP validates your feelings or picks up a cue, respond naturally in 2\u20134 connected sentences (~20\u201345 words) with concrete everyday examples from your brief so the conversation feels human rather than clipped. NEVER monologue or list bullet points.',
     "- STRICT WITHHOLDING: Answer ONLY what was asked. Never volunteer hidden concerns, red flags, lifestyle/mood impact, family history, or expectations unprompted. Never invent doses, symptoms, or results absent from your brief.",
     "- HOLD CHARACTER & AGENDA: Keep your case emotion (worry, frustration, hesitation) across all 12 minutes. Do not agree prematurely if your core concern or condition is unresolved \u2014 push back politely and realistically.",
@@ -31260,9 +31465,9 @@ async function ensureSessionDebrief(s, signal = null) {
     }
   }
 }
-async function runForensicAutopsy({ caseRecord, session, report, cribSheet = null, provider = "vertex", signal = null }) {
+async function runForensicAutopsy({ caseRecord, session, report, traineeProfile = null, cribSheet = null, provider = "vertex", signal = null }) {
   const telemetry = computeTranscriptTelemetry(session);
-  const base = buildForensicAutopsyPrompt({ caseRecord, session, report, telemetry, cribSheet });
+  const base = buildForensicAutopsyPrompt({ caseRecord, session, report, telemetry, traineeProfile, cribSheet });
   let repair = "";
   for (let attempt = 0; attempt < 2; attempt++) {
     const prompt = { ...base, instructions: base.instructions + repair };
@@ -31273,6 +31478,7 @@ async function runForensicAutopsy({ caseRecord, session, report, cribSheet = nul
         throw Error("Forensic autopsy JSON missing microMoments array.");
       }
       parsed.telemetry = telemetry;
+      if (traineeProfile) parsed.traineeProfile = traineeProfile;
       parsed.generatedAt = Date.now();
       return parsed;
     } catch (e) {
@@ -31308,15 +31514,17 @@ async function runEpisodeUpgradeGen({ sessionId, length = "forensic", provider =
     let prompt;
     let valMode = null;
     if (cleanLength === "forensic") {
+      const traineeProfile = buildTraineeProfile(db.sessions, s.id);
       onStage?.(12, "Stage 1/2: Running Microscopic Forensic Autopsy across every turn\u2026");
-      autopsy = await runForensicAutopsy({ caseRecord: c, session: s, report, cribSheet, provider, signal: useSig });
-      onStage?.(24, "Stage 2/2: Writing Forensic Autopsy podcast script & mini-replays\u2026");
+      autopsy = await runForensicAutopsy({ caseRecord: c, session: s, report, traineeProfile, cribSheet, provider, signal: useSig });
+      onStage?.(24, "Stage 2/2: Writing Forensic Upgrade podcast script, active-recall beats & upgraded consult\u2026");
       prompt = buildForensicEpisodePrompt({
         caseRecord: c,
         session: s,
         report,
         telemetry: autopsy.telemetry,
         autopsy,
+        traineeProfile,
         cribSheet,
         patientVoiceTag,
         episodeNumber: c.number
@@ -31961,9 +32169,11 @@ function attachGeminiLiveProxy(server) {
               setupReady = true;
               hasCompletedSetup = true;
               if (!isResume && autoGreet) {
+                const isVid = (s.modality || lookup(s)?.modality) === "video";
+                const greetCue = isVid ? '(The video consultation just connected. Say ONLY "Hello doctor." or "Hi doctor, can you hear me okay?" \u2014 strictly 2 to 6 words. Do NOT mention your symptoms or reason for calling yet; wait for the doctor to greet you and ask how they can help.)' : '(The GP surgery telephone call just connected. Pick up and say ONLY "Hello?" or "Hello, speaking." \u2014 strictly 1 to 3 words. Do NOT mention your symptoms or reason for calling yet; wait for the doctor to introduce themselves, check your details, and ask how they can help.)';
                 ws.send(JSON.stringify({
                   clientContent: {
-                    turns: [{ role: "user", parts: [{ text: '(The GP surgery phone call just connected. Pick up and say only "Hello, doctor." or "Hello?" \u2014 nothing else yet.)' }] }],
+                    turns: [{ role: "user", parts: [{ text: greetCue }] }],
                     turnComplete: true
                   }
                 }));

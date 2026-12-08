@@ -420,10 +420,13 @@
     dc.onopen = () => {
       hooks.setStatus(`Live call · OpenAI ${sess.model} (${sess.voice}) — just speak naturally`, 'Live · OpenAI');
       if (sess.autoGreet) {
+        const isVid = station.modality === 'video';
         dc.send(JSON.stringify({
           type: 'response.create',
           response: {
-            instructions: 'Answer the ringing phone briefly as the caller with just "Hello, doctor." or "Hello?" — nothing else yet.',
+            instructions: isVid
+              ? 'The video call just connected. Say ONLY "Hello doctor." or "Hi doctor, can you hear me okay?" (2 to 6 words). Do NOT mention your symptoms or reason for calling yet.'
+              : 'The phone just rang and connected. Say ONLY "Hello?" or "Hello, speaking." (1 to 3 words). Do NOT mention your symptoms or reason for calling yet.',
           },
         }));
       }

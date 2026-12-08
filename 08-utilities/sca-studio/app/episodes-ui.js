@@ -237,6 +237,39 @@
       container.append(grid);
     }
 
+    if (autopsy.recurringPatternCheck && typeof autopsy.recurringPatternCheck === 'object') {
+      const rp = autopsy.recurringPatternCheck;
+      container.append(el('h4', 'Your Cross-Station Pattern & Drill Check', 'autopsy-h4'));
+      const box = el('div', '', 'keep-card');
+      if (rp.lastDrillCheck) box.append(el('p', 'Last Drill Check: ' + rp.lastDrillCheck));
+      if (rp.improvedHabits?.length) {
+        const g = el('div', 'Improved vs past calls: ' + rp.improvedHabits.join(' · '), 'meta');
+        box.append(g);
+      }
+      if (rp.repeatedHabits?.length) {
+        const w = el('div', 'Still repeating: ' + rp.repeatedHabits.join(' · '), 'audit-warn');
+        box.append(w);
+      }
+      container.append(box);
+    }
+
+    if (autopsy.questionEfficiencyAudit || autopsy.telemetry?.closedPingPongRuns) {
+      container.append(el('h4', 'Question Efficiency & Ping-Pong Audit', 'autopsy-h4'));
+      const qBox = el('div', '', 'keep-card');
+      const t = autopsy.telemetry || {};
+      const qPills = el('div', '', 'ingest-checks');
+      if (Number.isFinite(t.openQuestionCount)) qPills.append(el('span', `Open questions: ${t.openQuestionCount}`, 'pill video'));
+      if (Array.isArray(t.closedPingPongRuns)) {
+        qPills.append(el('span', `Closed ping-pong runs: ${t.closedPingPongRuns.length}`, 'pill ' + (t.closedPingPongRuns.length >= 2 ? 'warn-pill' : 'done')));
+      }
+      if (typeof t.teachBackDetected === 'boolean') {
+        qPills.append(el('span', t.teachBackDetected ? 'Teach-back: Detected' : 'Teach-back: Not detected', 'pill ' + (t.teachBackDetected ? 'done' : 'safety')));
+      }
+      if (qPills.childNodes.length) qBox.append(qPills);
+      if (autopsy.questionEfficiencyAudit) qBox.append(el('p', autopsy.questionEfficiencyAudit));
+      container.append(qBox);
+    }
+
     if (Array.isArray(autopsy.keepDoing) && autopsy.keepDoing.length) {
       container.append(el('h4', 'What You Nailed (Keep Doing)', 'autopsy-h4'));
       for (const k of autopsy.keepDoing) {
@@ -288,6 +321,20 @@
         grid.append(cell);
       }
       container.append(grid);
+    }
+
+    if (Array.isArray(autopsy.ukEnglishSurgery) && autopsy.ukEnglishSurgery.length) {
+      container.append(el('h4', 'UK English & Natural GP Phrasing Surgery', 'autopsy-h4'));
+      for (const u of autopsy.ukEnglishSurgery) {
+        const card = el('div', '', 'micro-card sev-polish');
+        const saidBox = el('div', '', 'micro-quote said');
+        saidBox.append(el('span', `Turn ${u.turn || '?'} Said: `, 'micro-lbl'), document.createTextNode(`“${u.said || ''}”`));
+        const natBox = el('div', '', 'micro-quote upg');
+        natBox.append(el('span', 'Natural UK GP: ', 'micro-lbl'), document.createTextNode(`“${u.naturalUkGp || ''}”`));
+        if (u.why) natBox.append(el('div', u.why, 'meta'));
+        card.append(saidBox, natBox);
+        container.append(card);
+      }
     }
 
     if (Array.isArray(autopsy.wordingHabits) && autopsy.wordingHabits.length) {
