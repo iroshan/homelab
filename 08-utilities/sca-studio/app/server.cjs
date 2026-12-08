@@ -25061,21 +25061,25 @@ var MALE_NAMES = /* @__PURE__ */ new Set([
   "arjun"
 ]);
 function callerInfo(brief, actor, number) {
-  const rawSummary = normal(actor.split(/^### Opening/im)[0]);
+  const rawSummary = normal(actor.split(/^### Opening (?:Sentence|Statement)/im)[0]);
   const summary = rawSummary.toLowerCase();
+  const openingHead = (actor.match(/^### Opening (?:Sentence|Statement)[^\n]*/im)?.[0] || "").toLowerCase();
   const briefName = brief.match(/^\*{0,2}Name:\*{0,2}[ \t]*([^\n]{2,60})$/im)?.[1]?.trim() || "";
   const briefAge = Number(brief.match(/^\*{0,2}Age:\*{0,2}[ \t]*(\d+)/im)?.[1] || 0);
-  const callerClause = summary.split(/\b(?:about your|calling (?:the gp )?(?:about|regarding|to discuss)|discussing your|regarding your|as the carer for|as [a-z’']+s (?:mother|mum|father|dad)|without [a-z]+ present)\b/i)[0];
+  const briefGender = (brief.match(/^\*{0,2}(?:Gender|Sex):\*{0,2}[ \t]*(female|male)\b/im)?.[1] || actor.match(/^\*{0,2}(?:Gender|Sex):\*{0,2}[ \t]*(female|male)\b/im)?.[1] || "").toLowerCase();
+  const callerClause = (summary + " " + openingHead).split(/\b(?:about your|calling (?:the gp )?(?:about|regarding|to discuss)|discussing your|regarding your|as the carer for|as [a-z’']+s (?:mother|mum|father|dad)|without [a-z]+ present)\b/i)[0];
   const mName = rawSummary.match(/\b(?:father|mother|mum|dad|carer|nurse):\s*([A-Z][a-z]+(?: [A-Z][a-z]+)?)/i) || rawSummary.match(/\byou are (?:(?:mr|mrs|ms|miss|dr)\.?\s+)?([A-Z][a-z]+(?: [A-Z][a-z]+)?)(?!['’]s\b)/i) || rawSummary.match(/\bnamed ([A-Z][a-z]+(?: [A-Z][a-z]+)?)/i);
   const candidate = mName?.[1]?.trim() || "";
   const callerName = candidate && /^[A-Z]/.test(candidate) && !/^(?:A|An|The|Hard|Alone|Speaking|Calling|Feeling|Worried|Anxious|Mr|Mrs|Ms|Miss|Dr|This|In|On)\b/.test(candidate) ? candidate : briefName;
   const callerAge = Number(callerClause.match(/\b(\d{2})\s*(?:-|\u2011)?\s*year(?:-|\u2011)?old\b|\baged\s+(\d{2})\b|,\s*(\d{2}),/)?.slice(1).find(Boolean) || briefAge || 40);
   const first = (callerName.split(/\s+/)[0] || "").replace(/[^a-z]/gi, "").toLowerCase();
-  const explicitFemale = /\b(?:woman|lady|mother|mum|female|wife|girl|mrs|ms|miss)\b/.test(callerClause) || /\bas [a-z’']+s (?:mother|mum)\b/.test(summary);
-  const explicitMale = /\b(?:man|gentleman|father|dad|male|husband|boy|mr)\b/.test(callerClause) || /\bas [a-z’']+s (?:father|dad)\b|\bas the father of\b/.test(summary);
+  const explicitFemale = /\b(?:woman|lady|mother|mum|female|wife|girl|mrs|ms|miss)\b/.test(callerClause) || /\bas [a-z’']+s (?:mother|mum)\b/.test(summary) || /\((?:mum|mother|wife|daughter)\b/.test(openingHead);
+  const explicitMale = /\b(?:man|gentleman|father|dad|male|husband|boy|mr)\b/.test(callerClause) || /\bas [a-z’']+s (?:father|dad)\b|\bas the father of\b/.test(summary) || /\((?:dad|father|husband|son)\b/.test(openingHead);
   let gender = explicitFemale && !explicitMale ? "f" : explicitMale && !explicitFemale ? "m" : null;
   if (!gender) {
-    if (FEMALE_NAMES.has(first)) gender = "f";
+    if (briefGender === "female") gender = "f";
+    else if (briefGender === "male") gender = "m";
+    else if (FEMALE_NAMES.has(first)) gender = "f";
     else if (MALE_NAMES.has(first)) gender = "m";
     else if (/\b(?:pregnant|pregnancy|period|periods|endometrium|ovarian|breast|vulv|vaginal|menopause)\b/.test(summary + " " + brief.toLowerCase())) gender = "f";
     else if (/\b(?:prostate|testosterone|erectile|testicle|penis)\b/.test(summary + " " + brief.toLowerCase())) gender = "m";
@@ -25084,30 +25088,51 @@ function callerInfo(brief, actor, number) {
   const voice = gender === "m" ? callerAge >= 50 || number % 2 === 0 ? "bm_george" : "bm_daniel" : callerAge >= 50 || number % 2 === 1 ? "bf_alice" : "bf_emma";
   return { voice, callerName, patientName: briefName, gender };
 }
+function extractMarkdownImages(text) {
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const m of String(text || "").matchAll(/!\[([^\]]*)\]\(([^)\s]+)\)/g)) {
+    const rawPath = m[2].trim();
+    const base = import_node_path3.default.basename(rawPath);
+    if (!base || !/^[a-zA-Z0-9._-]+\.(?:png|jpe?g|webp|gif)$/i.test(base) || seen.has(base)) continue;
+    seen.add(base);
+    out.push({ alt: (m[1] || "Clinical image").trim(), file: base });
+  }
+  return out;
+}
 function parseCaseMarkdown(source, file, number, custom = false) {
   const normalized = String(source || "").replace(/\r/g, "");
   const parts = normalized.split(/^## [1-5]\.\s+[^\n]+\n/gm);
   if (!parts[1]?.trim() || !parts[2]?.trim() || !parts[3]?.trim()) throw Error("Missing station material in " + file);
   const clean = (s) => s.replace(/\n---\s*$/, "").trim();
   const [brief, actor, rubric] = parts.slice(1, 4).map(clean);
+  const references = clean(parts[5] || "");
+  const header = parts[0] || "";
+  const isScaPrep = /scaprep/i.test(header);
+  const sourcePlatform = custom ? "custom" : isScaPrep ? "scaprep" : "scarevision";
   const missingActor = /role player instructions are missing/i.test(actor);
   const summary = normal(actor.split(/^### Opening/im)[0]).toLowerCase();
-  const isVideo = /\b(?:video\s+(?:consult\w*|appointment|call|follow[\s-]up|link)|(?:on|over|via|by)\s+(?:a\s+)?video|requested\s+a\s+video)\b/.test(summary);
+  const modText = isScaPrep ? summary + " " + normal(brief).toLowerCase() + " " + normal(actor.slice(0, 1200)).toLowerCase() : summary;
+  const isVideo = /\b(?:video\s+(?:consult\w*|appointment|call|follow[\s-]up|link)|(?:on|over|via|by)\s+(?:a\s+)?video|requested\s+a\s+video)\b/.test(modText);
   const isF2F = /\bface[\s-]to[\s-]face\s+(?:consultation|appointment|call)\b/.test(summary);
   const isVideoOrF2F = isVideo || isF2F;
-  const telephone = !missingActor && !isVideoOrF2F && /\b(?:telephone|phone)\s+(?:consultation|appointment|call)\b|\b(?:over|on)\s+the\s+phone\b/.test(summary);
   let hasRubric = false, schedule = null;
   try {
     schedule = markingSchedule({ rubric });
     hasRubric = true;
   } catch {
   }
+  const explicitTel = /\b(?:telephone|phone)\s+(?:consultation|appointment|call)\b|\b(?:over|on)\s+the\s+phone\b/.test(modText);
+  const telephone = !missingActor && !isVideoOrF2F && (explicitTel || isScaPrep && hasRubric);
   const video = !missingActor && !telephone && isVideo && hasRubric;
   const modality = telephone ? "telephone" : video ? "video" : "other";
   const playable = telephone || video;
   const title = file.replace(/_/g, " ").replace(/\.md$/, "");
   const { voice, callerName, patientName, gender } = callerInfo(brief, actor, number);
-  return { file, number, title, brief, actor, rubric, telephone, video, modality, playable, voice, callerName, patientName, gender, custom, schedule };
+  const briefImages = extractMarkdownImages(brief);
+  const refImages = extractMarkdownImages(references);
+  const hasImages = briefImages.length + refImages.length > 0;
+  return { file, number, title, brief, actor, rubric, references, sourcePlatform, briefImages, refImages, hasImages, telephone, video, modality, playable, voice, callerName, patientName, gender, custom, schedule };
 }
 function sanitizeCaseFilename(topic, patientName) {
   const slug = (s, max = 60) => String(s || "").replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, max);
@@ -25349,7 +25374,7 @@ function directOpening(c, s) {
   if (s.turns.length !== 1) return null;
   const question = canon(s.turns[0].text).replace(/[.,?!]/g, "").trim();
   if (!/^(?:(?:hello|hi|good morning|good afternoon) )?(?:what brings you (?:in|here)|how (?:can|may) i help(?: you)?|what can i do for you|can you tell me what's been happening)(?: today)?$/.test(question)) return null;
-  const line = normal(c.actor.split(/^### Opening Sentence[^\n]*\n/im)[1]?.split(/^### /m)[0] || "").replace(/^[“"]|[”"]$/g, "");
+  const line = normal(c.actor.split(/^### Opening (?:Sentence|Statement)[^\n]*\n/im)[1]?.split(/^### /m)[0] || "").replace(/^[“"]|[”"]$/g, "");
   if (!line || line.length > 600 || /[\[\]#*]/.test(line) || /^(?:you\b|the patient\b|start by\b|begin by\b|tell the\b|say\b)/i.test(line) || !/^(?:i\b|i['’]|we\b|we['’]|it\b|it['’]|the\b|this\b|that\b|they\b|they['’]|can\b|could\b|look\b|hello\b|hi\b|good (?:morning|afternoon|evening)\b|sorry\b|dear\b|a quick\b|thanks?\b|thank you\b|doctor\b|my\b|please\b|yeah\b|yes\b|well\b|oh\b)/i.test(line)) return null;
   return line;
 }
@@ -25706,6 +25731,37 @@ function markingSchedule(c) {
     if (!text) continue;
     if (block.includes("POSITIVE CRITERION")) criteria.push({ id: criteria.length + 1, domain, text });
     else pitfalls.push({ domain, text });
+  }
+  if ([1, 2, 3].some((d) => !criteria.some((k) => k.domain === d))) {
+    let curDomain = 0;
+    let inPitfall = false;
+    for (const rawLine of String(c.rubric || "").split("\n")) {
+      const line = rawLine.trim();
+      const dm = line.match(/^#{2,4}\s*Domain\s*([123])\b/i);
+      if (dm) {
+        curDomain = Number(dm[1]);
+        inPitfall = false;
+        continue;
+      }
+      if (/^#{2,4}\s*(?:Negative|Pitfall|Red Flag|Safety|Fail)/i.test(line)) {
+        inPitfall = true;
+        continue;
+      }
+      if (/^#{2,4}\s*/.test(line)) {
+        inPitfall = false;
+        continue;
+      }
+      if (!curDomain) continue;
+      const bm = line.match(/^[-*•]\s+(.+)$/);
+      if (!bm) continue;
+      const text = normal(bm[1].replace(/\*\*/g, ""));
+      if (!text || text.length < 4) continue;
+      if (inPitfall) {
+        pitfalls.push({ domain: curDomain, text });
+      } else if (!criteria.some((k) => k.domain === curDomain && k.text === text)) {
+        criteria.push({ id: criteria.length + 1, domain: curDomain, text });
+      }
+    }
   }
   if ([1, 2, 3].some((d) => !criteria.some((k) => k.domain === d))) throw Error("This case needs a review of its marking schedule before detailed feedback is available.");
   return { criteria, pitfalls };
@@ -29195,9 +29251,9 @@ function visible(s) {
   let caseReview = null;
   if (s.stage === "ended") {
     try {
-      caseReview = { actor: c.actor, ...markingSchedule(c) };
+      caseReview = { actor: c.actor, refImages: c.refImages || [], ...markingSchedule(c) };
     } catch {
-      caseReview = { actor: c.actor, criteria: [], pitfalls: [] };
+      caseReview = { actor: c.actor, refImages: c.refImages || [], criteria: [], pitfalls: [] };
     }
   }
   return {
@@ -29243,7 +29299,7 @@ function state2() {
   const doneFiles = new Set(db.sessions.filter((x) => x.stage === "ended").map((x) => x.file));
   const safetyFiles = new Set(db.sessions.filter((x) => x.stage === "ended" && x.report?.safetyId).map((x) => x.file));
   const stationMode = db.stationMode === "telephone" ? "telephone" : "remote";
-  const mapItem = (c) => ({ number: c.number, file: c.file, title: c.title, modality: c.modality, custom: !!c.custom, done: doneFiles.has(c.file), safety: safetyFiles.has(c.file) });
+  const mapItem = (c) => ({ number: c.number, file: c.file, title: c.title, modality: c.modality, custom: !!c.custom, hasImages: !!c.hasImages, sourcePlatform: c.sourcePlatform || "scarevision", done: doneFiles.has(c.file), safety: safetyFiles.has(c.file) });
   const allCatalog = bank.filter((c) => c.playable).map(mapItem);
   const episodeByFile = buildEpisodeByFileIndex();
   const episodeBySession = buildEpisodeBySessionIndex();
@@ -31963,6 +32019,32 @@ data: ${JSON.stringify(pendingAuth)}
       if (req.method === "GET" && p.startsWith("/audio/")) {
         const sid = decodeURIComponent(p.slice("/audio/".length));
         serveAudio(req, res, sid, url.searchParams.get("download") === "1");
+        return;
+      }
+      if ((req.method === "GET" || req.method === "HEAD") && p.startsWith("/case-image/")) {
+        const rawName = decodeURIComponent(p.slice("/case-image/".length));
+        if (!/^[a-zA-Z0-9._-]+\.(?:png|jpe?g|webp|gif)$/i.test(rawName)) {
+          res.writeHead(400).end("Invalid image name");
+          return;
+        }
+        const candidates = [
+          import_node_path7.default.join(casesDir, "images", rawName),
+          import_node_path7.default.join(customCasesDir, "images", rawName)
+        ];
+        const found = candidates.find((f) => import_node_fs5.default.existsSync(f));
+        if (!found) {
+          res.writeHead(404).end("Image not found");
+          return;
+        }
+        const ext = import_node_path7.default.extname(found).toLowerCase();
+        const imgMime = ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : ext === ".gif" ? "image/gif" : "image/jpeg";
+        const stat = import_node_fs5.default.statSync(found);
+        res.writeHead(200, { "Content-Type": imgMime, "Content-Length": stat.size, "Cache-Control": "public, max-age=86400" });
+        if (req.method === "HEAD") {
+          res.end();
+          return;
+        }
+        import_node_fs5.default.createReadStream(found).pipe(res);
         return;
       }
       if ((req.method === "GET" || req.method === "HEAD") && p.startsWith("/episode-audio/")) {

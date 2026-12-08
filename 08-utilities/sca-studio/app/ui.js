@@ -264,6 +264,45 @@ function showTab(name){
   }
 }
 document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>showTab(b.dataset.nav));
+function openPhotoLightbox(src,caption){
+  let ov=document.getElementById('photoLightbox');
+  if(!ov){
+    ov=document.createElement('div');
+    ov.id='photoLightbox';
+    ov.className='photo-lightbox';
+    ov.hidden=true;
+    const inner=document.createElement('div');
+    inner.className='photo-lightbox-inner';
+    const close=document.createElement('button');
+    close.type='button';close.className='photo-lightbox-close';close.textContent='× Close';
+    close.onclick=()=>{ov.hidden=true;};
+    const img=document.createElement('img');img.id='photoLightboxImg';
+    const cap=document.createElement('p');cap.id='photoLightboxCap';cap.className='photo-lightbox-cap';
+    inner.append(close,img,cap);
+    ov.append(inner);
+    ov.onclick=e=>{if(e.target===ov)ov.hidden=true;};
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!ov.hidden)ov.hidden=true;});
+    document.body.append(ov);
+  }
+  const img=document.getElementById('photoLightboxImg');
+  const cap=document.getElementById('photoLightboxCap');
+  img.src=src;img.alt=caption||'Clinical photo';
+  cap.textContent=caption||'Clinical photo';
+  ov.hidden=false;
+}
+function makeCasePhotoFigure(file,alt){
+  const src='/case-image/'+encodeURIComponent(file);
+  const fig=document.createElement('figure');
+  fig.className='case-photo';
+  const img=document.createElement('img');
+  img.src=src;img.alt=alt||'Clinical image';img.loading='lazy';
+  img.title='Click to enlarge clinical photo';
+  img.onclick=()=>openPhotoLightbox(src,alt||'Clinical image');
+  const cap=document.createElement('figcaption');
+  cap.textContent=(alt||'Clinical image')+' (click to zoom)';
+  fig.append(img,cap);
+  return fig;
+}
 function record(text){
   const el=$('brief');el.replaceChildren();
   const rawLines=String(text||'').replace(/\r\n/g,'\n').split('\n');
@@ -287,7 +326,15 @@ function record(text){
     buf='';
   };
   for(const raw of rawLines){
-    const line=raw.trim().replace(/\*\*/g,'');
+    const rawTrim=raw.trim();
+    const imgMatch=/^!\[([^\]]*)\]\(([^)\s]+)\)$/.exec(rawTrim);
+    if(imgMatch){
+      flush();
+      const base=imgMatch[2].split('/').pop();
+      if(base)el.append(makeCasePhotoFigure(base,imgMatch[1]));
+      continue;
+    }
+    const line=rawTrim.replace(/\*\*/g,'');
     if(!line){flush();continue;}
     if(/^#{2,}/.test(line)){
       flush();
@@ -361,6 +408,7 @@ function renderLibrary(){
     const label=node('span',`Station ${String(c.number).padStart(3,'0')} · ${c.title}`);
     const tags=node('span','');tags.className='tags';
     if(c.custom){const cp=node('span','Custom');cp.className='pill custom';tags.append(cp);}
+    if(c.hasImages){const ph=node('span','Photo');ph.className='pill photo';tags.append(ph);}
     const mod=node('span',c.modality==='video'?'Video':'Telephone');mod.className='pill '+(c.modality==='video'?'video':'');
     tags.append(mod);
     if(c.done){const d=node('span','Done');d.className='pill done';tags.append(d);}
@@ -549,6 +597,15 @@ function renderFullCase(s){
   }
   if(s.caseReview.actor){
     body.append(node('h4','Role player / actor instructions'),node('pre',s.caseReview.actor));
+  }
+  if(s.caseReview.refImages?.length){
+    body.append(node('h4','Reference & teaching images'));
+    const grid=document.createElement('div');
+    grid.className='case-photo-grid';
+    for(const im of s.caseReview.refImages){
+      grid.append(makeCasePhotoFigure(im.file,im.alt));
+    }
+    body.append(grid);
   }
 }
 function buttons(){

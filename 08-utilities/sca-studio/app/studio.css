@@ -1036,6 +1036,85 @@ article p.brief-kv strong { color: var(--text-muted); font-weight: 600; }
 }
 @keyframes sca-spin { to { transform: rotate(360deg); } }
 
+/* Clinical Case Photos & Lightbox */
+.pill.photo { background: rgba(14, 165, 233, 0.16); color: #38bdf8; }
+[data-theme="light"] .pill.photo { color: #0369a1; }
+.case-photo {
+  margin: 12px 0;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-soft);
+  display: inline-block;
+  max-width: 100%;
+}
+.case-photo img {
+  display: block;
+  max-width: 100%;
+  max-height: 320px;
+  width: auto;
+  height: auto;
+  border-radius: 8px;
+  cursor: zoom-in;
+  object-fit: contain;
+}
+.case-photo figcaption {
+  margin-top: 7px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.case-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin: 8px 0 14px;
+}
+.photo-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(2, 6, 23, 0.88);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.photo-lightbox[hidden] { display: none !important; }
+.photo-lightbox-inner {
+  position: relative;
+  max-width: 92vw;
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.photo-lightbox-inner img {
+  max-width: 90vw;
+  max-height: 82vh;
+  border-radius: 10px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+  background: #fff;
+}
+.photo-lightbox-cap {
+  margin: 0;
+  color: #e2e8f0;
+  font-size: 13.5px;
+  text-align: center;
+}
+.photo-lightbox-close {
+  align-self: flex-end;
+  padding: 6px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(15, 23, 42, 0.85);
+  color: #fff;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+.photo-lightbox-close:hover { background: var(--accent); border-color: var(--accent); }
+
 /* Responsive (Tablets & Mobile) */
 @media (max-width: 1100px) {
   .station-grid { grid-template-columns: 1fr; }
