@@ -1510,7 +1510,21 @@ action('mark',async()=>{
   if(box)box.hidden=false;
   const timer=setInterval(updateLoading,1000);
   try{
-    render(await call('report',{upgrade:true}));
+    const targetId=state?.current?.id;
+    let st=await call('report',{upgrade:true,async:true});
+    render(st);
+    const deadline=Date.now()+360000;
+    while(Date.now()<deadline){
+      const cur=st?.current;
+      const job=st?.reportJob;
+      if(!cur||cur.id!==targetId)break;
+      if(cur.report?.version===4)break;
+      if(job&&job.status==='error')throw Error(job.error||'Feedback generation failed.');
+      if(!job||job.status!=='running')break;
+      await new Promise(r=>setTimeout(r,2000));
+      st=await call('state');
+      if(st?.current?.id===targetId&&st.current.report?.version===4){render(st);break;}
+    }
   }finally{
     clearInterval(timer);
     if(box)box.hidden=true;

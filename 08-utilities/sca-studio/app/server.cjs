@@ -28805,6 +28805,7 @@ var tutorCall = null;
 var ingestCall = null;
 var episodeCall = null;
 var activeEpisodeAbort = null;
+var reportJob = null;
 var accountReady = null;
 var poll;
 var account = null;
@@ -29698,6 +29699,7 @@ function state2() {
     recogniser: db.recogniser ?? "base.en",
     protectPlayback: db.protectPlayback === true,
     notice: notice || void 0,
+    reportJob: reportJob && reportJob.sessionId === s?.id ? reportJob : null,
     current: visible(s),
     history: db.sessions.filter((x) => x.stage === "ended").slice().reverse().map((x) => ({ id: x.id, number: x.number, file: x.file, modality: x.modality || (lookup(x)?.telephone ? "telephone" : "video"), created: x.created, drill: x.report?.drill, safety: !!x.report?.safetyId, bands: x.report?.bands || null, overallBand: x.report?.overallBand || null, hasDebrief: x.report?.version === 4, turnCount: (x.turns || []).length, topic: x.file.replace(/_/g, " ").replace(/\.md$/, "") }))
   };
@@ -30031,7 +30033,7 @@ async function generate(s, opts, { forDebrief = false } = {}) {
   try {
     let text;
     if (prov === "vertex") {
-      const tuning = forDebrief ? { maxOutputTokens: 8192, responseSchema: DEBRIEF_V4_SCHEMA } : { maxOutputTokens: 280, thinkingBudget: 0 };
+      const tuning = forDebrief ? { maxOutputTokens: 8192, thinkingBudget: 2048, responseSchema: DEBRIEF_V4_SCHEMA } : { maxOutputTokens: 280, thinkingBudget: 0 };
       text = await vertexGenerateText(model, opts, ctrl.signal, tuning);
     } else if (prov === "openai") {
       const response = await streamResponse(keys.openai, { ...opts, model }, ctrl.signal);
@@ -30988,7 +30990,8 @@ async function handle(op, a = {}) {
     case "report": {
       const s = current();
       if (!s || s.stage !== "ended" || !s.turns.some((t) => t.role === "doctor")) throw Error("A completed consultation with a doctor turn is needed.");
-      if (!s.report || a.upgrade && s.report.version !== 4) {
+      const needsGen = !s.report || a.upgrade && s.report.version !== 4;
+      const runDebrief = async () => {
         const record = lookup(s);
         const base = feedbackInput(record, s);
         let repair = "";
@@ -31006,7 +31009,18 @@ async function handle(op, a = {}) {
           }
         }
         save(true);
+      };
+      if (needsGen && a.async) {
+        if (reportJob && reportJob.status === "running" && reportJob.sessionId === s.id) return state2();
+        reportJob = { sessionId: s.id, status: "running", error: null, startedAt: Date.now() };
+        runDebrief().then(() => {
+          if (reportJob?.sessionId === s.id) reportJob = { sessionId: s.id, status: "done", error: null, startedAt: reportJob.startedAt };
+        }).catch((e) => {
+          if (reportJob?.sessionId === s.id) reportJob = { sessionId: s.id, status: "error", error: e.message || "Feedback generation failed.", startedAt: reportJob.startedAt };
+        });
+        return state2();
       }
+      if (needsGen) await runDebrief();
       return state2();
     }
     case "warm":
