@@ -25109,12 +25109,14 @@ function parseCaseMarkdown(source, file, number, custom = false) {
   const references = clean(parts[5] || "");
   const header = parts[0] || "";
   const isScaPrep = /scaprep/i.test(header);
-  const sourcePlatform = custom ? "custom" : isScaPrep ? "scaprep" : "scarevision";
+  const isNative = /native\s+medical/i.test(header);
+  const sourcePlatform = custom ? "custom" : isScaPrep ? "scaprep" : isNative ? "native" : "scarevision";
   const missingActor = /role player instructions are missing/i.test(actor);
   const summary = normal(actor.split(/^### Opening/im)[0]).toLowerCase();
-  const modText = isScaPrep ? summary + " " + normal(brief).toLowerCase() + " " + normal(actor.slice(0, 1200)).toLowerCase() : summary;
-  const isVideo = /\b(?:video\s+(?:consult\w*|appointment|call|follow[\s-]up|link)|(?:on|over|via|by)\s+(?:a\s+)?video|requested\s+a\s+video)\b/.test(modText);
-  const isF2F = /\bface[\s-]to[\s-]face\s+(?:consultation|appointment|call)\b/.test(summary);
+  const headerConsult = (header.match(/>\s*\*\*Consultation:\*\*\s*([^\n]+)/i)?.[1] || "").toLowerCase();
+  const modText = isScaPrep || isNative ? headerConsult + " " + summary + " " + normal(brief).toLowerCase() + " " + normal(actor.slice(0, 1200)).toLowerCase() : summary;
+  const isVideo = /\bvideo\b/.test(headerConsult) || /\b(?:video\s+(?:consult\w*|appointment|call|follow[\s-]up|link)|(?:on|over|via|by)\s+(?:a\s+)?video|requested\s+a\s+video)\b/.test(modText);
+  const isF2F = /\bface[\s-]to[\s-]face\b/.test(headerConsult) || /\bface[\s-]to[\s-]face\s+(?:consultation|appointment|call)\b/.test(summary);
   const isVideoOrF2F = isVideo || isF2F;
   let hasRubric = false, schedule = null;
   try {
@@ -25122,8 +25124,8 @@ function parseCaseMarkdown(source, file, number, custom = false) {
     hasRubric = true;
   } catch {
   }
-  const explicitTel = /\b(?:telephone|phone)\s+(?:consultation|appointment|call)\b|\b(?:over|on)\s+the\s+phone\b/.test(modText);
-  const telephone = !missingActor && !isVideoOrF2F && (explicitTel || isScaPrep && hasRubric);
+  const explicitTel = /\b(?:telephone|phone)\b/.test(headerConsult) || /\b(?:telephone|phone)\s+(?:consultation|appointment|call)\b|\b(?:over|on)\s+the\s+phone\b/.test(modText);
+  const telephone = !missingActor && !isVideoOrF2F && (explicitTel || (isScaPrep || isNative) && hasRubric);
   const video = !missingActor && !telephone && isVideo && hasRubric;
   const modality = telephone ? "telephone" : video ? "video" : "other";
   const playable = telephone || video;
