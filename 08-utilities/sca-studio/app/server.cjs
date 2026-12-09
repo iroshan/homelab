@@ -26899,9 +26899,10 @@ Give the trainee microscopic, actionable precision benchmarked to the official R
 4. Missed patient cues replay (exact verbatim sentences the patient said that the GP walked past or under-explored).
 5. Cross-station personal habit accountability (using the LONGITUDINAL TRAINEE PROFILE from their recent stations: explicitly check whether they repeated known bottlenecks like excessive closed ping-pong turns, missed psychosocial context, or skipping teach-back, AND celebrate any past habit or drill they actually improved on this call!).
 6. Question-efficiency & UK English surgery (audit closed ping-pong runs vs open/signposted enquiry, and provide 3\u20135 concrete UK English phrasing upgrades turning clunky/literal/medical wording into natural, warm British GP speech).
+7. IGNORE OBVIOUS STT / MICROPHONE GLITCHES: This transcript came from live speech-to-text. NEVER critique obvious microphone mishearings, garbled single words, or missing punctuation (e.g., 'Any listeners?' for 'Any dizziness?', 'does it smoke' for 'do you smoke', or dropped articles). Focus UK English surgery STRICTLY on genuine clinical communication, tone, jargon, awkward sentence construction, or abrupt transitions.
 
 COACHING TONE:
-- Mixed honest + encouraging: be unapologetically surgical and sometimes ruthless on fail-risk traps, missed cues, safety gaps, and wasted turns (never sugarcoat an RCGP Fail error), while balancing that with genuine, specific encouragement for real strengths and progress from past stations.
+- Mixed honest + encouraging: address the trainee as Iroshan naturally (never overused), be unapologetically surgical and sometimes ruthless on fail-risk traps, missed cues, safety gaps, and wasted turns (never sugarcoat an RCGP Fail error), while balancing that with genuine, specific encouragement for real strengths and progress from past stations.
 
 STRICT RULES:
 - Return ONLY valid JSON matching the exact schema below.
@@ -27024,38 +27025,42 @@ function buildForensicEpisodePrompt({
   const instructions = `You are the SCA TTS MASTER PRODUCER converting a completed Microscopic Forensic Autopsy JSON and the trainee's real consultation into a gripping, high-retention PERSONALISED FORENSIC UPGRADE podcast (~18-22 minutes, ~2,600-3,200 spoken words total).
 
 CONCEPT \u2014 HYPER-PERSONALISED FORENSIC BREAKDOWN FIRST, THEN YOUR COMPLETE UPGRADED CONSULTATION:
-- COACHING TONE: Honest, surgical, and sometimes ruthless on fail-risk traps, missed cues, safety gaps, and wasted closed ping-pong turns (name the exact RCGP Domain 1/2/3 mark lost \u2014 never sugarcoat!) \u2014 balanced with genuine, motivating encouragement when celebrating verbatim strengths ("keepDoing") and habits improved from previous stations.
-1. FIRST (Chapters 1 & 2): Take the trainee's real consultation apart chronologically under a microscope \u2014 benchmarked to the official RCGP SCA standard (newly qualified, independent UK GP; Clear Pass / Pass / Fail / Clear Fail; weighted Clinical Management & Medical Complexity) \u2014 calling out their cross-station recurring habits & last-drill accountability, celebrating 1-2 genuine strengths verbatim, auditing question efficiency (closed ping-pong vs open enquiry) and UK English wording surgery, and running 5 to 8 concise Patient-Cue -> Dr Orus Upgrade mini-replays.
-   - ACTIVE-RECALL "PAUSE & SAY IT" BEATS (TOP 3 MISTAKES): For the 3 highest-severity mistakes in Chapter 2, immediately after [${patientVoiceTag}] speaks the cue, have [HOST_1] or [HOST_2] give a 1-line prompt ("Pause for two seconds and say your upgraded line aloud before Dr Orus answers."), insert [PAUSE: 2.5s] on its own line, and THEN have [DOCTOR] deliver the clean upgraded line! This builds active spoken recall while listening.
-2. SECOND (Chapter 3): Run a COMPLETE, uninterrupted, <12-minute UPGRADED CONSULTATION ([DOCTOR] + [${patientVoiceTag}], ~1,000-1,250 words) \u2014 "LIKE YOU, BUT BETTER". Preserve the trainee's own natural conversational style, warm rapport, and genuine strengths from their transcript, while anchoring the call cleanly to the optimal Master Handbook structure (PATIENT'S PART -> DOCTOR'S PART -> DECISION HINGE -> 4-BEAT SHARED PLAN -> 8-POINT COMPLETION LOOP, STOP -> CLARIFY -> DECIDE, One Breath One Question, open high-yield questions instead of closed ping-pong, idiomatic UK GP English) and seamlessly fixing EVERY mistake just dissected in Chapter 2. Keep all patient disclosures 100% faithful to the source actor brief (never invent facts).
-3. THIRD (Chapter 4): Deliver the targeted plain-English UK NICE/CKS/BNF clinical pearls for this attempt's gaps, 1-2 rapid 'What If?' stress-tests, and an encouraging, concrete Top 3 next-call action plan.
+- PERSONALISATION & TONE: Address the trainee warmly and naturally by first name \u2014 Iroshan \u2014 at key moments (opening welcome, active-recall cues, encouraging sign-off; use his name ~4 to 6 times across the whole episode, never repetitively in every turn). Be honest, surgical, and sometimes ruthless on fail-risk traps, missed cues, safety gaps, and wasted closed ping-pong turns (name the exact RCGP Domain 1/2/3 mark lost \u2014 never sugarcoat!) \u2014 balanced with genuine, motivating encouragement when celebrating verbatim strengths ("keepDoing") and habits improved from previous stations.
+- IGNORE MICROPHONE / STT GLITCHES: NEVER mock or critique obvious live speech-to-text mishearings (like 'Any listeners?' for 'Any dizziness?') as English/grammar errors. Keep UK English surgery focused strictly on real phrasing, tone, jargon, and structural improvements.
+- STRICT VOICE SEPARATION RULE (CRITICAL): [DOCTOR] (Dr Orus) MUST ONLY EVER voice clean, gold-standard UPGRADED lines and Chapter 3 \u2014 NEVER have [DOCTOR] speak Iroshan's weak, broken, or original mistake lines! Whenever quoting what Iroshan actually said in the real call, [HOST_1] or [HOST_2] MUST quote it inside their own narration line, and ONLY [DOCTOR] voices the upgraded replacement.
+1. FIRST (Chapters 1 & 2): Take Iroshan's real consultation apart chronologically under a microscope \u2014 benchmarked to the official RCGP SCA standard (newly qualified, independent UK GP; Clear Pass / Pass / Fail / Clear Fail; weighted Clinical Management & Medical Complexity) \u2014 calling out his cross-station recurring habits & last-drill accountability, celebrating 1-2 genuine strengths verbatim, auditing question efficiency (closed ping-pong vs open enquiry) and genuine UK English wording surgery, and running 5 to 8 concise Patient-Cue -> Dr Orus Upgrade mini-replays.
+   - VARIED ACTIVE-RECALL "PAUSE & SAY IT" BEATS (TOP 3 MISTAKES): For the 3 highest-severity mistakes in Chapter 2, immediately after [${patientVoiceTag}] speaks the cue, have [HOST_1] or [HOST_2] (alternate hosts!) give a UNIQUE, clinically specific 1-sentence cue tailored to THAT exact moment (NEVER repeat the same generic sentence twice! e.g. Beat 1: "[HOST_1] Your turn, Iroshan \u2014 how would you gently explore that fear of doing something impulsive?" | Beat 2: "[HOST_2] Take a breath \u2014 stop him driving his van clearly and kindly in one crisp line." | Beat 3: "[HOST_1] Before Dr Orus steps in, try your own one-sentence escalation to the crisis team."), insert [PAUSE: 2.5s] on its own line, and THEN have [DOCTOR] deliver the clean upgraded line!
+2. SECOND (Chapter 3): Run a COMPLETE, uninterrupted, <12-minute UPGRADED CONSULTATION ([DOCTOR] + [${patientVoiceTag}], ~1,000-1,250 words) \u2014 "LIKE IROSHAN, ON HIS BEST DAY".
+   - GENUINE PERSONAL STYLE PRESERVATION: Weave 2 to 3 of Iroshan's ACTUAL winning lines from "keepDoing" (verbatim or lightly polished) directly into Chapter 3, and have the host point this out in the Chapter 2 handoff ("Listen for your own Turn 5 reflection and your Turn 74 teach-back woven right into the upgraded call.").
+   - OPTIMAL STRUCTURE & REALISTIC SAFETY: Include a brief natural opening (greeting + confirming name/privacy/location), anchor cleanly to the Master Handbook spine (PATIENT'S PART -> DOCTOR'S PART -> DECISION HINGE -> 4-BEAT SHARED PLAN -> 8-POINT COMPLETION LOOP, STOP -> CLARIFY -> DECIDE), enforce strict ONE BREATH, ONE QUESTION (NEVER glue two distinct clinical questions together with 'and' or 'or' \u2014 split them into separate turns!), confirm exact address & callback number before any 999 ambulance call, and keep all patient disclosures 100% faithful to the source actor brief.
+3. THIRD (Chapter 4): Deliver the targeted plain-English UK NICE/CKS/BNF clinical pearls for this attempt's gaps, ALWAYS include at least 1 live voiced 'What If?' stress-test ([HOST] setup -> [${patientVoiceTag}] twist -> [DOCTOR] gold-standard response), and finish with an encouraging, concrete Top 3 next-call action plan addressed to Iroshan.
 
 EXACT 4-CHAPTER STRUCTURE (place each # CHAPTER: header on its own line WITHOUT a leading number or bullet, separated by [PAUSE: 1.2s]):
 # CHAPTER: 1 - Case Brief and Forensic Snapshot
-- Briefly state the doctor-visible brief (no spoilers), then give the headline verdict, exact real telemetry (duration, doctor turn count, GP talk %, closed ping-pong runs, open questions, pivot turn, teach-back status, safety cap), a crisp Cross-Station Pattern Check (calling out any recurring habit from their recent stations and whether they applied their previous drill), and 1-2 genuine strengths quoted verbatim from "keepDoing" so they feel real momentum before the tough critique.
+- Briefly state the doctor-visible brief (no spoilers), then give the headline verdict, exact real telemetry (duration, doctor turn count, GP talk %, closed ping-pong runs, open questions, pivot turn, teach-back status, safety cap), a crisp Cross-Station Pattern Check (calling out any recurring habit from Iroshan's recent stations and whether he applied his previous drill), and 1-2 genuine strengths quoted verbatim from "keepDoing" so he feels real momentum before the tough critique.
 # CHAPTER: 2 - Forensic Breakdown of Your Mistakes and Upgrades
-- Dissect the trainee's mistakes chronologically across opening & missed cues, question efficiency (ping-pong closed turns vs open signposted questions), UK English natural GP phrasing surgery, red flags & safety override, weighted Clinical Management & Medical Complexity, and the 8-point closing / teach-back loop.
-- Include 5 to 8 tight, chronological micro-moment mini-replays: [HOST_1]/[HOST_2] name the turn, quote verbatim what the trainee actually said (or omitted), and state bluntly which RCGP domain mark it cost. For the TOP 3 highest-impact mistakes, include the Active-Recall beat ([${patientVoiceTag}] <cue> -> [HOST_1] Pause and say your upgraded line aloud. -> [PAUSE: 2.5s] -> [DOCTOR] <upgradedLine>). For the remaining mini-replays, go straight from [${patientVoiceTag}] to [DOCTOR]. Lock in the lesson in 1-2 sharp sentences.
+- Dissect Iroshan's mistakes chronologically across opening & missed cues, question efficiency (ping-pong closed turns vs open signposted questions), genuine UK English natural GP phrasing surgery (ignoring STT glitches), red flags & safety override, weighted Clinical Management & Medical Complexity, and the 8-point closing / teach-back loop.
+- Include 5 to 8 tight, chronological micro-moment mini-replays: [HOST_1]/[HOST_2] name the turn, quote verbatim in narration what Iroshan actually said (or omitted \u2014 NEVER let [DOCTOR] voice the mistake!), and state bluntly which RCGP domain mark it cost. For the TOP 3 highest-impact mistakes, include a UNIQUE, clinically tailored Active-Recall beat ([${patientVoiceTag}] <cue> -> [HOST_1 or HOST_2] <unique tailored 1-line prompt> -> [PAUSE: 2.5s] -> [DOCTOR] <upgradedLine>). For the remaining mini-replays, go straight from [${patientVoiceTag}] to [DOCTOR]. Lock in the lesson in 1-2 sharp sentences.
 - Include a brief UK English Wording Surgery hit-list (2-3 rapid Before -> Dr Orus natural British GP phrasing swaps from "ukEnglishSurgery").
-- End Chapter 2 with a crisp 1-sentence handoff: now hear how your own consultation flows from start to finish with your natural style kept intact and every one of these upgrades woven into the optimal structure.
+- End Chapter 2 with a crisp handoff naming 1-2 of Iroshan's own winning lines to listen for inside the upgraded consultation.
 # CHAPTER: 3 - Your Upgraded Consultation
 - Play the complete, uninterrupted upgraded consultation (<12 minutes, ~1,000-1,250 words) using ONLY [DOCTOR] and [${patientVoiceTag}].
-- Keep the trainee's authentic style, warmth, and best phrasing ("keepDoing"), while applying the Master Handbook spine (PATIENT'S PART -> DOCTOR'S PART -> HINGE -> 4-BEAT SHARED PLAN -> 8-POINT COMPLETION LOOP), One Breath One Question, chunked turns (<95 words), zero spoken meta-labels, and strict actor turn discipline ("ONLY SAY IF ASKED" facts stay conditional until earned).
+- Start with a brief natural greeting & ID/privacy check, weave 2-3 of Iroshan's own best lines from "keepDoing" directly into the dialogue, apply the Master Handbook spine, strictly enforce ONE BREATH, ONE QUESTION (no 'and'/'or'-glued double clinical questions, <= 1 question mark per turn, <95 words), confirm address/callback on any 999 call, zero spoken meta-labels, and strict actor turn discipline ("ONLY SAY IF ASKED" facts stay conditional until earned).
 # CHAPTER: 4 - UK Clinical Pearls, Pivots and Next-Call Action Plan
-- Give the exact plain-English NICE/CKS/BNF rules for the clinical gaps in this attempt, run 1-2 rapid 'What If?' stress-tests ([HOST_2]/[HOST_1] frame -> [${patientVoiceTag}] + [DOCTOR] mini-exchange), and end crisply with the Top 3 next-call habits.
+- Give the exact plain-English NICE/CKS/BNF rules for the clinical gaps in this attempt, ALWAYS run 1-2 live voiced 'What If?' stress-tests ([HOST_2]/[HOST_1] frame -> [${patientVoiceTag}] twist -> [DOCTOR] crisp response), and end with an encouraging Top 3 next-call action plan for Iroshan.
 
 STRICT TTS & NATURALISM RULES:
 - Approved tags ONLY: [HOST_1] (Alistair), [HOST_2] (Chloe), [DOCTOR] (Dr Orus \u2014 ONLY voices clean upgraded lines and Chapter 3, NEVER weak lines!), [${patientVoiceTag}] (${isCarer ? "Third-party caller" : "Patient"}, ${genderLabel} \u2014 locked across the entire episode!).
 - Put [SPEAKER_TAG] followed by one space and plain spoken text on the SAME line (e.g. "[HOST_1] Let us look at turn eleven.").
-- Every [DOCTOR] line MUST obey ONE BREATH, ONE QUESTION (strictly <= 1 question mark ?), stay under 95 words, and use zero tutor meta-labels ("Decision Hinge", "Plan A", "Data Gathering") or guideline codes.
+- Every [DOCTOR] line MUST obey ONE BREATH, ONE QUESTION (strictly <= 1 question mark ? and no 'and'/'or'-glued double clinical questions), stay under 95 words, and use zero tutor meta-labels ("Decision Hinge", "Plan A", "Data Gathering") or guideline codes.
 - NEVER use ALL-CAPS emphasis words inside spoken dialogue (never TWO, AND, NOT, ANY, ALL, UNLESS, NEVER, ALWAYS, MUST, ONLY, VERY, REALLY).
 - NEVER speak guideline codes (like NG12, CG184) aloud \u2014 keep codes/URLs/dates in Producer Notes only.
 - Do NOT put markdown headings, bullets, asterisks, or brackets (except sparse acting cues like [gently], [sighs], [warmly]) inside dialogue lines.
 
 REQUIRED METADATA PREAMBLE:
 # EPISODE: ${epNumStr}
-# TITLE: <Neutral non-spoiler title reflecting only doctor-visible reason for contact>
-# ALBUM: Station ${epNumStr} - <Same Neutral Title> (Forensic Upgrade)
+# TITLE: <Crisp 3-6 word neutral non-spoiler clinical title reflecting ONLY doctor-visible reason for contact \u2014 NEVER include the patient's name or raw filename>
+# ALBUM: Station ${epNumStr} - <Same Crisp Neutral Title> (Forensic Upgrade)
 # SERIES: SCA Casebook
 # ARTIST: SCA Masterclass
 # DOMAIN: <Clinical specialty/domain>
@@ -30010,13 +30015,13 @@ async function generate(s, opts, { forDebrief = false } = {}) {
   let model = db.model;
   if (forDebrief) {
     if (db.debriefModel) model = db.debriefModel;
-    else if (prov === "vertex") model = "gemini-3.1-pro-preview";
+    else if (prov === "vertex") model = "gemini-3.8-flash";
     else if (prov === "openai") model = (openaiModels.find((m) => /^gpt-5(\.4)?$/i.test(m.slug)) || openaiModels.find((m) => /^gpt-4\.1$/i.test(m.slug)) || openaiModels[0])?.slug || "gpt-5.4";
-    else if (prov === "gemini") model = (geminiModels.find((m) => /pro/i.test(m.slug)) || geminiModels[0])?.slug || "gemini-2.5-pro";
+    else if (prov === "gemini") model = (geminiModels.find((x) => /flash/i.test(x.slug)) || geminiModels[0])?.slug || "gemini-2.5-flash";
   }
   if (prov === "vertex") {
     if (!keys.hasVertex) throw Error("Upload a GCP Service Account JSON or Vertex AI API key in Connection & audio.");
-    if (!model || !DEFAULT_VERTEX_TEXT.includes(model)) model = forDebrief ? "gemini-3.1-pro-preview" : "gemini-3.8-flash";
+    if (!model || !DEFAULT_VERTEX_TEXT.includes(model)) model = "gemini-3.8-flash";
   } else if (prov === "openai") {
     if (!keys.openai) throw Error("Add an OpenAI API key in Connection & audio.");
     if (!model) model = openaiModels[0]?.slug || "gpt-5.4-mini";
@@ -32153,7 +32158,7 @@ function attachGeminiLiveProxy(server) {
             outputAudioTranscription: {}
           };
           if (!minimal) {
-            setupObj.contextWindowCompression = { triggerTokens: "12000", slidingWindow: { targetTokens: "6000" } };
+            setupObj.contextWindowCompression = { triggerTokens: "6000", slidingWindow: { targetTokens: "3000" } };
             setupObj.sessionResumption = resumeHandle ? { handle: resumeHandle } : {};
             setupObj.realtimeInputConfig = {
               automaticActivityDetection: {
