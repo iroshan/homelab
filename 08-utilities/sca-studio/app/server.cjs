@@ -25748,6 +25748,11 @@ function markingSchedule(c) {
         inPitfall = false;
         continue;
       }
+      if (/^#{2,4}\s*(?:Marking Scheme\b.*History|History Taking|Data Gathering)\b/i.test(line)) {
+        curDomain = 1;
+        inPitfall = false;
+        continue;
+      }
       if (/^#{2,4}\s*(?:Negative|Pitfall|Red Flag|Safety|Fail)/i.test(line)) {
         inPitfall = true;
         continue;
@@ -25910,11 +25915,19 @@ function detailedFeedback(r, s, c) {
     if (!Array.isArray(arr)) return [];
     return arr.filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim().slice(0, 550)).slice(0, max);
   }
-  function reference(index, role) {
-    if (index == null) return null;
-    const t = s.turns[index - 1];
-    if (!Number.isInteger(index) || t?.role !== role || !cleanHistoryTurn(t)) throw Error("Wrong speaker or unavailable transcript turn.");
-    return index;
+  function reference(index, role, lenient = false) {
+    if (index == null || lenient && index === 0) return null;
+    const ok = (i) => {
+      const t = s.turns[i - 1];
+      return Number.isInteger(i) && t?.role === role && !!cleanHistoryTurn(t);
+    };
+    if (ok(index)) return index;
+    if (lenient && Number.isInteger(index)) {
+      if (ok(index - 1)) return index - 1;
+      if (ok(index + 1)) return index + 1;
+      return null;
+    }
+    throw Error("Wrong speaker or unavailable transcript turn.");
   }
   const isV4 = !!(r.domains && typeof r.domains === "object");
   const isV3 = !isV4 && !!(r.bands || r.rewrites || r.iceCheck || r.pacingNote);
@@ -25926,12 +25939,15 @@ function detailedFeedback(r, s, c) {
     const criterion = criteria.find((k) => k.id === item.id);
     if (!criterion || seen.has(item.id)) throw Error("Unknown or repeated criterion ID.");
     seen.add(item.id);
-    const doctorTurn = reference(item.doctorTurn, "doctor");
-    const patientTurn = reference(item.patientTurn, "patient");
-    const outcomeTurn = reference(item.outcomeTurn, "patient");
-    if (outcomeTurn && (!doctorTurn || outcomeTurn <= doctorTurn)) throw Error("The caller response must follow the cited GP turn.");
+    const doctorTurn = reference(item.doctorTurn, "doctor", isV4);
+    const patientTurn = reference(item.patientTurn, "patient", isV4);
+    let outcomeTurn = reference(item.outcomeTurn, "patient", isV4);
+    if (outcomeTurn && (!doctorTurn || outcomeTurn <= doctorTurn)) {
+      if (isV4) outcomeTurn = null;
+      else throw Error("The caller response must follow the cited GP turn.");
+    }
     if (!["met", "partial", "absent", "unclear"].includes(item.status)) throw Error("Invalid finding status.");
-    if (!doctorTurn && ["met", "partial"].includes(item.status)) throw Error("Credit needs a GP turn.");
+    if (!doctorTurn && ["met", "partial"].includes(item.status) && !isV4) throw Error("Credit needs a GP turn.");
     if (brief && item.status === "absent") throw Error("Use unclear for an unobserved task in this short consultation.");
     return { ...criterion, status: item.status, doctorTurn, patientTurn, outcomeTurn, note: prose(item.note) };
   });
@@ -25954,15 +25970,18 @@ function detailedFeedback(r, s, c) {
   }
   const rawRewrites = Array.isArray(r.rewrites) ? r.rewrites.slice(0, 3) : [];
   const rewrites = rawRewrites.map((item) => {
-    const turn = reference(item?.turn, "doctor");
-    if (!turn) throw Error("Rewrite must cite a valid doctor turn.");
+    const turn = reference(item?.turn, "doctor", isV4);
+    if (!turn) {
+      if (isV4) return null;
+      throw Error("Rewrite must cite a valid doctor turn.");
+    }
     return {
       turn,
       said: s.turns[turn - 1].text,
       better: prose(item.better),
       why: prose(item.why)
     };
-  });
+  }).filter(Boolean);
   const out = {
     ...base,
     bands,
@@ -29699,6 +29718,32 @@ function saveAssetJson(dir, file, obj) {
   import_node_fs5.default.renameSync(tmp, p);
   if (dir === cribSheetsDir) cribSetCache.at = 0;
 }
+var assetJobs = /* @__PURE__ */ new Map();
+function scheduleCaseAssets(file, { force = false } = {}) {
+  if (!file) return null;
+  const existing = assetJobs.get(file);
+  if (existing && existing.status === "running") return existing;
+  if (!getApiKeys().hasVertex) return null;
+  if (!force && loadCribSheet(file) && loadPersonaOverlay(file)) return null;
+  const job = { file, status: "running", startedAt: Date.now(), finishedAt: null, error: null };
+  assetJobs.set(file, job);
+  broadcast("asset-job", { file, status: "running", startedAt: job.startedAt });
+  generateCaseAssetsForFile(file, { wantCrib: true, wantPersona: true, force }).then(() => {
+    job.status = "done";
+  }).catch((e) => {
+    job.status = "error";
+    job.error = e?.message || "Asset generation failed.";
+    console.error("Case asset generation failed for " + file + ": " + job.error);
+  }).finally(() => {
+    job.finishedAt = Date.now();
+    broadcast("asset-job", { file, status: job.status, error: job.error || null, finishedAt: job.finishedAt });
+    if (assetJobs.size > 20) {
+      const finished = [...assetJobs.entries()].filter(([, j]) => j.status !== "running").sort((a, b) => b[1].startedAt - a[1].startedAt);
+      for (const [key] of finished.slice(18)) assetJobs.delete(key);
+    }
+  });
+  return job;
+}
 async function generateCaseAssetsForFile(file, { wantCrib = true, wantPersona = true, force = false } = {}) {
   const c = bank.find((x) => x.file === file);
   if (!c || !c.playable) throw Error("Playable case not found: " + file);
@@ -31028,6 +31073,7 @@ async function handle(op, a = {}) {
       import_node_fs5.default.writeFileSync(tmp, md.replace(/\r\n/g, "\n") + "\n", "utf8");
       import_node_fs5.default.renameSync(tmp, dest);
       bank = loadBank(casesDir, customCasesDir);
+      scheduleCaseAssets(safeName);
       if (a.openAfter && !["live", "paused"].includes(current()?.stage)) {
         const old = current();
         const s = newStation(bank, db.sessions.filter((x) => x.started), null, null, { mode: "remote", pickFile: safeName });
@@ -31298,7 +31344,7 @@ async function handle(op, a = {}) {
     case "report": {
       const s = current();
       if (!s || s.stage !== "ended" || !s.turns.some((t) => t.role === "doctor")) throw Error("A completed consultation with a doctor turn is needed.");
-      const needsGen = !s.report || a.upgrade && s.report.version !== 4;
+      const needsGen = !s.report || !!a.force || a.upgrade && (s.report.version !== 4 || !s.report.globalJudgement);
       const runDebrief = async () => {
         const record = lookup(s);
         const base = feedbackInput(record, s);

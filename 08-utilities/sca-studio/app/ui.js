@@ -554,11 +554,25 @@ function renderSprintHome(){
   if($('sprintCountdown'))$('sprintCountdown').textContent=daysLeft>0?`${daysLeft} days to Feb 2027 SCA`:'Feb 2027 Sitting';
 
   const activePlan=state.allCatalog.filter(c=>c.plan&&!c.plan.mock).sort((a,b)=>a.plan.rank-b.plan.rank);
+  const mockPlan=state.allCatalog.filter(c=>c.plan&&c.plan.mock);
   const donePlan=activePlan.filter(c=>c.done).length;
+  const doneMocks=mockPlan.filter(c=>c.done).length;
   const nextUp=activePlan.find(c=>!c.done)||activePlan[0];
   const pct=activePlan.length?Math.round((donePlan/activePlan.length)*100):0;
   if($('sprintProgressCount'))$('sprintProgressCount').textContent=`${donePlan} / ${activePlan.length} (${pct}%)`;
   if($('sprintBarFill'))$('sprintBarFill').style.width=`${pct}%`;
+  const pacingEl=$('sprintPacingLine');
+  if(pacingEl&&activePlan.length){
+    const activeLeft=Math.max(0,activePlan.length-donePlan);
+    const mocksLeft=Math.max(0,mockPlan.length-doneMocks);
+    const totalLeft=activeLeft+mocksLeft;
+    const denom=Math.max(1,daysLeft);
+    const todayTarget=totalLeft?Math.ceil(totalLeft/denom):0;
+    const rateAll=(totalLeft/denom).toFixed(2);
+    pacingEl.textContent=totalLeft
+      ? `Target: ${todayTarget}/day (${rateAll}/day incl. mocks) · ${activeLeft} active + ${mocksLeft} cold mocks left · ${doneMocks}/${mockPlan.length} mocks done`
+      : `All ${activePlan.length} active stations & ${mockPlan.length} cold mocks completed!`;
+  }
   if(nextUp){
     if($('sprintWeekEyebrow'))$('sprintWeekEyebrow').textContent=`${nextUp.plan.weekLabel} · Next Up`;
     if($('sprintNextTitle'))$('sprintNextTitle').textContent=`#${String(nextUp.plan.rank).padStart(2,'0')} · ${nextUp.title}`;
