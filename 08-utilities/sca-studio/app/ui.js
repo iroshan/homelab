@@ -487,6 +487,18 @@ function renderCatalog(){
   if(items.some(c=>c.file===prev))sel.value=prev;
   $('pickload').disabled=false;
 }
+// Next station follows the case-list filter currently selected (e.g. Week 1), not the whole bank.
+function nextInListArgs(){
+  try{
+    const list=libFilteredCache||[];
+    if(!list.length)return undefined;
+    const cur=state?.current?.file;
+    const i=list.findIndex(c=>c.file===cur);
+    const after=i>=0?list.slice(i+1):list;
+    const pick=after.find(c=>!c.done)||after[0]||list.find(c=>!c.done&&c.file!==cur);
+    return pick?{file:pick.file}:undefined;
+  }catch{return undefined;}
+}
 let libPlanChip='top100', libFacets=new Set(), libRenderLimit=40, libFilteredCache=[], libSearchTimer=null;
 let histFilter='all', mockBreakTimer=null, mockBreakRem=0;
 let activeInspectorTab='notes', activeMobileLiveTab='call';
@@ -704,9 +716,8 @@ function renderLibraryChunk(reset=true){
     if(c.hasImages)top.append(Object.assign(node('span','Photo'),{className:'pill photo'}));
     top.append(Object.assign(node('span',c.modality==='video'?'Video':'Tel'),{className:'pill '+(c.modality==='video'?'video':'')}));
     mainBtn.append(top);
-    const subText=isPlanView&&c.plan?.focus
-      ? c.plan.focus
-      : `${(c.sourcePlatform||'scarevision').toUpperCase()}${c.custom?' · Custom':''}${c.safety?' · Safety flagged':''}`;
+    // Spoiler-free: no case description or safety hints in the list; discover details in the consult.
+    const subText=`${(c.sourcePlatform||'scarevision').toUpperCase()}${c.custom?' · Custom':''}`;
     mainBtn.append(Object.assign(node('span',subText),{className:'case-card-sub'}));
     mainBtn.onclick=async()=>{
       warn('');
@@ -1787,7 +1798,7 @@ action('random',async()=>{prepDeadline=0;render(await call('sheet'));call('warm'
 action('pickload',async()=>{const file=$('stationpick')?.value;if(!file)return;prepDeadline=0;render(await call('sheet',{file}));call('warm').catch(e=>warn(e.message));});
 if($('stationPlanScope'))$('stationPlanScope').onchange=renderCatalog;
 action('preptimer',()=>{prepDeadline=prepDeadline?0:Date.now()+180000;$('preptimer').textContent=prepDeadline?'Stop reading timer':'3:00 reading timer';clock();});
-action('next',async()=>{prepDeadline=0;render(await call('sheet'));call('warm').catch(e=>warn(e.message));});
+action('next',async()=>{prepDeadline=0;render(await call('sheet',nextInListArgs()));call('warm').catch(e=>warn(e.message));});
 action('replay',async()=>{prepDeadline=0;render(await call('sheet',{replay:state.current.id}));call('warm').catch(e=>warn(e.message));});
 action('tosetup',async()=>showTab('setup'));
 async function pauseStation(){
@@ -1810,7 +1821,7 @@ if($('quickPause'))action('quickPause',async()=>{
   else if(state?.current?.stage==='paused')$('begin').click();
 });
 if($('quickEnd'))action('quickEnd',async()=>{if(confirm('Finish this consultation and open the debrief?'))await ended();});
-if($('quickNext'))action('quickNext',async()=>{prepDeadline=0;render(await call('sheet'));call('warm').catch(e=>warn(e.message));});
+if($('quickNext'))action('quickNext',async()=>{prepDeadline=0;render(await call('sheet',nextInListArgs()));call('warm').catch(e=>warn(e.message));});
 action('end',async()=>{if(confirm('Finish this consultation and open the debrief?'))await ended();});
 action('endpaused',async()=>{if(confirm('Finish the saved consultation?'))await ended();});
 action('retry',()=>doctorTurn('',false,undefined,{turnId:state.current.turns.filter(t=>t.role==='doctor').at(-1)?.turnId}));

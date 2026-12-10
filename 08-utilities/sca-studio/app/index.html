@@ -610,9 +610,9 @@
               <div>
                 <label for="epUpgradeLength">Personal Upgrade Mode</label>
                 <select id="epUpgradeLength">
-                  <option value="forensic">Forensic Breakdown + Upgraded Consult (~18–22 min · Recommended)</option>
-                  <option value="focused">Focused Mistakes First + Upgraded Consult (~14–17 min)</option>
-                  <option value="full">Full Mistakes First + Upgraded Consult + 3 Pivots (~20–24 min)</option>
+                  <option value="forensic">Forensic Breakdown + Upgraded Consult (complete assessment · Recommended)</option>
+                  <option value="focused">Focused Mistakes First + Upgraded Consult</option>
+                  <option value="full">Full Mistakes First + Upgraded Consult + 3 Pivots</option>
                 </select>
               </div>
             </div>
@@ -697,6 +697,7 @@
 
       <!-- Sub-tab 2: Episode Library & Chapter Player -->
       <div id="epPaneLibrary" hidden>
+       <div class="ep-lib-grid">
         <div id="epPlayerCard" class="card ep-player-card" hidden>
           <div class="row">
             <div>
@@ -720,7 +721,7 @@
           <div id="epPlayAutopsy" class="ep-autopsy-pane" hidden style="margin-top:16px"></div>
         </div>
 
-        <div class="card">
+        <div class="card ep-list-card">
           <div class="row filter-row">
             <input id="epLibSearch" autocomplete="off" placeholder="Search episodes by title, station number, or domain…">
             <select id="epLibFilter" aria-label="Filter episodes">
@@ -733,6 +734,7 @@
           <p id="epLibSummary" class="meta"></p>
           <div id="epLibraryList"></div>
         </div>
+       </div>
       </div>
 
       <!-- Sub-tab 3: Batch Queue on Oracle main -->

@@ -636,17 +636,36 @@
         flushing = false;
       }
     };
+    let lastDoctorText = '';
+    const normWords = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9\s']/g, ' ').split(/\s+/).filter(Boolean);
+    // Role-swap guard: drop patient sentences that merely parrot the GP's last words.
+    const scrubParrot = (text) => {
+      const ref = normWords(lastDoctorText).join(' ');
+      if (!ref) return text;
+      const sentences = text.match(/[^.?!]+[.?!]*\s*/g) || [text];
+      const kept = sentences.filter((s) => {
+        const w = normWords(s);
+        if (w.length < 5) return true;
+        let hits = 0;
+        for (let i = 0; i + 2 < w.length; i++) if (ref.includes(w.slice(i, i + 3).join(' '))) hits++;
+        return hits / Math.max(1, w.length - 2) < 0.6;
+      });
+      return kept.join('').trim();
+    };
     const flushDoctor = async () => {
       const text = doctorBuf.trim();
       doctorBuf = '';
       if (!text) return;
+      lastDoctorText = text;
       hooks.setCaption('Heard · ' + text, false);
       unsavedTurns.push({ role: 'doctor', text });
       await flushTurns();
     };
     const flushPatient = async () => {
-      const text = patientBuf.trim();
+      const raw = patientBuf.trim();
       patientBuf = '';
+      if (!raw) return;
+      const text = scrubParrot(raw);
       if (!text) return;
       unsavedTurns.push({ role: 'patient', text });
       await flushTurns();
