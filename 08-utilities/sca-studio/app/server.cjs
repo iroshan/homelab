@@ -25777,39 +25777,87 @@ function markingSchedule(c) {
   if ([1, 2, 3].some((d) => !criteria.some((k) => k.domain === d))) throw Error("This case needs a review of its marking schedule before detailed feedback is available.");
   return { criteria, pitfalls };
 }
+var RCGP_FEEDBACK_STATEMENTS = {
+  "1.1": "Insufficient data gathering for a safe clinical assessment",
+  "1.2": "Existing notes, results, or prior records not effectively used",
+  "1.3": "Red flags or serious differential diagnoses not adequately excluded",
+  "1.4": "Significance of clinical findings or cues not recognised",
+  "1.5": "Poor prioritisation or unfocused, scattergun questioning",
+  "1.6": "Psychosocial context or impact on daily life not explored",
+  "1.7": "Targeted remote/virtual examination or observations not requested where relevant",
+  "1.8": "Unclear or unsupported working diagnosis / diagnostic reasoning",
+  "2.1": "Clinical management not aligned with current UK NICE/CKS guidance",
+  "2.2": "Inappropriate, unsafe, or outdated prescribing / dosing / monitoring",
+  "2.3": "Inappropriate, delayed, or missing referral / escalation",
+  "2.4": "Inappropriate or poorly justified investigations",
+  "2.5": "Inadequate medical management of clinical risk",
+  "2.6": "Comorbidities, polypharmacy, or holistic complexity not integrated",
+  "2.7": "Clinical uncertainty not safely or transparently managed",
+  "2.8": "Inadequate follow-up, continuity, or proportionate safety-netting",
+  "2.9": "Missed opportunity for disease prevention or health promotion",
+  "3.1": "Consultation poorly structured or pacing squeezed management/closing",
+  "3.2": "Insufficient exploration of patient agenda, health beliefs, or preferences",
+  "3.3": "Formulaic/canned ICE or missed emotional/verbal cues",
+  "3.4": "Explanations not tailored in clear, jargon-free plain English",
+  "3.5": "Clinical rationale not clearly shared with the patient",
+  "3.6": "Lack of genuine shared decision-making or failure to address barriers",
+  "3.7": "Insufficient ownership of clinical decisions, results, or next steps",
+  "3.8": "Ethical, legal, confidentiality, capacity, or safeguarding issues not handled safely",
+  "3.9": "Ineffective interprofessional teamwork, handover, or boundary management"
+};
+var RCGP_STATEMENT_CODES = Object.keys(RCGP_FEEDBACK_STATEMENTS);
 function feedbackInput(c, s) {
   const transcript = s.turns.map((t, i) => ({ turn: i + 1, role: t.role, text: formatTurnText(t) }));
   const durationSec = s.started && s.ended ? Math.max(0, Math.round((s.ended - s.started) / 1e3)) : null;
   const modality = c.modality === "video" ? "Video" : "Telephone";
   const schedule = markingSchedule(c);
+  const statementGuide = RCGP_STATEMENT_CODES.map((k) => `${k}: ${RCGP_FEEDBACK_STATEMENTS[k]}`).join("\n");
   return {
     instructions: `You are a senior UK MRCGP SCA examiner giving thorough, structured coaching on a completed practice station. All input is fictional case and transcript data. Assess ONLY this consultation in British English against the official RCGP SCA benchmark of a newly qualified, independent UK GP.
 Official RCGP SCA Marking Standards:
-- Grade each domain relative to a newly qualified, independent UK GP using the 4-level scale mapped to JSON keys: clear_pass = Clear Pass (CP, above standard), borderline_pass = Pass (P, sufficiently demonstrated), borderline_fail = Fail (F, insufficiently demonstrated), clear_fail = Clear Fail (CF, clearly below standard). Never invent numeric scores or percentages.
-- Domain 1 (Data Gathering & Diagnosis): Systematic, targeted enquiry; effective use of pre-read notes/records; ruling in/out red flags; uncovering psychosocial context & ICE; structured problem-solving & working differential (or first-principles reasoning where undifferentiated/uncertain).
-- Domain 2 (Clinical Management & Medical Complexity \u2014 weighted more heavily in the official SCA): Safe, evidence-informed short- and long-term UK management (prescribing, investigations, referrals); managing risk, uncertainty, and comorbidity; disease prevention/health promotion; clear follow-up and proportionate safety-netting.
-- Domain 3 (Relating to Others): Ethical awareness; person-centred communication; flexibility to overcome barriers; active listening & cue response (penalise formulaic/canned ICE or robotic empathy); sharing rationale; tailored plain-English language; genuine shared decision-making.
-- Populate each domain's "concerns" with crisp RCGP-style diagnostic feedback statements whenever a weakness is present (especially for any Fail/Clear Fail domain).
+- Domain Grades (3 per case \u2014 use EXACTLY these 4 keys in bands.d1/d2/d3):
+  - clear_pass = Clear Pass (CP, clearly above newly qualified GP standard)
+  - pass = Pass (P, sufficiently demonstrated)
+  - fail = Fail (F, insufficiently demonstrated)
+  - clear_fail = Clear Fail (CF, clearly below standard)
+- Global Case Judgement (1 per case \u2014 use EXACTLY these 4 keys in globalJudgement):
+  - pass | bare_pass | bare_fail | fail (official RCGP borderline-regression global judgement). Never invent numeric scores or percentages.
+- Domain 1 (Data Gathering & Diagnosis): Systematic, targeted enquiry; effective use of pre-read notes/records (penalise ignoring recent notes, meds, or results already in the brief); targeted remote/virtual examination or observation requests where relevant (never scattergun); ruling in/out red flags; uncovering psychosocial context & ICE; structured working differential.
+- Domain 2 (Clinical Management & Medical Complexity \u2014 weighted more heavily in the official SCA): Safe, evidence-informed UK NICE/CKS management (prescribing, investigations, referrals); managing risk, uncertainty, and comorbidity; disease prevention; clear follow-up and proportionate safety-netting (audit only the active subset of the 8-point completion loop \u2014 typically 3-5 points on standard cases, all 8 only on high-risk/frail/urgent/multi-step cases).
+- Domain 3 (Relating to Others): Ethical/safeguarding awareness; person-centred communication; active listening & cue response (penalise formulaic/canned ICE or robotic empathy); sharing rationale; tailored plain-English language; genuine shared decision-making; pacing that leaves adequate time for management.
+- Official 26 RCGP Feedback Statement Codes (use ONLY these exact codes in domains.{d1,d2,d3}.rcgpStatementIds whenever a concern is present; leave [] if no concern):
+${statementGuide}
 Case criteria are educational and may be outdated; flag questionable criteria as unclear. Accept equivalent safe clinical approaches and respect the ${modality.toLowerCase()} modality. Distinguish elicited vs volunteered information, reported symptoms vs examination findings, offers vs completed actions, and assent vs genuine understanding. Credit later corrections. Never penalise lost/interrupted audio.
 Return JSON:
 {
-  "overallBand": "clear_pass|borderline_pass|borderline_fail|clear_fail",
+  "globalJudgement": "pass|bare_pass|bare_fail|fail",
+  "overallBand": "clear_pass|pass|fail|clear_fail",
   "safetyCap": "<null, or 1-2 sentences explaining the critical safety action not met that caps this station>",
-  "bands": {"d1": "clear_pass|borderline_pass|borderline_fail|clear_fail", "d2": "...", "d3": "..."},
+  "bands": {"d1": "clear_pass|pass|fail|clear_fail", "d2": "clear_pass|pass|fail|clear_fail", "d3": "clear_pass|pass|fail|clear_fail"},
   "domains": {
     "d1": {
-      "concerns": ["<0-3 concise RCGP-style area-of-concern phrases e.g. 'Significance of findings not recognised', 'Insufficient data gathering'>"],
+      "rcgpStatementIds": ["<0-3 official codes from 1.1-1.8>"],
+      "concerns": ["<0-3 concise RCGP-style area-of-concern phrases>"],
       "doneWell": ["<1-4 specific, evidence-backed strengths observed in this domain>"],
       "missing": ["<0-4 specific clinical or communication omissions/errors in this domain>"],
       "improve": ["<1-3 actionable tips with natural quoted MRCGP GP phrasing to say next time>"]
     },
-    "d2": {"concerns": [], "doneWell": [], "missing": [], "improve": []},
-    "d3": {"concerns": [], "doneWell": [], "missing": [], "improve": []}
+    "d2": {"rcgpStatementIds": [], "concerns": [], "doneWell": [], "missing": [], "improve": []},
+    "d3": {"rcgpStatementIds": [], "concerns": [], "doneWell": [], "missing": [], "improve": []}
   },
+  "pacingAudit": {
+    "firstManagementTurn": <int turn number where GP first begins explaining working impression or management plan, or null if never reached>,
+    "totalTurns": ${transcript.length},
+    "percentBeforeManagement": <int 0-100>,
+    "squeezedEnding": <boolean true if percentBeforeManagement > 55 or management was rushed>
+  },
+  "preReadNotesUsed": <boolean true if GP anchored on prior notes/results/meds naturally instead of ignoring or re-asking known facts>,
+  "missedPreReadItems": ["<0-3 specific pre-read record items ignored, or []>"],
+  "virtualExamNote": "<1 concise sentence auditing targeted remote/virtual exam or observation requests (or 'Not required for this station')>",
   "findings": [{"id": <int>, "status": "met|partial|absent|unclear", "doctorTurn": <int|null>, "patientTurn": <int|null>, "outcomeTurn": <int|null>, "note": "<1 concise sentence>"}],
   "safetyId": <int|null>,
   "iceCheck": "<1-2 sentences auditing whether Ideas, Concerns, Expectations and the patient's core practical dilemma were elicited and addressed>",
-  "pacingNote": "<1-2 sentences auditing consultation structure, time split between data gathering vs management/safety-netting>",
+  "pacingNote": "<1-2 sentences auditing consultation structure, halfway transition, and time split between data gathering vs management/safety-netting>",
   "rewrites": [{"turn": <int doctor turn>, "better": "<concise natural MRCGP GP line to say instead>", "why": "<1 short sentence explaining the exam-marking gain>"}],
   "strength": "<1 specific sentence grounded in findings>",
   "opportunity": "<1 specific highest-yield change for next time>",
@@ -25821,11 +25869,12 @@ Rules:
 - Use actual integer transcript turn numbers. doctorTurn is required for met or partial. For absent/omissions cite the nearest relevant GP turn or null. outcomeTurn (if non-null) must be a patient turn strictly after doctorTurn. With fewer than 3 GP turns use unclear for unobserved tasks.
 - safetyId is null unless a specific consequential safety gap (missed red flags, unsafe prescribing/dosing, missed urgent/specialist referral, missing critical safety-netting) is supported by a partial or absent criterion with a GP turn. Whenever safetyId is set, also explain the essential safety action in safetyCap.
 - Provide 1 to 3 targeted rewrites (0 if fewer than 2 GP turns) citing real GP turn numbers where sharper phrasing, clearer structure, signposting, shared decision-making, or tighter safety-netting would gain clear marks.
-- Make each domain's doneWell, missing, and improve concrete, UK NICE/CKS-aligned, and directly grounded in what was said or missed. Evaluate specifically against the SCA Master Handbook method: (a) whether the GP followed consequential cues with focused single-purpose questions (One Breath, One Question) and triggered STOP-CLARIFY-DECIDE on red flags; (b) whether the GP explicitly named their Decision Hinge (working impression, remaining danger/uncertainty, urgency), offered Plan A + why, uncovered the patient's real barrier, and adapted safely rather than delivering a fixed monologue; and (c) whether the 8-point completion loop (today, owner, when, results, interim, follow-up, failure plan, safety net) was operationally closed.`,
-    input: JSON.stringify({ modality, durationSec, record: c.brief, actor: c.actor, ...schedule, transcript })
+- Make each domain's doneWell, missing, and improve concrete, UK NICE/CKS-aligned, and directly grounded in what was said or missed. Evaluate specifically against the SCA Master Handbook method: (a) whether the GP anchored on pre-read notes, followed consequential cues with focused single-purpose questions (One Breath, One Question), requested targeted remote observations where relevant, and triggered STOP-CLARIFY-DECIDE on red flags; (b) whether the GP crossed into management by ~50-55% of the consultation, explicitly named their Decision Hinge (working impression, remaining danger/uncertainty, urgency), offered Plan A + why, uncovered the patient's real barrier, and adapted safely; and (c) whether the proportionate active subset of the 8-point completion loop (today, owner, when, results, interim, follow-up, failure plan, safety net) was operationally closed.`,
+    input: JSON.stringify({ modality, durationSec, totalTurns: transcript.length, record: c.brief, actor: c.actor, ...schedule, transcript })
   };
 }
-var VALID_BANDS = /* @__PURE__ */ new Set(["clear_pass", "borderline_pass", "borderline_fail", "clear_fail"]);
+var VALID_BANDS = /* @__PURE__ */ new Set(["clear_pass", "pass", "borderline_pass", "borderline_fail", "fail", "clear_fail"]);
+var VALID_GLOBAL_JUDGEMENTS = /* @__PURE__ */ new Set(["pass", "bare_pass", "bare_fail", "fail"]);
 function detailedFeedback(r, s, c) {
   const { criteria } = markingSchedule(c);
   const seen = /* @__PURE__ */ new Set();
@@ -25899,15 +25948,33 @@ function detailedFeedback(r, s, c) {
   };
   if (!isV4) return out;
   const overallRaw = String(r.overallBand || "").trim().toLowerCase();
-  const rank = { clear_fail: 0, borderline_fail: 1, borderline_pass: 2, clear_pass: 3 };
+  const rank = { clear_fail: 0, fail: 1, borderline_fail: 1, borderline_pass: 2, pass: 2, clear_pass: 3 };
   const worst = ["d1", "d2", "d3"].map((k) => bands[k]).sort((a, b) => rank[a] - rank[b])[0];
   out.overallBand = VALID_BANDS.has(overallRaw) ? overallRaw : worst;
+  const gjRaw = String(r.globalJudgement || "").trim().toLowerCase();
+  out.globalJudgement = VALID_GLOBAL_JUDGEMENTS.has(gjRaw) ? gjRaw : out.overallBand === "clear_pass" || out.overallBand === "pass" ? "pass" : out.overallBand === "borderline_pass" ? "bare_pass" : out.overallBand === "borderline_fail" || out.overallBand === "fail" ? "bare_fail" : "fail";
+  out.weightedIndicator = bands.d2 === "fail" || bands.d2 === "borderline_fail" || bands.d2 === "clear_fail";
   out.safetyCap = typeof r.safetyCap === "string" && r.safetyCap.trim() ? r.safetyCap.trim().slice(0, 800) : null;
+  const totalTurns = s.turns.length;
+  const rawFirstMgmt = Number.isInteger(r.pacingAudit?.firstManagementTurn) && r.pacingAudit.firstManagementTurn >= 1 && r.pacingAudit.firstManagementTurn <= totalTurns ? r.pacingAudit.firstManagementTurn : null;
+  const pctBefore = rawFirstMgmt && totalTurns > 0 ? Math.round(rawFirstMgmt / totalTurns * 100) : Number.isFinite(r.pacingAudit?.percentBeforeManagement) ? Math.max(0, Math.min(100, Math.round(r.pacingAudit.percentBeforeManagement))) : null;
+  out.pacingAudit = {
+    firstManagementTurn: rawFirstMgmt,
+    totalTurns,
+    percentBeforeManagement: pctBefore,
+    squeezedEnding: r.pacingAudit?.squeezedEnding === true || pctBefore !== null && pctBefore > 55
+  };
+  out.preReadNotesUsed = typeof r.preReadNotesUsed === "boolean" ? r.preReadNotesUsed : null;
+  out.missedPreReadItems = proseList(r.missedPreReadItems, 4);
+  out.virtualExamNote = typeof r.virtualExamNote === "string" && r.virtualExamNote.trim() ? r.virtualExamNote.trim().slice(0, 400) : null;
   out.domains = {};
+  const validCodes = new Set(RCGP_STATEMENT_CODES);
   for (const key of ["d1", "d2", "d3"]) {
     const dom = r.domains?.[key];
     if (!dom || typeof dom !== "object") throw Error("Missing structured domain coaching for " + key);
+    const stmtIds = Array.isArray(dom.rcgpStatementIds) ? [...new Set(dom.rcgpStatementIds.map((x) => String(x || "").trim()).filter((x) => validCodes.has(x)))].slice(0, 4) : [];
     out.domains[key] = {
+      rcgpStatementIds: stmtIds,
       concerns: proseList(dom.concerns, 4),
       doneWell: proseList(dom.doneWell, 5),
       missing: proseList(dom.missing, 5),
@@ -26167,14 +26234,26 @@ var ConsultRecordings = class {
     import_node_fs3.default.mkdirSync(directory, { recursive: true });
     const key = (0, import_node_crypto5.randomUUID)();
     const file = import_node_path5.default.join(directory, Date.now() + "-" + key + ".webm");
-    this.open.set(key, { station: s.id, file });
+    this.open.set(key, { station: s.id, file, lastChunkAt: Date.now() });
     return key;
   }
   append(key, bytes) {
     const part = this.open.get(key);
     if (!part || !(bytes instanceof Uint8Array) || !bytes.length || bytes.length > 16e6)
       throw Error("Consultation recording segment unavailable.");
+    part.lastChunkAt = Date.now();
     import_node_fs3.default.appendFileSync(part.file, bytes);
+  }
+  pruneStale(maxIdleMs = 6e4) {
+    const cutoff = Date.now() - maxIdleMs;
+    for (const [k, part] of this.open.entries()) {
+      if ((part.lastChunkAt || 0) < cutoff) this.open.delete(k);
+    }
+  }
+  closeStation(stationId) {
+    for (const [k, part] of this.open.entries()) {
+      if (part.station === stationId) this.open.delete(k);
+    }
   }
   parts(s) {
     const directory = this.directory(s);
@@ -26193,6 +26272,7 @@ var ConsultRecordings = class {
     if (this.exports.has(s.id)) return this.exports.get(s.id);
     const existing = this.status(s);
     if (existing === "recorded" || existing === "replay") return Promise.resolve(this.output(s, existing === "replay"));
+    this.pruneStale(15e3);
     if ([...this.open.values()].some((part) => part.station === s.id)) throw Error("The recording is still being saved.");
     const segments = this.parts(s);
     const turns = s.turns.map((t) => ({ role: t.role, text: cleanHistoryTurn(t) })).filter((t) => t.text);
@@ -26268,6 +26348,45 @@ var EPISODE_MODES = {
     description: "Part A Doctor Information + clean Part B consultation only, plus producer-only notes."
   }
 };
+function serializeCribSheet(crib, maxChars = 1e4) {
+  if (!crib || typeof crib !== "object") return "";
+  const priorityKeys = [
+    "headline",
+    "redFlags",
+    "mustNotMiss",
+    "niceManagement",
+    "clinicalManagement",
+    "management",
+    "prescribing",
+    "safetyNetting",
+    "modelPhrasing",
+    "pitfalls",
+    "markingCriteria",
+    "criteria",
+    "doctorBrief",
+    "preReadNotes",
+    "examinationFindings",
+    "patientBrief",
+    "hiddenAgenda",
+    "onlyIfAsked",
+    "ice"
+  ];
+  const ordered = [
+    ...priorityKeys.filter((k) => crib[k] !== void 0 && crib[k] !== null),
+    ...Object.keys(crib).filter((k) => !priorityKeys.includes(k) && crib[k] !== void 0 && crib[k] !== null)
+  ];
+  let out = "";
+  for (const key of ordered) {
+    const val = typeof crib[key] === "string" ? crib[key] : JSON.stringify(crib[key], null, 1);
+    const chunk = `### ${key}
+${val}
+
+`;
+    if (out.length + chunk.length > maxChars) break;
+    out += chunk;
+  }
+  return out.trim();
+}
 var HANDBOOK_SUMMARY = {
   sequence: "PRIME -> PATIENT -> DOCTOR -> HINGE -> SHARE -> COMPLETE",
   priorities: ["SAFETY", "RESPONSIVENESS", "MANAGEMENT", "COMPLEXITY", "FLUENCY", "STAMINA"],
@@ -26361,7 +26480,8 @@ GOVERNING CONSULTATION METHOD (SCA MASTER HANDBOOK):
 - DOCTOR'S PART: Every question passes the utility test. SAFETY OVERRIDE: consequential positive finding -> STOP -> CLARIFY -> DECIDE. Never let one reassuring answer cancel an unresolved danger.
 - HINGE / DECISION: Explicitly state working judgement in plain English (likely explanation -> important danger/uncertainty remaining -> specific hinge finding -> urgency: Emergency / Urgent today / Expedited / Routine).
 - SHARED PLAN: Calibrate mode (Safety-critical / Preferred clinical option / Preference-sensitive). Four spoken beats: (1) recommend Plan A and why -> (2) pause to hear response -> (3) identify real barrier/dilemma -> (4) agree safe adapted plan (never a fixed monologue followed by "Is that OK?"). Use RESULT PATHWAY for results stations and REQUEST PATHWAY for request stations.
-- COMPLETE (8-point loop): TODAY, OWNER, WHEN, RESULTS, INTERIM, FOLLOW-UP, FAILURE PLAN, SAFETY NET.
+- COMPLETE (Proportionate 8-point loop): Classify which of TODAY, OWNER, WHEN, RESULTS, INTERIM, FOLLOW-UP, FAILURE PLAN, SAFETY NET are active vs not applicable for this case in Producer Notes, and close ONLY the proportionate active subset (typically 3-5 points on a standard station; all 8 only on high-risk, frail, urgent, or multi-step cases) so endings never sound robotic.
+- PRE-READ NOTES & VIRTUAL EXAM: In Part B, [DOCTOR] MUST anchor naturally on existing pre-read notes/medications/results ("I can see you had bloods done last week showing...") rather than re-asking known facts, and where relevant request targeted remote/virtual examination findings or observations (e.g., home BP, visual check on video) instead of vague or scattergun lists.
 - COMPLEXITY & PERSONALISATION TEST: Identify the active layer (Medication, Comorbidity, Uncertainty, Psychological, Social/occupational, Vulnerability, Systems) and show what changed because it was THIS person.
 
 ${modeInstructions(cleanMode)}
@@ -26370,7 +26490,7 @@ STRICT SPOKEN-NATURALISM & ANTI-TEMPLATE RULES:
 1. Headings live in the doctor's mind, NEVER in the patient's ears: do NOT speak tutor meta-labels inside Part B ("Decision Hinge", "safety-critical plan", "Plan A", "preferred clinical option", "Data Gathering") or mechanical labels in Part D ("keeping X as our exact same female patient", "New Decision Hinge:", or spoken guideline codes like "NG12", "CG184", "N-G-1-3-2" \u2014 state rules in plain UK English and put guideline codes/URLs in Producer Notes only).
 2. STRICT ONE BREATH, ONE QUESTION RULE (Part B & all [DOCTOR] model lines):
    - NEVER put two or more question marks (?) in a single [DOCTOR] turn.
-   - NEVER glue two distinct topics together with "and" (e.g., never "Could I confirm your age and check you're somewhere private?" or "Are you taking any other medicines, and how are your diet and fluids?"). Split into separate single-question turns.
+   - NEVER glue two distinct topics together with "and" (e.g., never "Could I confirm your age and check you're somewhere private?" or "Are you taking any other medicines, and how are your diet and fluids?"). Split into separate single-question turns. A brief empathetic clause before the single question is welcome for natural British speech ("That sounds exhausting \u2014 how has it been affecting your work?").
    - Never fire sprawling multi-system symptom laundry lists in one breath.
 3. KEEP EVERY [DOCTOR] TURN UNDER 100 WORDS: avoid long management monologues; chunk explanations into genuinely two-way turns so the patient responds while decisions are open.
 4. NO FORMULAIC ICE BOLT-ONS or ROBOTIC CLOSING RECAP: do NOT mechanically stack "What have you been wondering?" + "What were you hoping?", and do NOT end with uniform filler like "What part of this plan would be hard to carry out?" followed by checklist recital and "Spot on". Use ONE specific functional/harm-preventing check where misunderstanding has real clinical consequences.
@@ -26440,7 +26560,7 @@ ${rawCaseText}`);
   if (cribSheet) {
     inputParts.push(`
 --- SUPPLEMENTARY VERIFIED CRIB SHEET REFERENCE (for Part C/D UK guidance grounding only; do NOT leak into Part A or PRIME) ---
-${JSON.stringify(cribSheet).slice(0, 4500)}`);
+${serializeCribSheet(cribSheet, 1e4)}`);
   }
   inputParts.push("\nProduce the complete ===AUDIO_SCRIPT_START===...===AUDIO_SCRIPT_END=== and ===PRODUCER_NOTES_START===...===PRODUCER_NOTES_END=== now.");
   return {
@@ -26513,7 +26633,7 @@ PERSONALISATION IN PART C (BEFORE vs AFTER):
 - Alistair ([HOST_1]) and Chloe ([HOST_2]) coach the trainee directly in second person ("In your attempt...", "Where you asked...", "Notice what happened when you...").
 - Quote ONLY exact lines/phrases that actually appear in the trainee's transcript (never fabricate a quote they did not say).
 - First name 1-2 genuine strengths from their attempt with a brief real quote.
-- Then cover the 2-4 highest-yield upgrades (prioritising any safetyCap or Domain 2 management gap): state what the trainee actually said (or missed), explain the RCGP/clinical impact plainly, and have [DOCTOR] (Dr Orus) voice the exact upgraded line once naturally.
+- Then cover the 2-4 highest-yield upgrades (prioritising any safetyCap or Domain 2 management gap): state what the trainee actually said (or missed), explain the RCGP/clinical impact plainly, and for the top 2 highest-yield upgrades include a brief spoken Active-Recall beat: [HOST_2] gives a short, clinically specific prompt tailored to this exact moment, followed by [PAUSE: 2.5s] on its own line, and then [DOCTOR] (Dr Orus) voices the exact upgraded line once naturally.
 
 STRICT SPOKEN-NATURALISM & TTS RULES (MANDATORY):
 1. Headings live in the doctor's mind, NEVER in the patient's ears: do NOT speak tutor meta-labels inside Part B ("Decision Hinge", "safety-critical plan", "Plan A", "preferred clinical option", "Data Gathering") or guideline codes ("NG12", "CG184") anywhere in spoken dialogue (state rules in plain UK English; put guideline codes/dates in Producer Notes only).
@@ -26576,7 +26696,7 @@ ${JSON.stringify(debriefSummary, null, 2)}`
   if (cribSheet) {
     inputParts.push(`
 --- SUPPLEMENTARY VERIFIED CRIB SHEET REFERENCE (for Part C/D UK guidance grounding only; do NOT leak into Part A or PRIME) ---
-${JSON.stringify(cribSheet).slice(0, 4e3)}`);
+${serializeCribSheet(cribSheet, 1e4)}`);
   }
   inputParts.push("\nProduce the complete ===AUDIO_SCRIPT_START===...===AUDIO_SCRIPT_END=== and ===PRODUCER_NOTES_START===...===PRODUCER_NOTES_END=== now.");
   return {
@@ -26999,7 +27119,7 @@ ${JSON.stringify(debriefPayload, null, 2)}`
   if (cribSheet) {
     inputParts.push(`
 --- VERIFIED CRIB SHEET REFERENCE ---
-${JSON.stringify(cribSheet).slice(0, 3500)}`);
+${serializeCribSheet(cribSheet, 1e4)}`);
   }
   return { instructions, input: inputParts.join("\n") };
 }
@@ -27126,7 +27246,7 @@ ${JSON.stringify(traineeProfile)}`);
 SAFETY CAP: ${report.safetyCap}`);
   if (cribSheet) inputParts.push(`
 --- CRIB SHEET CONTEXT ---
-${JSON.stringify(cribSheet).slice(0, 2500)}`);
+${serializeCribSheet(cribSheet, 8e3)}`);
   inputParts.push("\nProduce the complete ===AUDIO_SCRIPT_START===...===AUDIO_SCRIPT_END=== and ===PRODUCER_NOTES_START===...===PRODUCER_NOTES_END=== now.");
   return { instructions, input: inputParts.join("\n") };
 }
@@ -27976,6 +28096,14 @@ function spokenWordCount(text) {
 var CAPS_EMPHASIS_RE = /\b(?:TWO|AND|NOT|ANY|ALL|UNLESS|NEVER|ALWAYS|MUST|ONLY|VERY|REALLY|BOTH|EITHER|NEITHER|BEFORE|AFTER|NOW|TODAY)\b/g;
 var META_LABEL_RE = /\b(?:Decision Hinge|safety-critical plan|preferred clinical option|preference-sensitive|Plan A|Data Gathering|Clinical Management|Relating to Others)\b/i;
 var GUIDELINE_CODE_RE = /\b(?:NG|CG|QS|TA)\s*-?\s*\d{1,3}\b|\b[A-Z]\s*-\s*[A-Z]\s*-\s*\d/;
+function autoCleanScript(rawScript) {
+  return String(rawScript || "").split("\n").map((line) => {
+    const m = line.match(/^(\[[A-Z0-9_]+\]\s+)(.+)$/);
+    if (!m) return line;
+    const body = m[2].replace(CAPS_EMPHASIS_RE, (w) => w.toLowerCase());
+    return m[1] + body;
+  }).join("\n");
+}
 function validateEpisodeScript(rawScript, { expectedGender = null, expectedTag = null, engine = "gemini_flash", mode = null } = {}) {
   const isForensic = mode === "forensic" || mode === "upgrade_forensic" || /^#\s*MODE\s*:\s*forensic\b/im.test(String(rawScript || ""));
   const errors = [];
@@ -28659,6 +28787,12 @@ async function exportAudiobook({ pcm, outPath, fmt, title, chapters, ffmpegBin, 
     }
   }
 }
+var GenerationPaused = class extends Error {
+  constructor() {
+    super("Episode rendering paused.");
+    this.name = "GenerationPaused";
+  }
+};
 async function renderEpisodeAudio({
   script,
   engine = "gemini_flash",
@@ -28667,6 +28801,7 @@ async function renderEpisodeAudio({
   cacheDir,
   getAuthHeaders,
   signal,
+  shouldPause,
   onProgress,
   log
 }) {
@@ -28688,6 +28823,7 @@ async function renderEpisodeAudio({
   onProgress?.({ phase: "starting", doneBlocks: 0, totalBlocks, cachedBlocks: 0, pct: 2, message: `Preparing ${totalBlocks} audio blocks\u2026` });
   for (const blk of blocks) {
     if (signal?.aborted) throw new GenerationCancelled();
+    if (shouldPause?.()) throw new GenerationPaused();
     if (blk.kind === "CHAPTER") {
       explicitMarks.push([cursorMs, blk.payload]);
       continue;
@@ -28890,9 +29026,9 @@ function loadStoredKeys() {
     const parsed = JSON.parse(keyCrypto.decrypt(import_node_fs5.default.readFileSync(keysEncPath)));
     cachedStoredKeys = parsed && typeof parsed === "object" ? parsed : {};
     return cachedStoredKeys;
-  } catch {
-    cachedStoredKeys = {};
-    return cachedStoredKeys;
+  } catch (e) {
+    console.error("Failed to decrypt stored keys (not caching empty):", e.message);
+    return {};
   }
 }
 function saveStoredKeys(obj) {
@@ -29001,12 +29137,44 @@ function maskKey(k) {
   if (k.length <= 10) return "\u2022\u2022\u2022\u2022";
   return k.slice(0, 5) + "\u2026" + k.slice(-4);
 }
+var journalBak = journal + ".bak";
+var saveInFlight = Promise.resolve();
+var lastSaveError = "";
 function writeAtomic() {
   import_node_fs5.default.mkdirSync(data, { recursive: true });
   const payload = JSON.stringify(db);
   const tmp = journal + ".tmp";
-  import_node_fs5.default.writeFileSync(tmp, payload);
+  const fd = import_node_fs5.default.openSync(tmp, "w");
+  try {
+    import_node_fs5.default.writeSync(fd, payload, 0, "utf8");
+    import_node_fs5.default.fsyncSync(fd);
+  } finally {
+    import_node_fs5.default.closeSync(fd);
+  }
+  try {
+    if (import_node_fs5.default.existsSync(journal)) import_node_fs5.default.copyFileSync(journal, journalBak);
+  } catch {
+  }
   import_node_fs5.default.renameSync(tmp, journal);
+  lastSaveError = "";
+}
+async function writeAtomicAsync() {
+  await import_node_fs5.default.promises.mkdir(data, { recursive: true });
+  const payload = JSON.stringify(db);
+  const tmp = journal + ".tmp";
+  const fh = await import_node_fs5.default.promises.open(tmp, "w");
+  try {
+    await fh.writeFile(payload, "utf8");
+    await fh.sync();
+  } finally {
+    await fh.close();
+  }
+  try {
+    if (import_node_fs5.default.existsSync(journal)) await import_node_fs5.default.promises.copyFile(journal, journalBak);
+  } catch {
+  }
+  await import_node_fs5.default.promises.rename(tmp, journal);
+  lastSaveError = "";
 }
 function save(immediate = true) {
   if (saveTimer) {
@@ -29014,15 +29182,20 @@ function save(immediate = true) {
     saveTimer = null;
   }
   if (immediate) {
-    writeAtomic();
+    try {
+      writeAtomic();
+    } catch (e) {
+      lastSaveError = e.message || "Disk save failed";
+      console.error("Journal save error:", lastSaveError);
+    }
     return;
   }
   saveTimer = setTimeout(() => {
     saveTimer = null;
-    try {
-      writeAtomic();
-    } catch {
-    }
+    saveInFlight = saveInFlight.then(() => writeAtomicAsync()).catch((e) => {
+      lastSaveError = e.message || "Disk save failed";
+      console.error("Async journal save error:", lastSaveError);
+    });
   }, 400);
 }
 var lookup = (s) => s.locked || bank.find((c) => c.file === s.file);
@@ -29054,7 +29227,7 @@ function check(s) {
     broadcast("expired", { id: s.id });
     return;
   }
-  if (s.stage === "live" && Date.now() - lastHeartbeat >= 5e3) {
+  if (s.stage === "live" && Date.now() - lastHeartbeat >= 2e4) {
     lastHeartbeat = Date.now();
     s.remaining = Math.max(0, s.deadline - lastHeartbeat);
     s.liveHeartbeat = lastHeartbeat;
@@ -29447,12 +29620,25 @@ function loadPersonaOverlay(file) {
     return null;
   }
 }
+var cribSetCache = { set: /* @__PURE__ */ new Set(), at: 0 };
+function getCribJsonSet() {
+  const now = Date.now();
+  if (now - cribSetCache.at < 3e4) return cribSetCache.set;
+  let set = /* @__PURE__ */ new Set();
+  try {
+    if (import_node_fs5.default.existsSync(cribSheetsDir)) set = new Set(import_node_fs5.default.readdirSync(cribSheetsDir));
+  } catch {
+  }
+  cribSetCache = { set, at: now };
+  return set;
+}
 function saveAssetJson(dir, file, obj) {
   import_node_fs5.default.mkdirSync(dir, { recursive: true });
   const p = import_node_path7.default.join(dir, assetKey(file));
   const tmp = p + ".tmp";
   import_node_fs5.default.writeFileSync(tmp, JSON.stringify(obj, null, 2), "utf8");
   import_node_fs5.default.renameSync(tmp, p);
+  if (dir === cribSheetsDir) cribSetCache.at = 0;
 }
 async function generateCaseAssetsForFile(file, { wantCrib = true, wantPersona = true, force = false } = {}) {
   const c = bank.find((x) => x.file === file);
@@ -29623,11 +29809,7 @@ function state2() {
       repeatSet.add(f);
     }
   }
-  let cribJsonSet = /* @__PURE__ */ new Set();
-  try {
-    if (import_node_fs5.default.existsSync(cribSheetsDir)) cribJsonSet = new Set(import_node_fs5.default.readdirSync(cribSheetsDir));
-  } catch {
-  }
+  const cribJsonSet = getCribJsonSet();
   const safeBase = (f) => String(f || "").replace(/\.md$/i, "").replace(/[^a-zA-Z0-9._-]+/g, "_") + ".json";
   const stationMode = db.stationMode === "telephone" ? "telephone" : "remote";
   const mapItem = (c) => {
@@ -29814,11 +29996,18 @@ async function accountState() {
     db.geminiLiveModel = geminiLiveModels[0] || DEFAULT_GEMINI_LIVE[0];
   }
 }
-async function geminiGenerateText(apiKey, model, opts, signal) {
+async function geminiGenerateText(apiKey, model, opts, signal, tuning = {}) {
   const contents = (Array.isArray(opts.input) ? opts.input : [{ role: "user", content: String(opts.input || "") }]).map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] }));
+  const generationConfig = {};
+  if (Number.isFinite(tuning.maxOutputTokens) && tuning.maxOutputTokens > 0) generationConfig.maxOutputTokens = tuning.maxOutputTokens;
+  if (tuning.json || tuning.responseSchema) {
+    generationConfig.responseMimeType = "application/json";
+    if (tuning.responseSchema) generationConfig.responseSchema = tuning.responseSchema;
+  }
   const body = {
     contents,
-    ...opts.instructions ? { systemInstruction: { parts: [{ text: opts.instructions }] } } : {}
+    ...opts.instructions ? { systemInstruction: { parts: [{ text: opts.instructions }] } } : {},
+    ...Object.keys(generationConfig).length ? { generationConfig } : {}
   };
   const endpoint = opts.onDelta ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}` : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const res = await fetch(endpoint, {
@@ -29872,7 +30061,7 @@ async function vertexGenerateText(model, opts, signal, tuning = {}) {
   const contents = (Array.isArray(opts.input) ? opts.input : [{ role: "user", content: String(opts.input || "") }]).map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] }));
   const generationConfig = {};
   if (Number.isFinite(tuning.maxOutputTokens) && tuning.maxOutputTokens > 0) generationConfig.maxOutputTokens = tuning.maxOutputTokens;
-  if (tuning.json) {
+  if (tuning.json || tuning.responseSchema) {
     generationConfig.responseMimeType = "application/json";
     if (tuning.responseSchema) generationConfig.responseSchema = tuning.responseSchema;
   }
@@ -29969,20 +30158,23 @@ async function vertexGenerateText(model, opts, signal, tuning = {}) {
   }
   return full;
 }
-var DEBRIEF_BAND_ENUM = ["clear_pass", "borderline_pass", "borderline_fail", "clear_fail"];
+var DEBRIEF_BAND_ENUM = ["clear_pass", "pass", "fail", "clear_fail"];
+var DEBRIEF_GLOBAL_ENUM = ["pass", "bare_pass", "bare_fail", "fail"];
 var DEBRIEF_DOMAIN_SCHEMA = {
   type: "OBJECT",
   properties: {
+    rcgpStatementIds: { type: "ARRAY", items: { type: "STRING", enum: RCGP_STATEMENT_CODES } },
     concerns: { type: "ARRAY", items: { type: "STRING" } },
     doneWell: { type: "ARRAY", items: { type: "STRING" } },
     missing: { type: "ARRAY", items: { type: "STRING" } },
     improve: { type: "ARRAY", items: { type: "STRING" } }
   },
-  required: ["concerns", "doneWell", "missing", "improve"]
+  required: ["rcgpStatementIds", "concerns", "doneWell", "missing", "improve"]
 };
 var DEBRIEF_V4_SCHEMA = {
   type: "OBJECT",
   properties: {
+    globalJudgement: { type: "STRING", enum: DEBRIEF_GLOBAL_ENUM },
     overallBand: { type: "STRING", enum: DEBRIEF_BAND_ENUM },
     safetyCap: { type: "STRING", nullable: true },
     bands: {
@@ -29999,6 +30191,19 @@ var DEBRIEF_V4_SCHEMA = {
       properties: { d1: DEBRIEF_DOMAIN_SCHEMA, d2: DEBRIEF_DOMAIN_SCHEMA, d3: DEBRIEF_DOMAIN_SCHEMA },
       required: ["d1", "d2", "d3"]
     },
+    pacingAudit: {
+      type: "OBJECT",
+      properties: {
+        firstManagementTurn: { type: "INTEGER", nullable: true },
+        totalTurns: { type: "INTEGER" },
+        percentBeforeManagement: { type: "INTEGER", nullable: true },
+        squeezedEnding: { type: "BOOLEAN" }
+      },
+      required: ["firstManagementTurn", "totalTurns", "percentBeforeManagement", "squeezedEnding"]
+    },
+    preReadNotesUsed: { type: "BOOLEAN" },
+    missedPreReadItems: { type: "ARRAY", items: { type: "STRING" } },
+    virtualExamNote: { type: "STRING" },
     findings: {
       type: "ARRAY",
       items: {
@@ -30034,7 +30239,7 @@ var DEBRIEF_V4_SCHEMA = {
     example: { type: "STRING" },
     drill: { type: "STRING" }
   },
-  required: ["overallBand", "safetyCap", "bands", "domains", "findings", "safetyId", "iceCheck", "pacingNote", "rewrites", "strength", "opportunity", "example", "drill"]
+  required: ["globalJudgement", "overallBand", "safetyCap", "bands", "domains", "pacingAudit", "preReadNotesUsed", "missedPreReadItems", "virtualExamNote", "findings", "safetyId", "iceCheck", "pacingNote", "rewrites", "strength", "opportunity", "example", "drill"]
 };
 async function generate(s, opts, { forDebrief = false } = {}) {
   const keys = getApiKeys();
@@ -30065,13 +30270,14 @@ async function generate(s, opts, { forDebrief = false } = {}) {
   try {
     let text;
     if (prov === "vertex") {
-      const tuning = forDebrief ? { maxOutputTokens: 8192, thinkingBudget: 2048, responseSchema: DEBRIEF_V4_SCHEMA } : { maxOutputTokens: 280, thinkingBudget: 0 };
+      const tuning = forDebrief ? { maxOutputTokens: 8192, thinkingBudget: 2048, json: true, responseSchema: DEBRIEF_V4_SCHEMA } : { maxOutputTokens: 280, thinkingBudget: 0 };
       text = await vertexGenerateText(model, opts, ctrl.signal, tuning);
     } else if (prov === "openai") {
       const response = await streamResponse(keys.openai, { ...opts, model }, ctrl.signal);
       text = response.text;
     } else if (prov === "gemini") {
-      text = await geminiGenerateText(keys.gemini, model, opts, ctrl.signal);
+      const tuning = forDebrief ? { maxOutputTokens: 8192, json: true, responseSchema: DEBRIEF_V4_SCHEMA } : {};
+      text = await geminiGenerateText(keys.gemini, model, opts, ctrl.signal, tuning);
     } else {
       const response = await client.streamResponse({ ...opts, model, signal: ctrl.signal });
       text = response.text;
@@ -30205,13 +30411,13 @@ async function runIngestAI(rawText, providerPref, modalityPref, genderPref) {
     if (prov === "vertex") {
       if (!keys.hasVertex) throw Error("Upload a GCP Service Account JSON or Vertex AI API key in Connection & audio first.");
       const m = "gemini-3.8-flash";
-      const t = await vertexGenerateText(m, prompt, ctrl.signal, { maxOutputTokens: 4096 });
+      const t = await vertexGenerateText(m, prompt, ctrl.signal, { maxOutputTokens: 4096, json: true });
       return { text: t, provider: "vertex", model: m };
     }
     if (prov === "gemini") {
       if (!keys.gemini) throw Error("Add a Gemini API key in Connection & audio first.");
       const m = (geminiModels.find((x) => /flash/i.test(x.slug)) || geminiModels[0])?.slug || "gemini-2.5-flash";
-      const t = await geminiGenerateText(keys.gemini, m, prompt, ctrl.signal);
+      const t = await geminiGenerateText(keys.gemini, m, prompt, ctrl.signal, { maxOutputTokens: 4096, json: true });
       return { text: t, provider: "gemini", model: m };
     }
     throw Error("Unsupported AI provider: " + prov);
@@ -31423,7 +31629,7 @@ async function callEpisodeAI(prompt, providerPref, signal, opts = {}) {
   if (prov === "gemini") {
     if (!keys.gemini) throw Error("Add a Google AI Studio Gemini API key in Connection & audio.");
     const m = (geminiModels.find((x) => /pro/i.test(x.slug)) || geminiModels[0])?.slug || "gemini-2.5-pro";
-    return { text: await geminiGenerateText(keys.gemini, m, prompt, signal), provider: "gemini", model: m };
+    return { text: await geminiGenerateText(keys.gemini, m, prompt, signal, { maxOutputTokens: opts.maxOutputTokens || 16384, json: !!opts.json, responseSchema: opts.responseSchema || null }), provider: "gemini", model: m };
   }
   throw Error("No AI provider configured. Upload a GCP Service Account JSON or connect ChatGPT/OpenAI/Gemini.");
 }
@@ -31451,7 +31657,8 @@ async function runEpisodeScriptGen({ caseFile = null, rawCaseText = "", mode = "
   }
   try {
     const aiRes = await callEpisodeAI(prompt, provider, useSig);
-    const { script, producerNotes } = splitProducerOutput(aiRes.text);
+    const { script: rawScript, producerNotes } = splitProducerOutput(aiRes.text);
+    const script = autoCleanScript(rawScript);
     const audit = validateEpisodeScript(script, { expectedGender: c?.gender || null, expectedTag: patientVoiceTag, engine: existing?.engine || "gemini_flash" });
     const now = Date.now();
     const dir = episodeDir(id);
@@ -31493,27 +31700,28 @@ async function ensureSessionDebrief(s, signal = null) {
   const prov = activeDebriefProvider();
   let model = db.debriefModel || "";
   if (!model) {
-    if (prov === "vertex") model = "gemini-3.1-pro-preview";
+    if (prov === "vertex") model = "gemini-3.8-flash";
     else if (prov === "openai") model = (openaiModels.find((m) => /^gpt-5(\.4)?$/i.test(m.slug)) || openaiModels.find((m) => /^gpt-4\.1$/i.test(m.slug)) || openaiModels[0])?.slug || "gpt-5.4";
-    else if (prov === "gemini") model = (geminiModels.find((m) => /pro/i.test(m.slug)) || geminiModels[0])?.slug || "gemini-2.5-pro";
+    else if (prov === "gemini") model = (geminiModels.find((m) => /flash/i.test(m.slug)) || geminiModels[0])?.slug || "gemini-2.5-flash";
     else model = modelList.some((x) => x.slug === db.model) ? db.model : modelList[0]?.slug || "";
   }
+  if (prov === "vertex" && (!model || !DEFAULT_VERTEX_TEXT.includes(model))) model = "gemini-3.8-flash";
   const record = lookup(s);
   const base = feedbackInput(record, s);
   const sig2 = signal || AbortSignal.timeout(18e4);
   let repair = "";
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < 3; attempt++) {
     const prompt = { ...base, instructions: base.instructions + repair };
     let raw = "";
     if (prov === "vertex") {
       if (!keys.hasVertex) throw Error("Upload a GCP Service Account JSON or Vertex AI API key in Connection & audio.");
-      raw = await vertexGenerateText(model, prompt, sig2, { maxOutputTokens: 4096 });
+      raw = await vertexGenerateText(model, prompt, sig2, { maxOutputTokens: 8192, thinkingBudget: 2048, json: true, responseSchema: DEBRIEF_V4_SCHEMA });
     } else if (prov === "openai") {
       if (!keys.openai) throw Error("Add an OpenAI API key in Connection & audio.");
       raw = (await streamResponse(keys.openai, { ...prompt, model }, sig2)).text;
     } else if (prov === "gemini") {
       if (!keys.gemini) throw Error("Add a Gemini API key in Connection & audio.");
-      raw = await geminiGenerateText(keys.gemini, model, prompt, sig2);
+      raw = await geminiGenerateText(keys.gemini, model, prompt, sig2, { maxOutputTokens: 8192, json: true, responseSchema: DEBRIEF_V4_SCHEMA });
     } else {
       if (!account?.sharing || !db.creditCheck || !model) throw Error("Connect ChatGPT (or add a Vertex/OpenAI/Gemini key) to generate the missing v4 Debrief.");
       raw = (await client.streamResponse({ ...prompt, model, signal: sig2 })).text;
@@ -31525,8 +31733,8 @@ async function ensureSessionDebrief(s, signal = null) {
       save(true);
       return checked;
     } catch (e) {
-      if (attempt === 1) throw Error("Could not auto-generate verified v4 Debrief: " + e.message);
-      repair = "\nCorrect the following validation error and return complete JSON. " + (e instanceof SyntaxError ? "Invalid JSON." : e.message);
+      if (attempt === 2) throw Error("Could not auto-generate verified v4 Debrief: " + e.message);
+      repair = "\nCorrect the following validation error and return ONLY complete valid JSON (use single quotes inside string values, never unescaped double quotes). " + (e instanceof SyntaxError ? "Invalid JSON: " + e.message : e.message);
     }
   }
 }
@@ -31608,7 +31816,8 @@ async function runEpisodeUpgradeGen({ sessionId, length = "forensic", provider =
       });
     }
     const aiRes = await callEpisodeAI(prompt, provider, useSig);
-    const { script, producerNotes } = splitProducerOutput(aiRes.text);
+    const { script: rawScript, producerNotes } = splitProducerOutput(aiRes.text);
+    const script = autoCleanScript(rawScript);
     const audit = validateEpisodeScript(script, {
       expectedGender: c?.gender || null,
       expectedTag: patientVoiceTag,
@@ -31715,18 +31924,22 @@ function saveEpisodeEdits({ id, script, producerNotes, engine }) {
   emitEpisodeUpdate({ type: "script-saved", episodeId: id, meta });
   return { meta, script, producerNotes: typeof producerNotes === "string" ? producerNotes : detail.producerNotes, audit, autopsy: detail.autopsy || null };
 }
-async function runEpisodeAutoFix({ episodeId, provider = "vertex" }) {
+async function runEpisodeAutoFix({ episodeId, provider = "vertex", signal = null }) {
   const detail = getEpisodeDetail(episodeId);
   if (!detail) throw Error("Episode not found.");
   if (detail.audit.ok && !detail.audit.warnings.length) return detail;
   const c = detail.meta.caseFile ? bank.find((x) => x.file === detail.meta.caseFile) : null;
   const prompt = buildAuditRepairPrompt({ script: detail.script, producerNotes: detail.producerNotes, audit: detail.audit, caseRecord: c, mode: detail.meta.mode || null });
   const ctrl = new AbortController();
-  episodeCall?.abort();
-  episodeCall = ctrl;
+  const useSig = signal ? AbortSignal.any([signal, ctrl.signal]) : ctrl.signal;
+  if (!signal) {
+    episodeCall?.abort();
+    episodeCall = ctrl;
+  }
   try {
-    const aiRes = await callEpisodeAI(prompt, provider, ctrl.signal);
-    const { script, producerNotes } = splitProducerOutput(aiRes.text);
+    const aiRes = await callEpisodeAI(prompt, provider, useSig);
+    const { script: rawScript, producerNotes } = splitProducerOutput(aiRes.text);
+    const script = autoCleanScript(rawScript);
     return saveEpisodeEdits({
       id: episodeId,
       script: script || detail.script,
@@ -31734,7 +31947,7 @@ async function runEpisodeAutoFix({ episodeId, provider = "vertex" }) {
       engine: detail.meta.engine
     });
   } finally {
-    if (episodeCall === ctrl) episodeCall = null;
+    if (!signal && episodeCall === ctrl) episodeCall = null;
   }
 }
 async function getCloudTtsAuthHeaders(forceRefresh = false) {
@@ -31760,6 +31973,7 @@ async function runEpisodeRenderJob({ episodeId, engine = "gemini_flash", formats
     cacheDir: episodeCacheDir,
     getAuthHeaders: getCloudTtsAuthHeaders,
     signal,
+    shouldPause: () => episodeQueue.paused,
     onProgress,
     log
   });
@@ -31894,10 +32108,12 @@ async function processEpisodeQueue() {
           epId = gen.meta.id;
           job.episodeId = epId;
           job.title = gen.meta.title;
-          if (!gen.audit.ok) {
-            pushProgress(35, "Audit errors found \u2014 running AI auto-fix\u2026");
-            pushQueueLog(`Auto-fixing audit errors for ${job.title}`);
-            await runEpisodeAutoFix({ episodeId: epId, provider: job.provider });
+          let curAudit = gen.audit;
+          for (let fixTry = 0; fixTry < 2 && !curAudit.ok; fixTry++) {
+            pushProgress(35 + fixTry * 2, `Audit errors found \u2014 running AI auto-fix (pass ${fixTry + 1})\u2026`);
+            pushQueueLog(`Auto-fixing audit errors for ${job.title} (pass ${fixTry + 1})`);
+            const fixed = await runEpisodeAutoFix({ episodeId: epId, provider: job.provider, signal: ctrl.signal });
+            curAudit = fixed.audit;
           }
         } else if (job.action === "script_and_render" || job.action === "script_only" || !epId) {
           pushProgress(5, `Generating ${job.mode} script for ${job.title}\u2026`);
@@ -31912,10 +32128,12 @@ async function processEpisodeQueue() {
           epId = gen.meta.id;
           job.episodeId = epId;
           job.title = gen.meta.title;
-          if (!gen.audit.ok) {
-            pushProgress(35, "Audit warnings/errors found \u2014 running AI auto-fix\u2026");
-            pushQueueLog(`Auto-fixing audit errors for ${job.title}`);
-            await runEpisodeAutoFix({ episodeId: epId, provider: job.provider });
+          let curAudit = gen.audit;
+          for (let fixTry = 0; fixTry < 2 && !curAudit.ok; fixTry++) {
+            pushProgress(35 + fixTry * 2, `Audit errors found \u2014 running AI auto-fix (pass ${fixTry + 1})\u2026`);
+            pushQueueLog(`Auto-fixing audit errors for ${job.title} (pass ${fixTry + 1})`);
+            const fixed = await runEpisodeAutoFix({ episodeId: epId, provider: job.provider, signal: ctrl.signal });
+            curAudit = fixed.audit;
           }
         }
         if (job.action !== "script_only" && job.action !== "upgrade_only") {
@@ -31939,7 +32157,12 @@ async function processEpisodeQueue() {
         job.updatedAt = Date.now();
         pushQueueLog(`Completed: ${job.title}`);
       } catch (e) {
-        if (ctrl.signal.aborted || e?.name === "GenerationCancelled") {
+        if (e?.name === "GenerationPaused") {
+          job.status = "queued";
+          job.error = null;
+          job.message = "Paused \u2014 resume to continue from cached blocks";
+          pushQueueLog(`Paused mid-render (${job.title}) \u2014 cached blocks preserved`);
+        } else if (ctrl.signal.aborted || e?.name === "GenerationCancelled") {
           job.status = "cancelled";
           job.message = "Cancelled";
         } else {
@@ -32342,8 +32565,19 @@ async function start() {
         import_node_fs5.default.copyFileSync(journal, backup);
       } catch {
       }
-      db = { sessions: [], current: null, model: "", creditCheck: false };
-      startupNotice = `Your practice journal could not be read and was backed up to ${import_node_path7.default.basename(backup)}.`;
+      let recovered = false;
+      if (import_node_fs5.default.existsSync(journalBak)) {
+        try {
+          db = JSON.parse(import_node_fs5.default.readFileSync(journalBak, "utf8"));
+          recovered = true;
+          startupNotice = `Practice journal recovered from backup after read error (corrupt copy saved as ${import_node_path7.default.basename(backup)}).`;
+        } catch {
+        }
+      }
+      if (!recovered) {
+        db = { sessions: [], current: null, model: "", creditCheck: false };
+        startupNotice = `Your practice journal could not be read and was backed up to ${import_node_path7.default.basename(backup)}.`;
+      }
     }
   }
   bank = loadBank(casesDir, customCasesDir);
@@ -32555,7 +32789,12 @@ data: ${JSON.stringify(pendingAuth)}
     accountReady = accountState().catch((e) => console.error("Background accountState error:", e.message));
   });
   poll = setInterval(() => {
-    check(current());
+    try {
+      check(current());
+      recordings.pruneStale(6e4);
+    } catch (e) {
+      console.error("Poll tick error:", e.message);
+    }
     if (lastLocalSpeechAt && Date.now() - lastLocalSpeechAt > 9e5) {
       const busyWorker = Object.values(speech).some((w) => w.inFlight || w.queue.length);
       if (!busyWorker) {
@@ -32594,6 +32833,8 @@ data: ${JSON.stringify(pendingAuth)}
   };
   process.on("SIGTERM", shutdown);
   process.on("SIGINT", shutdown);
+  process.on("unhandledRejection", (e) => console.error("Unhandled rejection:", e?.stack || e));
+  process.on("uncaughtException", (e) => console.error("Uncaught exception:", e?.stack || e));
 }
 start().catch((e) => {
   console.error("SCA Studio failed to start:", e);

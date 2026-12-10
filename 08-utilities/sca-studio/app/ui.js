@@ -918,7 +918,7 @@ function renderHistory(){
     const marked=hist.filter(h=>h.bands).slice(0,8);
     if(marked.length){
       const rate=k=>{
-        const p=marked.filter(h=>h.bands[k]==='clear_pass'||h.bands[k]==='borderline_pass').length;
+        const p=marked.filter(h=>h.bands[k]==='clear_pass'||h.bands[k]==='pass'||h.bands[k]==='borderline_pass').length;
         return `${p}/${marked.length} pass`;
       };
       const trend=node('p',`Last ${marked.length} marked stations — D1 Data Gathering: ${rate('d1')} · D2 Management: ${rate('d2')} · D3 Relating: ${rate('d3')}`);
@@ -931,7 +931,7 @@ function renderHistory(){
   const rows=hist.filter(h=>{
     if(safetyOnly&&!h.safety)return false;
     if(histFilter==='safety'&&!h.safety)return false;
-    if(histFilter==='repeat'&&!h.safety&&h.overallBand!=='borderline_fail'&&h.overallBand!=='clear_fail')return false;
+    if(histFilter==='repeat'&&!h.safety&&h.overallBand!=='fail'&&h.overallBand!=='borderline_fail'&&h.overallBand!=='clear_fail')return false;
     if(histFilter==='audio'&&!state.episodeBySession?.[h.id]?.hasAudio)return false;
     if(!q)return true;
     return (h.topic||'').toLowerCase().includes(q)||(h.drill||'').toLowerCase().includes(q)||String(h.number||'').includes(q);
@@ -941,7 +941,7 @@ function renderHistory(){
     past.append(node('p','No matching completed stations in your history.'));
     return;
   }
-  const bandShort={clear_pass:'CP',borderline_pass:'P',borderline_fail:'F',clear_fail:'CF'};
+  const bandShort={clear_pass:'CP',pass:'P',borderline_pass:'P',borderline_fail:'F',fail:'F',clear_fail:'CF'};
   const now=Date.now();
   const todayStart=new Date().setHours(0,0,0,0);
   const weekStart=todayStart-6*86400000;
@@ -1159,17 +1159,24 @@ function renderReport(s){
       panel.append(node('h4',title),node('p',r[k]));
     return;
   }
-  const bandLabels={clear_pass:'Clear Pass (CP)',borderline_pass:'Pass (P)',borderline_fail:'Fail (F)',clear_fail:'Clear Fail (CF)'};
+  const bandLabels={clear_pass:'Clear Pass (CP)',pass:'Pass (P)',borderline_pass:'Pass (P)',borderline_fail:'Fail (F)',fail:'Fail (F)',clear_fail:'Clear Fail (CF)'};
+  const globalLabels={pass:'Pass',bare_pass:'Bare Pass',bare_fail:'Bare Fail',fail:'Fail'};
   if(r.bands){
     const grid=node('div','');grid.className='bands';
-    if(r.overallBand){
-      const ob=node('div','');ob.className='band '+(r.overallBand||'');
-      ob.append(node('span','Overall estimate'),node('strong',bandLabels[r.overallBand]||r.overallBand));
+    if(r.globalJudgement||r.overallBand){
+      const ob=node('div','');
+      const gKey=r.globalJudgement||'';
+      const gCls=gKey==='pass'?'clear_pass':gKey==='bare_pass'?'borderline_pass':gKey==='bare_fail'?'borderline_fail':gKey==='fail'?'clear_fail':(r.overallBand||'');
+      ob.className='band '+gCls;
+      ob.append(node('span',r.globalJudgement?'Global Judgement':'Overall estimate'),node('strong',r.globalJudgement?(globalLabels[gKey]||gKey):(bandLabels[r.overallBand]||r.overallBand)));
       grid.append(ob);
     }
     for(const [key,title] of [['d1','Data Gathering'],['d2','Clinical Management (Weighted)'],['d3','Relating to Others']]){
-      const b=node('div','');b.className='band '+(r.bands[key]||'');
-      b.append(node('span',title),node('strong',bandLabels[r.bands[key]]||r.bands[key]));
+      const b=node('div','');
+      const v=r.bands[key]||'';
+      const cls=v==='pass'?'borderline_pass':v==='fail'?'borderline_fail':v;
+      b.className='band '+cls;
+      b.append(node('span',title),node('strong',bandLabels[v]||v));
       grid.append(b);
     }
     panel.append(grid);
@@ -1180,7 +1187,29 @@ function renderReport(s){
     box.append(node('h3','⚠ Critical Safety Priority'),node('p',r.safetyCap||priority.note));
     panel.append(box);
   }
-  for(const [title,value] of [['What worked',r.strength],['Focus for replay',r.opportunity],['ICE & dilemma check',r.iceCheck],['Pacing & structure',r.pacingNote],['A line to try',r.example],['Next-station drill',r.drill]]){
+  if(r.weightedIndicator){
+    const wBox=node('section','');wBox.className='safety-banner';
+    wBox.append(node('h3','⚖️ Domain 2 Priority (Weighted Higher in SCA)'),node('p','Clinical Management & Medical Complexity carries higher weighting in the official SCA. Prioritise closing this Domain 2 gap first on replay.'));
+    panel.append(wBox);
+  }
+  const auditPills=[];
+  if(r.pacingAudit&&Number.isFinite(r.pacingAudit.percentBeforeManagement)){
+    const pa=r.pacingAudit;
+    auditPills.push({text:`⏱ Management started at ${pa.percentBeforeManagement}%${pa.firstManagementTurn?` (Turn ${pa.firstManagementTurn}/${pa.totalTurns})`:''}${pa.squeezedEnding?' · Squeezed ending':''}`,warn:!!pa.squeezedEnding});
+  }
+  if(typeof r.preReadNotesUsed==='boolean'){
+    auditPills.push({text:r.preReadNotesUsed?'📋 Pre-read notes anchored':'⚠ Pre-read notes underused'+(r.missedPreReadItems?.length?`: ${r.missedPreReadItems.join('; ')}`:''),warn:!r.preReadNotesUsed});
+  }
+  if(auditPills.length){
+    const row=node('div','');row.className='concern-tags';row.style.margin='8px 0 12px';
+    for(const ap of auditPills){
+      const t=node('span',ap.text);
+      t.className=ap.warn?'concern-tag':'pill done';
+      row.append(t);
+    }
+    panel.append(row);
+  }
+  for(const [title,value] of [['What worked',r.strength],['Focus for replay',r.opportunity],['ICE & dilemma check',r.iceCheck],['Pacing & structure',r.pacingNote],['Remote / virtual examination',r.virtualExamNote],['A line to try',r.example],['Next-station drill',r.drill]]){
     if(value)panel.append(node('h4',title),node('p',value));
   }
   if(r.rewrites?.length){
@@ -1216,9 +1245,10 @@ function renderReport(s){
       stats.append(bp);
     }
     head.append(stats);card.append(head);
-    if(dom?.concerns?.length){
+    if(dom?.rcgpStatementIds?.length||dom?.concerns?.length){
       const tags=node('div','');tags.className='concern-tags';
-      for(const c of dom.concerns){const t=node('span','⚠ '+c);t.className='concern-tag';tags.append(t);}
+      for(const code of (dom.rcgpStatementIds||[])){const t=node('span','RCGP '+code);t.className='pill safety';tags.append(t);}
+      for(const c of (dom.concerns||[])){const t=node('span','⚠ '+c);t.className='concern-tag';tags.append(t);}
       card.append(tags);
     }
     for(const f of df){
