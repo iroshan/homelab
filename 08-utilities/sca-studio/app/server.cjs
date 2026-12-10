@@ -30944,6 +30944,15 @@ async function handle(op, a = {}) {
       save(true);
       return state2();
     }
+    case "deleteSession": {
+      const idx = db.sessions.findIndex((x) => x.id === a.id);
+      if (idx < 0) throw Error("Station not found in history.");
+      if (["live", "paused"].includes(db.sessions[idx].stage)) throw Error("End the active consultation before deleting it.");
+      db.sessions.splice(idx, 1);
+      if (db.current === a.id) db.current = db.sessions.length ? db.sessions[db.sessions.length - 1].id : null;
+      save(true);
+      return state2();
+    }
     case "begin": {
       if (!canStartStation()) throw Error("Configure your selected voice engine / API key (or ChatGPT connection) in Connection & audio first.");
       const s = current();

@@ -1019,6 +1019,19 @@ function renderHistory(){
         upBtn.onclick=()=>{warn('');window.studioEpisodes?.openForAttempt(h.id,epInfo);};
         actions.append(upBtn);
       }
+      const delBtn=document.createElement('button');
+      delBtn.type='button';
+      delBtn.className='icon-btn';
+      delBtn.textContent='🗑';
+      delBtn.title='Delete this consultation from history';
+      delBtn.onclick=async(ev)=>{
+        ev.stopPropagation();
+        const label=`${String(h.number).padStart(3,'0')} · ${h.topic} (${new Date(h.created).toLocaleDateString('en-GB')}, ${h.turnCount||0} turns)`;
+        if(!window.confirm(`Delete "${label}" from your history?\n\nThis removes the transcript and debrief permanently.`))return;
+        warn('');
+        try{render(await call('deleteSession',{id:h.id}));}catch(e){warn(e.message);}
+      };
+      actions.append(delBtn);
       card.append(b,actions);
       past.append(card);
     }
