@@ -29612,6 +29612,23 @@ function state2() {
   const keys = getApiKeys();
   const doneFiles = new Set(db.sessions.filter((x) => x.stage === "ended").map((x) => x.file));
   const safetyFiles = new Set(db.sessions.filter((x) => x.stage === "ended" && x.report?.safetyId).map((x) => x.file));
+  const bookmarkSet = new Set(Array.isArray(db.bookmarks) ? db.bookmarks : []);
+  const latestByFile = /* @__PURE__ */ new Map();
+  for (const x of db.sessions) {
+    if (x.stage === "ended") latestByFile.set(x.file, x);
+  }
+  const repeatSet = /* @__PURE__ */ new Set();
+  for (const [f, x] of latestByFile.entries()) {
+    if (x.report?.safetyId || x.report?.overallBand === "borderline_fail" || x.report?.overallBand === "clear_fail") {
+      repeatSet.add(f);
+    }
+  }
+  let cribJsonSet = /* @__PURE__ */ new Set();
+  try {
+    if (import_node_fs5.default.existsSync(cribSheetsDir)) cribJsonSet = new Set(import_node_fs5.default.readdirSync(cribSheetsDir));
+  } catch {
+  }
+  const safeBase = (f) => String(f || "").replace(/\.md$/i, "").replace(/[^a-zA-Z0-9._-]+/g, "_") + ".json";
   const stationMode = db.stationMode === "telephone" ? "telephone" : "remote";
   const mapItem = (c) => {
     const p = matchStudyPlan(c.file);
@@ -29625,6 +29642,9 @@ function state2() {
       sourcePlatform: c.sourcePlatform || "scarevision",
       done: doneFiles.has(c.file),
       safety: safetyFiles.has(c.file),
+      bookmarked: bookmarkSet.has(c.file),
+      needsRepeat: repeatSet.has(c.file),
+      hasCrib: cribJsonSet.has(safeBase(c.file)),
       plan: p ? { rank: p.rank, week: p.week, weekShort: p.weekShort, weekLabel: p.weekLabel, ceg: p.ceg, mock: p.mock, mockOrder: p.mockOrder, focus: p.focus } : null
     };
   };
@@ -29645,6 +29665,8 @@ function state2() {
     stationMode,
     allCatalog,
     studyPlanWeeks: STUDY_PLAN_WEEKS,
+    bookmarks: [...bookmarkSet],
+    needsRepeatFiles: [...repeatSet],
     episodeByFile,
     episodeBySession,
     episodeCount: Object.keys(episodeByFile).length,
@@ -29706,7 +29728,12 @@ function state2() {
     notice: notice || void 0,
     reportJob: reportJob && reportJob.sessionId === s?.id ? reportJob : null,
     current: visible(s),
-    history: db.sessions.filter((x) => x.stage === "ended").slice().reverse().map((x) => ({ id: x.id, number: x.number, file: x.file, modality: x.modality || (lookup(x)?.telephone ? "telephone" : "video"), created: x.created, drill: x.report?.drill, safety: !!x.report?.safetyId, bands: x.report?.bands || null, overallBand: x.report?.overallBand || null, hasDebrief: x.report?.version === 4, turnCount: (x.turns || []).length, topic: x.file.replace(/_/g, " ").replace(/\.md$/, "") }))
+    history: db.sessions.filter((x) => x.stage === "ended").slice().reverse().map((x) => {
+      const estMins = x.ended && x.started ? Math.max(1, Math.min(14, (x.ended - x.started) / 6e4)) : Math.max(1, Math.min(12, (x.turns?.length || 8) * 0.22));
+      const callCost = x.usage?.costUsd ? Number((x.usage.costUsd * 0.79).toFixed(3)) : x.voiceEngine === "local" ? 0 : Number((estMins * 0.018).toFixed(2));
+      const debriefCost = x.report ? 0.01 : 0;
+      return { id: x.id, number: x.number, file: x.file, modality: x.modality || (lookup(x)?.telephone ? "telephone" : "video"), created: x.created, drill: x.report?.drill, safety: !!x.report?.safetyId, bands: x.report?.bands || null, overallBand: x.report?.overallBand || null, hasDebrief: x.report?.version === 4, turnCount: (x.turns || []).length, estCostGbp: Number((callCost + debriefCost).toFixed(2)), topic: x.file.replace(/_/g, " ").replace(/\.md$/, "") };
+    })
   };
 }
 async function discoverOpenAIModels(apiKey) {
@@ -31046,6 +31073,23 @@ async function handle(op, a = {}) {
       const sttModel = a.source === "tutor" ? "latest_short" : "latest_long";
       return transcribeSpeech(a.data, hotwords, db.recogniser, false, backend, sttModel);
     }
+    case "getCribSheet": {
+      const targetFile = String(a.file || "").trim();
+      const c = bank.find((x) => x.file === targetFile);
+      if (!c) throw Error("Station not found.");
+      const p = matchStudyPlan(c.file);
+      return { file: c.file, number: c.number, title: c.title, modality: c.modality, isMock: !!p?.mock, plan: p ? { rank: p.rank, weekShort: p.weekShort, ceg: p.ceg } : null, cribSheet: loadCribSheet(c.file) };
+    }
+    case "toggleBookmark": {
+      const targetFile = String(a.file || "").trim();
+      if (!bank.some((x) => x.file === targetFile)) throw Error("Station not found.");
+      db.bookmarks = Array.isArray(db.bookmarks) ? db.bookmarks : [];
+      const idx = db.bookmarks.indexOf(targetFile);
+      if (idx >= 0) db.bookmarks.splice(idx, 1);
+      else db.bookmarks.push(targetFile);
+      save(true);
+      return state2();
+    }
     case "generateCaseAssets": {
       const targetFile = a.file || current()?.file;
       if (!targetFile) throw Error("No case file specified.");
@@ -31204,10 +31248,12 @@ var MIME = {
   ".css": "text/css; charset=utf-8",
   ".js": "application/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".webmanifest": "application/manifest+json",
   ".mp3": "audio/mpeg",
   ".m4b": "audio/mp4"
 };
-var STATIC_ASSETS = /* @__PURE__ */ new Set(["index.html", "studio.css", "audio.js", "ui.js", "episodes-ui.js", "capture.js", "recorder.js", "studio-client.js", "realtime-client.js"]);
+var STATIC_ASSETS = /* @__PURE__ */ new Set(["index.html", "studio.css", "audio.js", "ui.js", "episodes-ui.js", "capture.js", "recorder.js", "studio-client.js", "realtime-client.js", "manifest.json", "icon.svg"]);
 function validEpisodeId(id) {
   const clean = String(id || "").trim();
   if (!/^[a-zA-Z0-9_-]{3,80}$/.test(clean)) throw Error("Invalid episode ID.");
@@ -32348,8 +32394,12 @@ async function start() {
     let raw = import_node_fs5.default.readFileSync(filePath);
     if (name === "index.html") {
       let html = raw.toString("utf8");
-      html = html.replace('<script src="audio.js"></script>', '<script src="studio-client.js"></script><script src="audio.js"></script>');
-      html = html.replace('<script src="ui.js"></script>', '<script src="realtime-client.js"></script><script src="ui.js"></script><script src="episodes-ui.js"></script>');
+      html = html.replace('href="manifest.json"', 'href="/manifest.json"');
+      html = html.replace('href="icon.svg"', 'href="/icon.svg"');
+      html = html.replace('href="studio.css"', 'href="/studio.css"');
+      html = html.replace('<script src="audio.js"></script>', '<script src="/studio-client.js"></script><script src="/audio.js"></script>');
+      html = html.replace('<script src="recorder.js"></script>', '<script src="/recorder.js"></script>');
+      html = html.replace('<script src="ui.js"></script>', '<script src="/realtime-client.js"></script><script src="/ui.js"></script><script src="/episodes-ui.js"></script>');
       html = html.replace("default-src 'self';", "default-src 'self'; connect-src 'self' https://api.openai.com wss: ws:;");
       html = html.replace("media-src 'self' data:", "media-src 'self' data: blob:");
       raw = Buffer.from(html, "utf8");
@@ -32472,7 +32522,8 @@ data: ${JSON.stringify(pendingAuth)}
       }
       if (req.method === "GET" || req.method === "HEAD") {
         const name = p === "/" ? "index.html" : p.slice(1);
-        const asset = staticCache.get(name);
+        const isSpaRoute = /^\/(?:practice|cases|episodes(?:\/(?:workbench|library|batch|play\/[a-zA-Z0-9_-]+))?|history|review\/[a-zA-Z0-9-]+|add-case|settings)\/?$/.test(p);
+        const asset = staticCache.get(name) || (isSpaRoute ? staticCache.get("index.html") : null);
         if (!asset) {
           res.writeHead(404).end("Not found");
           return;

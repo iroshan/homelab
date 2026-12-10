@@ -44,7 +44,7 @@
     if (s) s.textContent = msg || '';
   }
 
-  function showSubTab(name) {
+  function showSubTab(name, silentUrl = false) {
     epSubTab = name;
     for (const [k, btnId, paneId] of [
       ['workbench', 'epTabWorkbench', 'epPaneWorkbench'],
@@ -56,6 +56,13 @@
     }
     if (name === 'library') renderLibraryList();
     if (name === 'batch') { renderBatchPicker(); renderQueue(); }
+    if (!silentUrl && !$('episodes')?.hidden) {
+      const targetUrl = name === 'library' && playingEpisode?.meta?.id
+        ? `/episodes/play/${encodeURIComponent(playingEpisode.meta.id)}`
+        : name === 'workbench' ? '/episodes' : `/episodes/${name}`;
+      window.studioUI?.syncUrl?.(targetUrl, false);
+    }
+    syncMiniPlayer();
   }
 
   function setSourceMode(mode) {
@@ -576,6 +583,9 @@
         chBox.append(b);
       });
       if ($('epActiveChapter')) $('epActiveChapter').textContent = chapters[0]?.title || 'Full Episode';
+      if (!$('episodes')?.hidden) window.studioUI?.syncUrl?.(`/episodes/play/${encodeURIComponent(meta.id)}`, false);
+      syncMiniPlayer();
+      updateMediaSession(meta, chapters[0]?.title || 'Full Episode');
 
       const playAutopsy = $('epPlayAutopsy');
       const toggleBtn = $('epToggleAutopsyBtn');
@@ -609,7 +619,69 @@
       if (on) activeTitle = b.querySelector('.ep-ch-title')?.textContent || '';
     });
     if (activeTitle && $('epActiveChapter')) $('epActiveChapter').textContent = activeTitle;
+    if (activeTitle && $('miniChapter')) $('miniChapter').textContent = activeTitle;
+    if (activeTitle && playingEpisode?.meta) updateMediaSession(playingEpisode.meta, activeTitle);
   }
+
+  function updateMediaSession(meta, chapterTitle) {
+    if (!('mediaSession' in navigator) || !meta) return;
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: chapterTitle || meta.title || 'SCA Audio Episode',
+        artist: 'SCA Masterclass',
+        album: meta.title || 'SCA Casebook',
+        artwork: [{ src: '/icon.svg', sizes: '512x512', type: 'image/svg+xml' }],
+      });
+      const audio = $('epPlayer');
+      navigator.mediaSession.setActionHandler('play', () => audio?.play().catch(() => {}));
+      navigator.mediaSession.setActionHandler('pause', () => audio?.pause());
+      navigator.mediaSession.setActionHandler('seekbackward', () => { if (audio) audio.currentTime = Math.max(0, audio.currentTime - 15); });
+      navigator.mediaSession.setActionHandler('seekforward', () => { if (audio) audio.currentTime = Math.min(audio.duration || audio.currentTime + 15, audio.currentTime + 15); });
+    } catch {}
+  }
+
+  function syncMiniPlayer() {
+    const bar = $('miniPlayer'), audio = $('epPlayer');
+    if (!bar || !audio) return;
+    const onEpLib = !$('episodes')?.hidden && !$('epPaneLibrary')?.hidden && !$('epPlayerCard')?.hidden;
+    const hasSrc = !!playingEpisode && !!audio.getAttribute('src');
+    bar.hidden = !hasSrc || onEpLib;
+    if (!hasSrc) return;
+    if ($('miniTitle')) $('miniTitle').textContent = playingEpisode.meta?.title || 'Audio Episode';
+    if ($('miniChapter')) $('miniChapter').textContent = $('epActiveChapter')?.textContent || 'Full Episode';
+    if ($('miniPlayPause')) $('miniPlayPause').textContent = audio.paused ? '▶' : '⏸';
+    if ($('miniSpeed')) $('miniSpeed').textContent = `${audio.playbackRate || 1}×`;
+  }
+
+  if ($('epPlayer')) {
+    $('epPlayer').addEventListener('play', syncMiniPlayer);
+    $('epPlayer').addEventListener('pause', syncMiniPlayer);
+    $('epPlayer').addEventListener('ended', syncMiniPlayer);
+  }
+  if ($('miniPlayPause')) $('miniPlayPause').onclick = () => {
+    const a = $('epPlayer'); if (!a) return;
+    if (a.paused) a.play().catch(() => {}); else a.pause();
+  };
+  if ($('miniBack15')) $('miniBack15').onclick = () => { const a = $('epPlayer'); if (a) a.currentTime = Math.max(0, a.currentTime - 15); };
+  if ($('miniFwd15')) $('miniFwd15').onclick = () => { const a = $('epPlayer'); if (a) a.currentTime = Math.min(a.duration || a.currentTime + 15, a.currentTime + 15); };
+  if ($('miniSpeed')) $('miniSpeed').onclick = () => {
+    const a = $('epPlayer'); if (!a) return;
+    const rates = [1, 1.25, 1.5];
+    const next = rates[(rates.indexOf(a.playbackRate) + 1) % rates.length];
+    a.playbackRate = next;
+    syncMiniPlayer();
+  };
+  if ($('miniExpand')) $('miniExpand').onclick = () => {
+    window.studioUI?.showTab?.('episodes');
+    showSubTab('library');
+    syncMiniPlayer();
+  };
+  if ($('miniClose')) $('miniClose').onclick = () => {
+    const a = $('epPlayer'); if (a) { a.pause(); a.removeAttribute('src'); }
+    playingEpisode = null;
+    syncMiniPlayer();
+  };
+  document.querySelectorAll('[data-nav]').forEach(b => b.addEventListener('click', () => setTimeout(syncMiniPlayer, 30)));
 
   function filteredBatchStations() {
     const appState = window.studioUI?.getState?.();
@@ -1003,6 +1075,20 @@
       populateAttemptSelect();
       if ($('epAttemptSelect') && sessionId) $('epAttemptSelect').value = sessionId;
       showSubTab('workbench');
+    },
+    currentUrl() {
+      if (epSubTab === 'library' && playingEpisode?.meta?.id) return `/episodes/play/${encodeURIComponent(playingEpisode.meta.id)}`;
+      return epSubTab === 'workbench' ? '/episodes' : `/episodes/${epSubTab}`;
+    },
+    async openRoute(sub, episodeId = null) {
+      if (!loadedOnce) { loadedOnce = true; await refreshEpisodes(); }
+      if (sub === 'play' && episodeId) {
+        await openPlayer(episodeId);
+      } else if (sub === 'library' || sub === 'batch') {
+        showSubTab(sub, true);
+      } else {
+        showSubTab('workbench', true);
+      }
     },
   };
 })();

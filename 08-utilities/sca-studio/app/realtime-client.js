@@ -106,84 +106,103 @@
     card.className = 'card';
     card.id = 'cloudCard';
     card.innerHTML = `
-      <div class="row"><h3>Voice engine &amp; cloud APIs</h3><b id="cloudStatus">Local</b></div>
-      <p>Switch anytime between <strong>Vertex AI (uses your GCP Free Trial credits)</strong>, <strong>OpenAI Realtime (WebRTC)</strong>, <strong>Google AI Studio</strong>, or free local Whisper/Kokoro. Credentials are saved AES-256-GCM encrypted on the server.</p>
-      <label for="voiceEngine">Live consultation voice engine</label>
-      <select id="voiceEngine">
-        <option value="local">ChatGPT / Text LLM + Google HD / Deepgram / Local Speech ($0 out-of-pocket)</option>
-        <option value="vertex-live">Vertex AI Gemini Live (Uses £228.80 GCP Free Trial Credits · native audio)</option>
-        <option value="openai-realtime">OpenAI Realtime Voice (WebRTC · ~300–600 ms phone call)</option>
-        <option value="gemini-live">Google AI Studio Gemini Live (WebSocket · Developer Program credits)</option>
-      </select>
-      <label for="speechBackend">Speech engine (for ChatGPT stations &amp; AI Voice Tutor)</label>
-      <select id="speechBackend">
-        <option value="auto">Auto · Google Cloud STT + HD TTS (if GCP SA/key set) → Deepgram → Local</option>
-        <option value="google-tts">Google Cloud Speech-to-Text + Chirp 3 HD UK TTS (Uses GCP Free Credits)</option>
-        <option value="deepgram">Deepgram Nova-3 STT + Aura-2 UK TTS (~7× faster, uses credits)</option>
-        <option value="local">Local Whisper + Kokoro on server (offline)</option>
-      </select>
-      <label for="vertexLiveModel">Vertex AI Live voice model (GCP Free Credits)</label>
-      <select id="vertexLiveModel"></select>
-      <label for="vertexLocation">Vertex AI region (EU/US supported Live regions)</label>
-      <select id="vertexLocation">
-        <option value="europe-west4">europe-west4 · Netherlands (closest supported EU region to UK)</option>
-        <option value="europe-west1">europe-west1 · Belgium (EU)</option>
-        <option value="us-central1">us-central1 · Iowa (US — widest model availability)</option>
-      </select>
-      <label for="realtimeModel">OpenAI Realtime voice model</label>
-      <select id="realtimeModel"></select>
-      <label for="geminiLiveModel">Google AI Studio Gemini Live model</label>
-      <select id="geminiLiveModel"></select>
-      <label for="turnPatience">Live turn patience (pause tolerance while thinking)</label>
-      <select id="turnPatience">
-        <option value="balanced">Balanced · crisp replies without waiting on background noise (recommended)</option>
-        <option value="relaxed">Relaxed · waits longer for 1.5–2 s mid-sentence pauses</option>
-        <option value="fast">Fast · quickest replies, shortest pause window</option>
-      </select>
-      <label for="noiseReduction">Background noise cancellation (live calls)</label>
-      <select id="noiseReduction">
-        <option value="near_field">Near-field · headphones / laptop mic + neural noise filter (recommended)</option>
-        <option value="far_field">Far-field · noisy room / stronger rumble filter</option>
-        <option value="off">Off · standard browser microphone only</option>
-      </select>
-      <label class="check" style="margin-top:10px"><input type="checkbox" id="autoGreet" checked> Patient answers the call first (“Hello, doctor.”) on connect</label>
-      <label for="debriefProvider">Examiner debrief (v4 RCGP feedback) provider</label>
-      <select id="debriefProvider">
-        <option value="auto">Auto (prefers Vertex AI GCP credits if configured, else active key)</option>
-        <option value="vertex">Vertex AI Gemini (Uses £228.80 GCP Free Trial Credits · gemini-2.5-pro)</option>
-        <option value="openai">OpenAI API (flagship: gpt-5.4 / gpt-5)</option>
-        <option value="gemini">Google AI Studio Gemini API (gemini-2.5-pro)</option>
-        <option value="chatgpt">ChatGPT Subscription ($0 extra)</option>
-      </select>
-      <label for="debriefModel">Examiner debrief model (optional override)</label>
-      <select id="debriefModel"></select>
-      <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
-        <div class="row">
-          <label for="vertexSaInput" style="margin:0">GCP Service Account JSON (unlocks Vertex AI Live + Vertex Pro/Flash + Google Cloud STT &amp; HD TTS) <span id="vertexSaBadge" style="font-weight:400;opacity:.75"></span></label>
-          <label class="file-pick">Load .json file<input type="file" id="vertexSaFile" accept=".json,application/json" hidden></label>
+      <div class="settings-hero">
+        <div class="row"><strong style="font-size:15px">Active Voice &amp; AI Setup</strong><b id="cloudStatus">Local</b></div>
+        <p style="margin:4px 0 0;font-size:13px;opacity:.9">One-tap presets for your GCP Free Trial credits, low-cost paid mode, or £0 offline local speech.</p>
+        <div class="preset-chips">
+          <button type="button" class="m3-chip" id="presetGcpBtn">✨ GCP Free Credits (Recommended)</button>
+          <button type="button" class="m3-chip" id="presetBudgetBtn">💷 Low-Cost Paid</button>
+          <button type="button" class="m3-chip" id="presetLocalBtn">🔒 Offline £0 Local</button>
         </div>
-        <textarea id="vertexSaInput" rows="3" placeholder='Paste GCP Service Account JSON ({"type":"service_account",...}) or click Load .json file above…' style="margin-top:6px;font-family:ui-monospace,monospace;font-size:12px"></textarea>
-        <label for="vertexApiKeyInput">Vertex AI Express API key (optional text-only alternative if no Service Account) <span id="vertexApiKeyBadge" style="font-weight:400;opacity:.75"></span></label>
-        <div class="row"><input id="vertexApiKeyInput" type="password" autocomplete="off" placeholder="AQ.… or AIza… (optional; Service Account JSON covers everything)"></div>
-        <label for="openaiKeyInput">OpenAI API key <span id="openaiKeyBadge" style="font-weight:400;opacity:.75"></span></label>
-        <div class="row"><input id="openaiKeyInput" type="password" autocomplete="off" placeholder="sk-… (leave blank to keep current)"></div>
-        <label for="geminiKeyInput">Google AI Studio Gemini API key <span id="geminiKeyBadge" style="font-weight:400;opacity:.75"></span></label>
-        <div class="row"><input id="geminiKeyInput" type="password" autocomplete="off" placeholder="AIza… (leave blank to keep current)"></div>
-        <label for="deepgramKeyInput">Deepgram API key <span id="deepgramKeyBadge" style="font-weight:400;opacity:.75"></span></label>
-        <div class="row"><input id="deepgramKeyInput" type="password" autocomplete="off" placeholder="Paste Deepgram key for fast Nova-3 STT + Aura-2 UK TTS…"></div>
-        <label for="googleTtsKeyInput">Google Cloud Speech &amp; TTS API key (optional — Service Account JSON above already covers both) <span id="googleTtsKeyBadge" style="font-weight:400;opacity:.75"></span></label>
-        <div class="row"><input id="googleTtsKeyInput" type="password" autocomplete="off" placeholder="AIza… (only needed if not using a GCP Service Account JSON)"></div>
-        <div class="actions">
-          <button type="button" id="saveKeys" class="primary">Save credentials</button>
-          <button type="button" id="clearVertexSA" class="quiet">Clear GCP Service Account</button>
-          <button type="button" id="clearVertexApiKey" class="quiet">Clear Vertex key</button>
-          <button type="button" id="clearOpenAIKey" class="quiet">Clear OpenAI key</button>
-          <button type="button" id="clearGeminiKey" class="quiet">Clear Gemini key</button>
-          <button type="button" id="clearDeepgramKey" class="quiet">Clear Deepgram key</button>
-          <button type="button" id="clearGoogleTtsKey" class="quiet">Clear Google TTS key</button>
-        </div>
-        <p id="keysMsg" class="meta" aria-live="polite"></p>
       </div>
+
+      <details class="settings-group" open>
+        <summary>1. Live Voice Engine &amp; Audio</summary>
+        <label for="voiceEngine">Live consultation voice engine</label>
+        <select id="voiceEngine">
+          <option value="local">ChatGPT / Text LLM + Google HD / Deepgram / Local Speech ($0 out-of-pocket)</option>
+          <option value="vertex-live">Vertex AI Gemini Live (Uses GCP Free Trial Credits · native audio)</option>
+          <option value="openai-realtime">OpenAI Realtime Voice (WebRTC · ~300–600 ms phone call)</option>
+          <option value="gemini-live">Google AI Studio Gemini Live (WebSocket · Developer Program credits)</option>
+        </select>
+        <label for="speechBackend">Speech engine (for ChatGPT stations &amp; AI Voice Tutor)</label>
+        <select id="speechBackend">
+          <option value="auto">Auto · Google Cloud STT + HD TTS (if GCP SA/key set) → Deepgram → Local</option>
+          <option value="google-tts">Google Cloud Speech-to-Text + Gemini 2.5 Flash TTS UK (GCP Free Credits)</option>
+          <option value="deepgram">Deepgram Nova-3 STT + Aura-2 UK TTS (~7× faster, uses credits)</option>
+          <option value="local">Local Whisper + Kokoro on server (offline)</option>
+        </select>
+        <label for="vertexLiveModel">Vertex AI Live voice model (GCP Free Credits)</label>
+        <select id="vertexLiveModel"></select>
+        <label for="vertexLocation">Vertex AI region (EU/US supported Live regions)</label>
+        <select id="vertexLocation">
+          <option value="europe-west4">europe-west4 · Netherlands (closest supported EU region to UK)</option>
+          <option value="europe-west1">europe-west1 · Belgium (EU)</option>
+          <option value="us-central1">us-central1 · Iowa (US — widest model availability)</option>
+        </select>
+        <label for="realtimeModel">OpenAI Realtime voice model</label>
+        <select id="realtimeModel"></select>
+        <label for="geminiLiveModel">Google AI Studio Gemini Live model</label>
+        <select id="geminiLiveModel"></select>
+        <label for="turnPatience">Live turn patience (pause tolerance while thinking)</label>
+        <select id="turnPatience">
+          <option value="balanced">Balanced · crisp replies without waiting on background noise (recommended)</option>
+          <option value="relaxed">Relaxed · waits longer for 1.5–2 s mid-sentence pauses</option>
+          <option value="fast">Fast · quickest replies, shortest pause window</option>
+        </select>
+        <label for="noiseReduction">Background noise cancellation (live calls)</label>
+        <select id="noiseReduction">
+          <option value="near_field">Near-field · headphones / laptop mic + neural noise filter (recommended)</option>
+          <option value="far_field">Far-field · noisy room / stronger rumble filter</option>
+          <option value="off">Off · standard browser microphone only</option>
+        </select>
+        <label class="check" style="margin-top:10px"><input type="checkbox" id="autoGreet" checked> Patient answers the call first (“Hello?”) on connect</label>
+      </details>
+
+      <details class="settings-group">
+        <summary>2. Debrief &amp; Model Overrides</summary>
+        <label for="debriefProvider">Examiner debrief (v4 RCGP feedback) provider</label>
+        <select id="debriefProvider">
+          <option value="auto">Auto (prefers Vertex AI GCP credits if configured, else active key)</option>
+          <option value="vertex">Vertex AI Gemini (Uses GCP Free Trial Credits · gemini-3.8-flash)</option>
+          <option value="openai">OpenAI API (flagship: gpt-5.4 / gpt-5)</option>
+          <option value="gemini">Google AI Studio Gemini API (gemini-2.5-flash)</option>
+          <option value="chatgpt">ChatGPT Subscription ($0 extra)</option>
+        </select>
+        <label for="debriefModel">Examiner debrief model (optional override)</label>
+        <select id="debriefModel"></select>
+      </details>
+
+      <details class="settings-group">
+        <summary>3. Connected API Keys &amp; GCP Service Account</summary>
+        <div style="margin-top:8px">
+          <div class="row">
+            <label for="vertexSaInput" style="margin:0">GCP Service Account JSON (unlocks Vertex AI Live + Vertex Pro/Flash + Google Cloud STT &amp; HD TTS) <span id="vertexSaBadge" style="font-weight:400;opacity:.75"></span></label>
+            <label class="file-pick">Load .json file<input type="file" id="vertexSaFile" accept=".json,application/json" hidden></label>
+          </div>
+          <textarea id="vertexSaInput" rows="3" placeholder='Paste GCP Service Account JSON ({"type":"service_account",...}) or click Load .json file above…' style="margin-top:6px;font-family:ui-monospace,monospace;font-size:12px"></textarea>
+          <label for="vertexApiKeyInput">Vertex AI Express API key (optional text-only alternative if no Service Account) <span id="vertexApiKeyBadge" style="font-weight:400;opacity:.75"></span></label>
+          <div class="row"><input id="vertexApiKeyInput" type="password" autocomplete="off" placeholder="AQ.… or AIza… (optional; Service Account JSON covers everything)"></div>
+          <label for="openaiKeyInput">OpenAI API key <span id="openaiKeyBadge" style="font-weight:400;opacity:.75"></span></label>
+          <div class="row"><input id="openaiKeyInput" type="password" autocomplete="off" placeholder="sk-… (leave blank to keep current)"></div>
+          <label for="geminiKeyInput">Google AI Studio Gemini API key <span id="geminiKeyBadge" style="font-weight:400;opacity:.75"></span></label>
+          <div class="row"><input id="geminiKeyInput" type="password" autocomplete="off" placeholder="AIza… (leave blank to keep current)"></div>
+          <label for="deepgramKeyInput">Deepgram API key <span id="deepgramKeyBadge" style="font-weight:400;opacity:.75"></span></label>
+          <div class="row"><input id="deepgramKeyInput" type="password" autocomplete="off" placeholder="Paste Deepgram key for fast Nova-3 STT + Aura-2 UK TTS…"></div>
+          <label for="googleTtsKeyInput">Google Cloud Speech &amp; TTS API key (optional — Service Account JSON above already covers both) <span id="googleTtsKeyBadge" style="font-weight:400;opacity:.75"></span></label>
+          <div class="row"><input id="googleTtsKeyInput" type="password" autocomplete="off" placeholder="AIza… (only needed if not using a GCP Service Account JSON)"></div>
+          <div class="actions">
+            <button type="button" id="saveKeys" class="primary">Save credentials</button>
+            <button type="button" id="clearVertexSA" class="quiet">Clear GCP Service Account</button>
+            <button type="button" id="clearVertexApiKey" class="quiet">Clear Vertex key</button>
+            <button type="button" id="clearOpenAIKey" class="quiet">Clear OpenAI key</button>
+            <button type="button" id="clearGeminiKey" class="quiet">Clear Gemini key</button>
+            <button type="button" id="clearDeepgramKey" class="quiet">Clear Deepgram key</button>
+            <button type="button" id="clearGoogleTtsKey" class="quiet">Clear Google TTS key</button>
+          </div>
+          <p id="keysMsg" class="meta" aria-live="polite"></p>
+        </div>
+      </details>
     `;
     const header = setup.querySelector('header');
     if (header) header.insertAdjacentElement('afterend', card);
@@ -196,6 +215,9 @@
       } catch (e) { if (typeof warn === 'function') warn(e.message); }
     };
     $('voiceEngine').onchange = () => applySetting({ voiceEngine: $('voiceEngine').value });
+    if ($('presetGcpBtn')) $('presetGcpBtn').onclick = () => applySetting({ voiceEngine: 'vertex-live', speechBackend: 'google-tts', textProvider: 'vertex', debriefProvider: 'vertex', debriefModel: 'gemini-3.8-flash' });
+    if ($('presetBudgetBtn')) $('presetBudgetBtn').onclick = () => applySetting({ voiceEngine: 'vertex-live', speechBackend: 'google-tts', textProvider: 'vertex', debriefProvider: 'vertex', debriefModel: 'gemini-3.8-flash', realtimeModel: 'gpt-realtime-2.1-mini' });
+    if ($('presetLocalBtn')) $('presetLocalBtn').onclick = () => applySetting({ voiceEngine: 'local', speechBackend: 'local' });
     $('speechBackend').onchange = () => applySetting({ speechBackend: $('speechBackend').value });
     if ($('vertexLiveModel')) $('vertexLiveModel').onchange = () => applySetting({ vertexLiveModel: $('vertexLiveModel').value });
     if ($('vertexLocation')) $('vertexLocation').onchange = () => applySetting({ vertexLocation: $('vertexLocation').value });
@@ -555,7 +577,7 @@
     });
     const nrMode = latestState?.noiseReduction || 'near_field';
     const captureCtx = new AudioContext({ sampleRate: 16000 });
-    await captureCtx.audioWorklet.addModule('capture.js');
+    await captureCtx.audioWorklet.addModule('/capture.js');
     const micSrc = captureCtx.createMediaStreamSource(rawStream);
     const worklet = new AudioWorkletNode(captureCtx, 'studio-capture');
     const mute = captureCtx.createGain();

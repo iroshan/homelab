@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="SCA Studio">
+  <rect width="512" height="512" rx="128" fill="#006B58"/>
+  <rect x="24" y="24" width="464" height="464" rx="108" fill="none" stroke="rgba(194,242,226,0.22)" stroke-width="10"/>
+  <path d="M84 276h66l36-98 54 176 48-136 32 58h108" fill="none" stroke="#FFFFFF" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="396" cy="276" r="18" fill="#74DBBE"/>
+</svg>

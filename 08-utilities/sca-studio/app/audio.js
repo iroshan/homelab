@@ -125,7 +125,7 @@ class LaptopMic{
     try{
       try{this.ctx=new AudioContext({sampleRate:16000});}catch{this.ctx=new AudioContext();}
       await this.ctx.resume();
-      await this.ctx.audioWorklet.addModule('capture.js');
+      await this.ctx.audioWorklet.addModule('/capture.js');
       this.source=this.ctx.createMediaStreamSource(this.stream);
       this.node=new AudioWorkletNode(this.ctx,'studio-capture');
       const mute=this.ctx.createGain();mute.gain.value=0;

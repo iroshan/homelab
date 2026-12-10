@@ -1,0 +1,17 @@
+{
+  "name": "SCA Studio — MRCGP Practice",
+  "short_name": "SCA Studio",
+  "description": "MRCGP Simulated Consultation Assessment practice with live voice patients, RCGP examiner debriefs, and personalised audio coaching.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F6FAF8",
+  "theme_color": "#006B58",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
