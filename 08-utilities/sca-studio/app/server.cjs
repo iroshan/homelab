@@ -27528,8 +27528,8 @@ var import_node_child_process4 = require("node:child_process");
 var SAMPLE_RATE = 24e3;
 var BYTES_PER_MS = SAMPLE_RATE * 2 / 1e3;
 var TARGET_DBFS = -18;
-var MAX_BLOCK_TURNS = 10;
-var MAX_BLOCK_BYTES = 2800;
+var MAX_BLOCK_TURNS = 4;
+var MAX_BLOCK_BYTES = 1200;
 var MIN_AUTO_CHAPTER_MS = 2e4;
 var CACHE_VERSION = 2;
 var OUTPUT_FORMATS = /* @__PURE__ */ new Set(["m4b", "mp3"]);
@@ -28069,7 +28069,7 @@ function buildBlocks(events, engine = "gemini_flash") {
       const isHost = HOSTS.has(ev.speaker);
       const prevHost = [...speakers].every((s) => HOSTS.has(s));
       const byteSum = turns.reduce((acc, [, t]) => acc + Buffer.byteLength(t, "utf8"), 0);
-      if (turns.length && (!isGemini || turns.length >= MAX_BLOCK_TURNS || !speakers.has(ev.speaker) && speakers.size === 2 || isHost !== prevHost || byteSum + Buffer.byteLength(part, "utf8") > MAX_BLOCK_BYTES)) {
+      if (turns.length && (!isGemini || !isHost || turns.length >= MAX_BLOCK_TURNS || !speakers.has(ev.speaker) && speakers.size === 2 || isHost !== prevHost || byteSum + Buffer.byteLength(part, "utf8") > MAX_BLOCK_BYTES)) {
         flush();
       }
       turns.push([ev.speaker, part]);
