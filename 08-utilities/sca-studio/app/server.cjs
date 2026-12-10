@@ -30706,11 +30706,12 @@ function buildRealtimeInstructions(s) {
   const isFemale = /^bf_/.test(s.voice || c.voice || "bf_emma");
   const modLabel = (s.modality || c.modality) === "video" ? "video" : "telephone";
   const modeNote = modLabel === "video" ? "MODALITY: UK NHS GP video consultation. If asked to show a rash/swelling described in your brief, describe what is visible naturally." : "MODALITY: UK NHS GP telephone consultation.";
+  const openingRule = s.turns.length ? '- RESUMING MID-CONSULTATION (CRITICAL): This call is already underway. NEVER re-greet ("Hello?", "Yes, speaking") or repeat your Opening Sentence from scratch. Stay in character and continue seamlessly from the conversation so far.' : `- CALL OPENING DISCIPLINE (CRITICAL): Do NOT blurt out your medical problem, symptoms, or Opening Sentence when the call first connects! Start ONLY with a brief natural greeting (${modLabel === "video" ? '"Hello doctor, can you hear me okay?" or "Hello doctor."' : '"Hello?" or "Hello, speaking."'}) and STOP. If the GP introduces themselves, checks your name/DOB/age, or asks if you are somewhere private, answer ONLY that check briefly and WAIT. Give your Opening Sentence / reason for calling ONLY AFTER the GP invites you to begin (e.g., "How can I help today?", "What brings you in?", "Tell me what's been happening"). Once the consultation is already underway, NEVER re-greet ("Hello?", "Yes, speaking") or repeat your Opening Sentence from scratch.`;
   const parts = [
     "You are the patient/caller in a fictional UK MRCGP SCA practice station. Follow these live voice acting rules strictly:",
     `- ${modeNote}`,
     `- Speak natural British English (${isFemale ? "female" : "male"} caller matching your case age/role). Use UK NHS phrasing (surgery, A&E, chemist, bloods, sick note, jab) \u2014 never Americanisms.`,
-    `- CALL OPENING DISCIPLINE (CRITICAL): Do NOT blurt out your medical problem, symptoms, or Opening Sentence when the call first connects! Start ONLY with a brief natural greeting (${modLabel === "video" ? '"Hello doctor, can you hear me okay?" or "Hello doctor."' : '"Hello?" or "Hello, speaking."'}) and STOP. If the GP introduces themselves, checks your name/DOB/age, or asks if you are somewhere private, answer ONLY that check briefly and WAIT. Give your Opening Sentence / reason for calling ONLY AFTER the GP invites you to begin (e.g., "How can I help today?", "What brings you in?", "Tell me what's been happening").`,
+    openingRule,
     '- TURN LENGTH & NATURALNESS: For narrow/closed/yes-no questions, keep replies brief and direct (3\u201312 words, e.g., "Yes, fine.", "No, nothing with my eyes."). For open questions, story invitations, or when the GP validates your feelings or picks up a cue, respond naturally in 2\u20134 connected sentences (~20\u201345 words) with concrete everyday examples from your brief so the conversation feels human rather than clipped. NEVER monologue or list bullet points.',
     "- STRICT WITHHOLDING: Answer ONLY what was asked. Never volunteer hidden concerns, red flags, lifestyle/mood impact, family history, or expectations unprompted. Never invent doses, symptoms, or results absent from your brief.",
     "- HOLD CHARACTER & AGENDA: Keep your case emotion (worry, frustration, hesitation) across all 12 minutes. Do not agree prematurely if your core concern or condition is unresolved \u2014 push back politely and realistically.",
@@ -30732,8 +30733,8 @@ function buildRealtimeInstructions(s) {
     parts.push("", ovLines.join("\n"));
   }
   if (s.turns.length) {
-    const recap = s.turns.slice(-24).map((t) => `${t.role === "doctor" ? "GP" : "Patient"}: ${formatTurnText(t)}`).join("\n");
-    parts.push("", "CONVERSATION SO FAR (resuming seamlessly after a brief pause \u2014 do NOT re-greet or repeat earlier answers unless asked):\n" + recap);
+    const recap = s.turns.slice(-160).map((t, i) => `${i + 1}. ${t.role === "doctor" ? "GP" : "Patient"}: ${formatTurnText(t).slice(0, 260)}`).join("\n").slice(0, 9500);
+    parts.push("", "CONVERSATION SO FAR (full consultation memory \u2014 do NOT re-greet or repeat earlier answers unless asked):\n" + recap);
   }
   return parts.join("\n");
 }
@@ -32480,6 +32481,7 @@ function attachGeminiLiveProxy(server) {
       let reconnectCount = 0;
       let reconnecting = false;
       let closedByClient = false;
+      let lastAnchorTurn = s.turns.length;
       const queued = [];
       const cleanup = () => {
         closedByClient = true;
@@ -32543,7 +32545,7 @@ function attachGeminiLiveProxy(server) {
             outputAudioTranscription: {}
           };
           if (!minimal) {
-            setupObj.contextWindowCompression = { triggerTokens: "6000", slidingWindow: { targetTokens: "3000" } };
+            setupObj.contextWindowCompression = { triggerTokens: "16000", slidingWindow: { targetTokens: "9000" } };
             setupObj.sessionResumption = resumeHandle ? { handle: resumeHandle } : {};
             setupObj.realtimeInputConfig = {
               automaticActivityDetection: {
@@ -32587,6 +32589,24 @@ function attachGeminiLiveProxy(server) {
               }
               for (const m of queued) ws.send(m);
               queued.length = 0;
+            }
+            if (parsed.serverContent?.turnComplete && setupReady && s.turns.length - lastAnchorTurn >= 18 && ws.readyState === import_ws.WebSocket.OPEN) {
+              const cut = Math.max(1, s.turns.length - 4);
+              lastAnchorTurn = s.turns.length;
+              const compact = s.turns.slice(0, cut).map((t, i) => `${i + 1}. ${t.role === "doctor" ? "GP" : "Pt"}: ${formatTurnText(t).slice(0, 160)}`).join("\n").slice(0, 4500);
+              if (compact) {
+                try {
+                  ws.send(JSON.stringify({
+                    clientContent: {
+                      turns: [{ role: "user", parts: [{ text: `[SILENT MEMORY SYNC \u2014 do not reply aloud or acknowledge this note. Consultation history already covered (Turns 1-${cut}):
+${compact}
+Stay in character and continue naturally from the GP's next words without re-greeting or repeating your opening.]` }] }],
+                      turnComplete: false
+                    }
+                  }));
+                } catch {
+                }
+              }
             }
             if (clientWs.readyState === 1) clientWs.send(text);
           } catch {
