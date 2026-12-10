@@ -1275,6 +1275,34 @@ button.quiet, button.ctrl-warn, button.ctrl-danger {
 .sprint-mini-card strong { font-size: 14.5px; }
 .sprint-mini-card span { font-size: 12.5px; color: var(--text-muted); }
 
+/* Recurring RCGP Statement Patterns (Home dashboard) */
+.sprint-patterns { margin-top: 14px; }
+.sprint-patterns-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.sprint-patterns-hint { font-size: 12px; color: var(--text-muted); font-weight: 600; }
+.sprint-pattern-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.sprint-pattern-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  max-width: 100%;
+  padding: 8px 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--outline-variant);
+  background: var(--surface-low);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.35;
+  cursor: default;
+}
+.sprint-pattern-chip b { font-weight: 700; color: var(--primary); white-space: nowrap; }
+.sprint-pattern-chip .sprint-pattern-count { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text-muted); white-space: nowrap; }
+.sprint-pattern-chip:nth-child(1) { background: var(--danger-soft); border-color: rgba(186, 26, 26, 0.25); }
+.sprint-pattern-chip:nth-child(1) b,
+.sprint-pattern-chip:nth-child(1) .sprint-pattern-count { color: var(--danger); }
+.sprint-pattern-chip:nth-child(2) { background: var(--warn-soft); border-color: rgba(154, 91, 0, 0.25); }
+.sprint-pattern-chip:nth-child(2) b,
+.sprint-pattern-chip:nth-child(2) .sprint-pattern-count { color: var(--warn); }
+
 /* Pixel Search Pill & Scrollable M3 Filter Chips */
 .m3-search-pill {
   display: flex;

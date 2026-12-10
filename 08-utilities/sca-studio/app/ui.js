@@ -592,6 +592,29 @@ function renderSprintHome(){
     showTab('library');
   };
   if($('welcomeAudioBtn'))$('welcomeAudioBtn').onclick=()=>showTab('episodes');
+
+  const patterns=state.recurringStatements;
+  const patternWrap=$('sprintPatterns');
+  if(patternWrap){
+    const list=patterns&&Array.isArray(patterns.statements)?patterns.statements:[];
+    patternWrap.hidden=!list.length;
+    if(list.length){
+      if($('sprintPatternsWindow'))$('sprintPatternsWindow').textContent=String(patterns.analysed);
+      const chips=$('sprintPatternChips');
+      if(chips){
+        chips.textContent='';
+        for(const st of list){
+          const chip=node('span');
+          chip.className='sprint-pattern-chip';
+          chip.title=`${st.label} — seen in ${st.count} of your last ${patterns.analysed} debriefed station${patterns.analysed===1?'':'s'}`;
+          const count=node('span','×'+st.count);
+          count.className='sprint-pattern-count';
+          chip.append(node('b','RCGP '+st.code),node('span',st.label),count);
+          chips.append(chip);
+        }
+      }
+    }
+  }
 }
 
 function renderMockBanner(items){

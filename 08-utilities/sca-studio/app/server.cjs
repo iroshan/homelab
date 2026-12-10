@@ -25806,6 +25806,30 @@ var RCGP_FEEDBACK_STATEMENTS = {
   "3.9": "Ineffective interprofessional teamwork, handover, or boundary management"
 };
 var RCGP_STATEMENT_CODES = Object.keys(RCGP_FEEDBACK_STATEMENTS);
+function topRecurringStatements(sessions, { limit: limit2 = 3, window: window2 = 12 } = {}) {
+  const span = Math.max(1, Math.floor(Number(window2) || 12));
+  const cap = Math.max(1, Math.floor(Number(limit2) || 3));
+  const ended = (Array.isArray(sessions) ? sessions : []).filter((x) => x && x.stage === "ended" && x.report);
+  const recent = ended.slice(-span);
+  const counts = /* @__PURE__ */ new Map();
+  for (const s of recent) {
+    const domains = s.report && s.report.domains;
+    if (!domains || typeof domains !== "object") continue;
+    const seen = /* @__PURE__ */ new Set();
+    for (const key of ["d1", "d2", "d3"]) {
+      const ids = domains[key] && domains[key].rcgpStatementIds;
+      if (!Array.isArray(ids)) continue;
+      for (const raw of ids) {
+        const code = String(raw || "").trim();
+        if (!Object.prototype.hasOwnProperty.call(RCGP_FEEDBACK_STATEMENTS, code) || seen.has(code)) continue;
+        seen.add(code);
+        counts.set(code, (counts.get(code) || 0) + 1);
+      }
+    }
+  }
+  const statements = [...counts.entries()].map(([code, count]) => ({ code, label: RCGP_FEEDBACK_STATEMENTS[code], count })).sort((a, b) => b.count - a.count || a.code.localeCompare(b.code)).slice(0, cap);
+  return { analysed: recent.length, window: span, statements };
+}
 function feedbackInput(c, s) {
   const transcript = s.turns.map((t, i) => ({ turn: i + 1, role: t.role, text: formatTurnText(t) }));
   const durationSec = s.started && s.ended ? Math.max(0, Math.round((s.ended - s.started) / 1e3)) : null;
@@ -28894,6 +28918,10 @@ async function renderEpisodeAudio({
       size: import_node_fs4.default.statSync(outPath).size
     };
   }
+  try {
+    pruneEpisodeCache(cacheDir);
+  } catch {
+  }
   onProgress?.({ phase: "done", doneBlocks, totalBlocks, cachedBlocks: stats.cachedBlocks, pct: 100, message: "Audio episode ready!" });
   return {
     durationMs: Math.round(cursorMs),
@@ -28903,6 +28931,37 @@ async function renderEpisodeAudio({
     cachedBlocks: stats.cachedBlocks,
     totalBlocks
   };
+}
+function pruneEpisodeCache(cacheDir, { maxBytes = 300 * 1024 * 1024, maxAgeMs = 60 * 24 * 3600 * 1e3 } = {}) {
+  if (!cacheDir || !import_node_fs4.default.existsSync(cacheDir)) return { removed: 0, freedBytes: 0 };
+  const now = Date.now();
+  const entries = [];
+  let total = 0;
+  for (const name of import_node_fs4.default.readdirSync(cacheDir)) {
+    if (!name.endsWith(".wav") && !name.endsWith(".split")) continue;
+    const p = import_node_path6.default.join(cacheDir, name);
+    try {
+      const st = import_node_fs4.default.statSync(p);
+      if (!st.isFile()) continue;
+      entries.push({ p, size: st.size, mtimeMs: st.mtimeMs });
+      total += st.size;
+    } catch {
+    }
+  }
+  entries.sort((a, b) => a.mtimeMs - b.mtimeMs);
+  let removed = 0, freedBytes = 0;
+  for (const e of entries) {
+    const expired = now - e.mtimeMs > maxAgeMs;
+    if (!expired && total <= maxBytes) break;
+    try {
+      import_node_fs4.default.unlinkSync(e.p);
+      total -= e.size;
+      freedBytes += e.size;
+      removed++;
+    } catch {
+    }
+  }
+  return { removed, freedBytes };
 }
 
 // studio/server.mjs
@@ -29910,6 +29969,7 @@ function state2() {
     notice: notice || void 0,
     reportJob: reportJob && reportJob.sessionId === s?.id ? reportJob : null,
     current: visible(s),
+    recurringStatements: topRecurringStatements(db.sessions, { limit: 3, window: 12 }),
     history: db.sessions.filter((x) => x.stage === "ended").slice().reverse().map((x) => {
       const estMins = x.ended && x.started ? Math.max(1, Math.min(14, (x.ended - x.started) / 6e4)) : Math.max(1, Math.min(12, (x.turns?.length || 8) * 0.22));
       const callCost = x.usage?.costUsd ? Number((x.usage.costUsd * 0.79).toFixed(3)) : x.voiceEngine === "local" ? 0 : Number((estMins * 0.018).toFixed(2));
@@ -32696,10 +32756,14 @@ data: ${JSON.stringify(pendingAuth)}
       if (req.method === "POST" && p === "/api/studio") {
         const raw = await readBody(req, 12 * 1024 * 1024);
         const body = JSON.parse(raw.toString("utf8"));
+        const t0 = Date.now();
+        const quietOps = /* @__PURE__ */ new Set(["state", "poll", "episodeList", "realtimeUsage", "voiceEvent"]);
         try {
           const value = await handle(body.op, body.args || {});
+          if (!quietOps.has(body.op)) console.log(`[op] ${body.op} ok ${Date.now() - t0}ms`);
           sendJson(req, res, { ok: true, value });
         } catch (e) {
+          console.log(`[op] ${body.op} err ${Date.now() - t0}ms ${e.message || "Request failed."}`);
           sendJson(req, res, { ok: false, error: e.message || "Request failed." });
         }
         return;
