@@ -181,39 +181,45 @@
               </div>
 
               <div class="actions start-primary-actions">
-                <button id="begin" class="primary btn-lg">Begin consultation</button>
-                <button type="button" id="preptimer">Read brief · 3 min</button>
-                <button id="random">Random station</button>
+                <button type="button" id="preptimer" class="primary btn-lg">Start reading · 3 min</button>
+                <button id="begin" class="btn-lg">Begin consultation</button>
                 <button id="endpaused" class="ctrl-danger" hidden>Finish saved station</button>
-                <button id="tosetup" class="quiet">Connection &amp; audio</button>
               </div>
 
-              <div id="stationlength" class="start-options">
-                <div class="opt-row">
-                  <label for="minutes">Consultation time</label>
-                  <select id="minutes">
-                    <option value="12">12 minutes · exam timing</option>
-                    <option value="14">14 minutes · extra practice time</option>
-                  </select>
+              <details id="briefOptionsDetails" class="sub-details">
+                <summary id="briefOptionsSummary">Options · 12 min · Save MP3 · Switch station</summary>
+                <div id="stationlength" class="start-options">
+                  <div class="opt-row">
+                    <label for="minutes">Consultation time</label>
+                    <select id="minutes">
+                      <option value="12">12 minutes · exam timing</option>
+                      <option value="14">14 minutes · extra practice time</option>
+                    </select>
+                  </div>
+                  <label class="check">
+                    <input id="recordAudio" type="checkbox" checked>
+                    Save microphone and patient audio as an MP3 when this station ends
+                  </label>
                 </div>
-                <label class="check">
-                  <input id="recordAudio" type="checkbox" checked>
-                  Save microphone and patient audio as an MP3 when this station ends
-                </label>
-              </div>
 
-              <details id="picker" class="sub-details">
-                <summary>Choose a specific topic or station</summary>
-                <div class="row">
-                  <select id="stationPlanScope" aria-label="Station list scope">
-                    <option value="all">All remote stations</option>
-                    <option value="top100">Feb 2027 Top 100 (#1–100)</option>
-                    <option value="top100_active">Top 100 · Weeks 1–7 (#1–88)</option>
-                    <option value="plan_mock">Reserved Mock (#89–100)</option>
-                  </select>
-                  <input id="stationfilter" autocomplete="off" placeholder="Filter by topic, e.g. asthma, safeguarding, paediatric…">
+                <div class="actions brief-secondary-actions">
+                  <button id="random" class="quiet">Random station</button>
+                  <button id="tosetup" class="quiet">Connection &amp; audio</button>
                 </div>
-                <div class="row"><select id="stationpick" aria-label="Choose station"></select><button type="button" id="pickload">Load station</button></div>
+
+                <div id="picker" class="brief-picker">
+                  <label for="stationPlanScope">Choose a specific topic or station</label>
+                  <div class="row">
+                    <select id="stationPlanScope" aria-label="Station list scope">
+                      <option value="all">All remote stations</option>
+                      <option value="top100">Feb 2027 Top 100 (#1–100)</option>
+                      <option value="top100_active">Top 100 · Weeks 1–7 (#1–88)</option>
+                      <option value="plan_mock">Reserved Mock (#89–100)</option>
+                    </select>
+                    <input id="stationfilter" autocomplete="off" placeholder="Filter by topic, e.g. asthma, safeguarding, paediatric…">
+                  </div>
+                  <div class="row"><select id="stationpick" aria-label="Choose station"></select><button type="button" id="pickload">Load station</button></div>
+                </div>
               </details>
             </div>
 
@@ -296,7 +302,7 @@
                 <button type="button" id="openTutorBtn" class="quiet">Practise with tutor</button>
                 <button type="button" id="replay" class="quiet">Replay station</button>
               </div>
-              <details class="review-tools"><summary>Transcript, exports and consultation MP3</summary><div class="actions debrief-tools">
+              <details class="review-tools"><summary>Attempt details, exports and MP3</summary><p id="attemptTechMeta" class="meta" hidden></p><div class="actions debrief-tools">
                 <button type="button" id="copytranscript" class="quiet">Copy transcript</button>
                 <button type="button" id="copyreview" class="quiet">Copy full review</button>
                 <button id="mp3" class="quiet">Consultation MP3</button>
@@ -431,7 +437,7 @@
           <div class="inspector-col">
             <div class="inspector-tabs" id="inspectorTabs" role="group" aria-label="Candidate resources">
               <button type="button" data-itab="notes" class="selected">Candidate brief</button>
-              <button type="button" data-itab="scratchpad">Scratchpad</button>
+              <button type="button" data-itab="scratchpad">My notes</button>
               <button type="button" data-itab="handbook">Handbook</button>
               <button type="button" data-itab="coach" id="itabCoach">Coach</button>
             </div>
@@ -569,7 +575,8 @@
         </div>
         <div class="actions" style="margin:0">
           <button type="button" id="mockStartNextBtn" class="primary">Start Slot 1</button>
-          <button type="button" id="mockBreakBtn" class="quiet">10:00 Break Timer</button>
+          <button type="button" id="mockBreakBtn" class="quiet">Start 10:00 break</button>
+          <button type="button" id="mockSkipBreakBtn" class="quiet" hidden>Skip break</button>
         </div>
       </div>
 
@@ -898,7 +905,6 @@
         </div>
         <label class="check" hidden><input type="checkbox" id="safetyonly"> Show safety-flagged stations only</label>
       </div>
-      <div id="progress" class="card"></div>
       <div id="past"></div>
     </section>
 

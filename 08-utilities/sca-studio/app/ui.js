@@ -548,7 +548,7 @@ function nextInListArgs(){
   }catch{return undefined;}
 }
 let libPlanChip='top100', libFacets=new Set(), libRenderLimit=40, libFilteredCache=[], libSearchTimer=null;
-let histFilter='all', mockBreakTimer=null, mockBreakRem=0;
+let histFilter='all', mockBreakTimer=null;
 let activeInspectorTab='notes', activeMobileLiveTab='call';
 
 function setInspectorTab(name){
@@ -687,34 +687,99 @@ function renderSprintHome(){
   }
 }
 
+function stopMockBreakInterval(){
+  if(mockBreakTimer){clearInterval(mockBreakTimer);mockBreakTimer=null;}
+}
+function syncMockBreakBannerText(){
+  const mb=state?.mockBreak;
+  const breakBtn=$('mockBreakBtn'), subEl=$('mockRunnerSub');
+  if(!mb||!mb.active||!breakBtn||!subEl){stopMockBreakInterval();return;}
+  const rem=Math.max(0,Math.ceil((mb.deadline-Date.now())/1000));
+  if(rem<=0){
+    stopMockBreakInterval();
+    playTwoMinChime();
+    call('state').then(render).catch(()=>{});
+    return;
+  }
+  breakBtn.textContent=`Break ${fmtMMSS(rem)}`;
+  if(mb.required){
+    subEl.textContent=`Part 1 (Slots 1–6) complete · Break in progress (${fmtMMSS(rem)} remaining before Slot 7 unlocks).`;
+  }else{
+    subEl.textContent=`Break timer running (${fmtMMSS(rem)} remaining).`;
+  }
+}
 function renderMockBanner(){
   const banner=$('mockRunnerBanner');
   if(!banner)return;
-  if(libPlanChip!=='plan_mock'){banner.hidden=true;return;}
+  if(libPlanChip!=='plan_mock'){banner.hidden=true;stopMockBreakInterval();return;}
   banner.hidden=false;
   const sorted=state.allCatalog.filter(c=>c.plan?.mock).sort((a,b)=>a.plan.mockOrder-b.plan.mockOrder);
   const doneCount=sorted.filter(c=>c.done).length;
   const nextSlot=sorted.find(c=>!c.done);
   const videos=sorted.filter(c=>c.modality==='video').length;
   const subEl=$('mockRunnerSub');
-  if(doneCount===6&&nextSlot&&!mockBreakTimer){
-    subEl.textContent='Part 1 (Slots 1–6) finished. Take your 10-minute break before Slot 7.';
-  }else if(!nextSlot){
+  const breakBtn=$('mockBreakBtn');
+  const skipBtn=$('mockSkipBreakBtn');
+  const startBtn=$('mockStartNextBtn');
+  const mb=state.mockBreak||{};
+  const deadline=Number(mb.deadline)||0;
+  const isRunning=!!(mb.active&&deadline>Date.now()&&!mb.skipped);
+  const expired=deadline>0&&deadline<=Date.now();
+  const gate=!!(nextSlot&&nextSlot.plan.mockOrder>=7&&mb.gatePart2);
+
+  if(!nextSlot){
     subEl.textContent=`All ${sorted.length} mock stations finished. Open History to review your sitting.`;
+  }else if(gate&&isRunning){
+    const rem=Math.max(0,Math.ceil((deadline-Date.now())/1000));
+    subEl.textContent=`Part 1 (Slots 1–6) complete · Break in progress (${fmtMMSS(rem)} remaining before Slot 7 unlocks).`;
+  }else if(gate){
+    subEl.textContent='Part 1 (Slots 1–6) complete. Start your 10-minute break before Slot 7, or choose Skip break to continue early.';
+  }else if(mb.required&&mb.skipped){
+    subEl.textContent='Break skipped — ready for Part 2 (Slots 7–12).';
+  }else if(mb.required&&expired){
+    subEl.textContent='10-minute break complete — ready for Part 2 (Slots 7–12).';
   }else if(doneCount>6){
     subEl.textContent=`Part 2 in progress (${doneCount - 6}/6 done) · ${videos} video and ${sorted.length-videos} telephone`;
   }else{
     subEl.textContent=`Part 1: Slots 1–6, 10-minute break, Part 2: Slots 7–12 · ${videos} video and ${sorted.length-videos} telephone`;
   }
   if($('mockRunnerTitle'))$('mockRunnerTitle').textContent=`Cold Mock Circuit (${doneCount} / ${sorted.length} done)`;
-  const breakBtn=$('mockBreakBtn');
-  if(breakBtn)breakBtn.classList.toggle('primary',doneCount===6&&!mockBreakTimer);
-  const startBtn=$('mockStartNextBtn');
+
+  if(breakBtn){
+    breakBtn.hidden=!nextSlot;
+    if(isRunning){
+      const rem=Math.max(0,Math.ceil((deadline-Date.now())/1000));
+      breakBtn.textContent=`Break ${fmtMMSS(rem)}`;
+      breakBtn.disabled=true;
+      breakBtn.classList.remove('primary');
+    }else if(gate){
+      breakBtn.textContent='Start 10:00 break';
+      breakBtn.disabled=false;
+      breakBtn.classList.add('primary');
+    }else{
+      breakBtn.textContent=expired&&mb.required?'Restart 10:00 break':'Start 10:00 break';
+      breakBtn.disabled=false;
+      breakBtn.classList.remove('primary');
+    }
+  }
+  if(skipBtn){
+    skipBtn.hidden=!gate;
+    skipBtn.disabled=false;
+  }
+  if(isRunning){
+    if(!mockBreakTimer)mockBreakTimer=setInterval(syncMockBreakBannerText,1000);
+  }else{
+    stopMockBreakInterval();
+  }
   if(startBtn){
     startBtn.hidden=!nextSlot;
-    startBtn.disabled=['live','paused'].includes(state.current?.stage);
+    const callBusy=['live','paused'].includes(state.current?.stage);
+    startBtn.disabled=callBusy||gate;
+    startBtn.classList.toggle('primary',!gate);
     if(nextSlot){
-      startBtn.textContent=`Start Slot ${nextSlot.plan.mockOrder} (${nextSlot.modality==='video'?'Video':'Audio'})`;
+      startBtn.textContent=gate
+        ? `Start Slot ${nextSlot.plan.mockOrder} (break first)`
+        : `Start Slot ${nextSlot.plan.mockOrder} (${nextSlot.modality==='video'?'Video':'Audio'})`;
       startBtn.onclick=async()=>{
         warn('');
         try{prepDeadline=0;render(await call('sheet',{file:nextSlot.file}));showTab('practice');call('warm').catch(e=>warn(e.message));}
@@ -723,16 +788,13 @@ function renderMockBanner(){
     }
   }
 }
-if($('mockBreakBtn'))$('mockBreakBtn').onclick=()=>{
-  const btn=$('mockBreakBtn');
-  if(mockBreakTimer){clearInterval(mockBreakTimer);mockBreakTimer=null;btn.textContent='10:00 Break Timer';return;}
-  mockBreakRem=600;
-  btn.textContent='Break 10:00 (stop)';
-  mockBreakTimer=setInterval(()=>{
-    mockBreakRem--;
-    if(mockBreakRem<=0){clearInterval(mockBreakTimer);mockBreakTimer=null;btn.textContent='Break over! Start Slot 7';playTwoMinChime();return;}
-    btn.textContent=`Break ${fmtMMSS(mockBreakRem)} (stop)`;
-  },1000);
+if($('mockBreakBtn'))$('mockBreakBtn').onclick=async()=>{
+  warn('');
+  try{render(await call('mockBreak',{action:'start'}));}catch(e){warn(e.message);}
+};
+if($('mockSkipBreakBtn'))$('mockSkipBreakBtn').onclick=async()=>{
+  warn('');
+  try{render(await call('mockBreak',{action:'skip'}));}catch(e){warn(e.message);}
 };
 
 let lastModalTrigger=null;
@@ -1574,6 +1636,7 @@ function render(next){
       if($('jotting'))$('jotting').value=savedNote;
       if($('coachHint')){$('coachHint').textContent='';$('coachHint').hidden=true;}
       turnSeqStation=null;prepDeadline=0;$('minutes').value='12';
+      if($('briefOptionsDetails'))$('briefOptionsDetails').open=!window.matchMedia('(max-width: 820px)').matches;
       setInspectorTab('notes');
       setMobileLiveTab('call');
     }
@@ -1581,24 +1644,36 @@ function render(next){
     if($('mobilePhotosTab'))$('mobilePhotosTab').hidden=photoCount===0;
     if($('mobilePhotosBadge'))$('mobilePhotosBadge').textContent=photoCount?String(photoCount):'';
     document.body.classList.toggle('is-live-call',s.stage==='live'||s.stage==='paused');
+    if(s.stage==='brief')document.body.classList.remove('mobile-view-inspector');
+    if($('itabCoach'))$('itabCoach').hidden=!window.studio?.isWeb||s.stage==='brief';
+    if(s.stage==='brief'&&activeInspectorTab==='coach')setInspectorTab('notes');
     if($('mobileMicStatus'))$('mobileMicStatus').textContent=s.stage==='live'?'Mic live · Tap to end speech':'Consultation paused';
     if($('scratchpad'))$('scratchpad').hidden=ended||activeInspectorTab!=='scratchpad';
     if($('coachCard')){
-      $('coachCard').hidden=ended||!window.studio?.isWeb||activeInspectorTab!=='coach';
+      $('coachCard').hidden=ended||s.stage==='brief'||!window.studio?.isWeb||activeInspectorTab!=='coach';
       if($('coachToggle'))$('coachToggle').checked=state.coachEnabled===true;
       if($('coachBody'))$('coachBody').hidden=!state.coachEnabled;
       if($('coachBtn'))$('coachBtn').disabled=!['live','paused'].includes(s.stage);
     }
     $('startbox').hidden=!['brief','paused'].includes(s.stage);$('livebox').hidden=!live;
     const readyToBegin=typeof state.canBegin==='boolean'?state.canBegin:(state.connected&&state.creditCheck&&!!state.models.length);
+    const startHero=$('startbox')?.querySelector('.start-hero');
+    if(startHero)startHero.classList.toggle('needs-setup',!readyToBegin);
     const engLabel=state.voiceEngine==='openai-realtime'?'OpenAI Realtime Voice (WebRTC)':state.voiceEngine==='vertex-live'?'Vertex AI Gemini Live (GCP Credits)':state.voiceEngine==='gemini-live'?'Google Gemini Live Voice':'Local speech';
     $('ready').textContent=readyToBegin?`Engine: ${engLabel}. The timer begins when you start.`:'Open Settings → Advanced settings to connect an AI provider before starting.';
+    if($('briefOptionsDetails'))$('briefOptionsDetails').hidden=s.stage!=='brief';
+    if($('briefOptionsSummary'))$('briefOptionsSummary').textContent=`Options · ${$('minutes').value} min · ${$('recordAudio').checked?'Save MP3':'No MP3'} · Switch station`;
     $('stationlength').hidden=s.stage!=='brief';
     if($('picker'))$('picker').hidden=s.stage!=='brief';
     $('begin').disabled=!readyToBegin;
     $('begin').textContent=s.stage==='paused'?'Resume consultation':'Begin consultation';
+    $('begin').classList.toggle('primary',s.stage==='paused'||!!prepDeadline);
     $('random').hidden=s.stage!=='brief';
-    if($('preptimer')){$('preptimer').hidden=s.stage!=='brief';$('preptimer').textContent=prepDeadline?'Stop reading timer':'Read brief · 3 min';}
+    if($('preptimer')){
+      $('preptimer').hidden=s.stage!=='brief';
+      $('preptimer').textContent=prepDeadline?'Stop reading timer':'Start reading · 3 min';
+      $('preptimer').classList.toggle('primary',s.stage==='brief'&&!prepDeadline);
+    }
     $('endpaused').hidden=s.stage!=='paused';
     if(ended)updateAudioButton(s);
     if(s.stage==='paused'){if(mic||window.studioRealtime?.isActive())stopMic();closeRecording();$('ready').textContent=s.waiting?'Your question is saved and the timer is paused. Resume when ready.':'Consultation paused. Resume whenever you are ready.';}
@@ -1611,11 +1686,14 @@ function render(next){
       $('turns').append(div);
     }
     if(live&&$('turns'))$('turns').scrollTop=$('turns').scrollHeight;
-    const usageNote=s.usage?.usd>0
-      ? ` · Est. API cost: ~$${s.usage.usd.toFixed(2)} (~${Math.max(1,Math.round(s.usage.usd*79))}p · ${s.usage.model||s.voiceEngine})`
-      : s.stage==='ended'&&s.voiceEngine==='local'
-      ? ' · $0 extra (ChatGPT / local speech)'
-      : '';
+    const techBits=[];
+    if(ended){
+      const engName=s.usage?.model||s.voiceEngine;
+      if(engName)techBits.push(`Engine: ${engName}`);
+      if(s.usage?.usd>0)techBits.push(`Est. API cost: ~$${s.usage.usd.toFixed(2)} (~${Math.max(1,Math.round(s.usage.usd*79))}p)`);
+      else if(s.voiceEngine==='local')techBits.push('$0 extra (ChatGPT / local speech)');
+      if(s.report?.model)techBits.push(`Feedback: ${s.report.provider?s.report.provider+' · ':''}${s.report.model}`);
+    }
     if($('finishedHeader'))$('finishedHeader').hidden=!ended;
     if(ended){
       const bestNext=best100Next();
@@ -1628,7 +1706,11 @@ function render(next){
       }
       if($('next'))$('next').hidden=!filterNext||(bestNext&&filterNext.file===bestNext.file);
     }
-    $('topic').textContent=ended?`${new Date(s.created||Date.now()).toLocaleDateString('en-GB')} · ${s.turns.length} turns${usageNote}`:'';
+    $('topic').textContent=ended?`${new Date(s.created||Date.now()).toLocaleDateString('en-GB')} · ${s.turns.length} turns`:'';
+    if($('attemptTechMeta')){
+      $('attemptTechMeta').hidden=!ended||!techBits.length;
+      $('attemptTechMeta').textContent=techBits.join(' · ');
+    }
     renderReport(s);renderFullCase(s);renderTutor(s);
     if($('workspaceBar')){
       const showBar=live||s.stage==='paused'||ended||s.turns.length>0;
@@ -1696,7 +1778,7 @@ function clock(){
     el.classList.toggle('timer-warn',rem<=60&&rem>20);
     el.classList.toggle('timer-danger',rem<=20);
     updatePacing(s,Number($('minutes').value)*60);
-    if(rem===0){prepDeadline=0;if($('preptimer'))$('preptimer').textContent='Read brief · 3 min';playTwoMinChime();}
+    if(rem===0){prepDeadline=0;if($('preptimer')){$('preptimer').textContent='Start reading · 3 min';$('preptimer').classList.remove('primary');}if($('begin'))$('begin').classList.add('primary');playTwoMinChime();}
     return;
   }
   const sec=s.stage==='paused'?Math.ceil(s.remaining/1000)
@@ -2036,14 +2118,18 @@ action('pickload',async()=>{const file=$('stationpick')?.value;if(!file)return;p
 if($('stationPlanScope'))$('stationPlanScope').onchange=renderCatalog;
 action('preptimer',()=>{
   prepDeadline=prepDeadline?0:Date.now()+180000;
-  $('preptimer').textContent=prepDeadline?'Stop reading timer':'Read brief · 3 min';
+  $('preptimer').textContent=prepDeadline?'Stop reading timer':'Start reading · 3 min';
+  $('preptimer').classList.toggle('primary',!prepDeadline);
+  $('begin').classList.toggle('primary',!!prepDeadline);
   if(prepDeadline){
-    if(window.matchMedia('(max-width: 820px)').matches)setMobileLiveTab('notes');
-    else setInspectorTab('notes');
+    setInspectorTab('notes');
     $('notes').open=true;$('brief').focus();
   }
   clock();
 });
+const syncBriefOptSummary=()=>{if($('briefOptionsSummary'))$('briefOptionsSummary').textContent=`Options · ${$('minutes').value} min · ${$('recordAudio').checked?'Save MP3':'No MP3'} · Switch station`;};
+if($('minutes'))$('minutes').onchange=syncBriefOptSummary;
+if($('recordAudio'))$('recordAudio').onchange=syncBriefOptSummary;
 action('next',async()=>{prepDeadline=0;render(await call('sheet',nextInListArgs()));call('warm').catch(e=>warn(e.message));});
 if($('nextPlan'))action('nextPlan',async()=>{const args=best100NextArgs();if(!args)return;prepDeadline=0;render(await call('sheet',args));call('warm').catch(e=>warn(e.message));});
 if($('jotting'))$('jotting').addEventListener('input',()=>{

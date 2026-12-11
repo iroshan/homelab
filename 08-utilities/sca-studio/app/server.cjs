@@ -29404,6 +29404,7 @@ function closeLiveGemini() {
 function check(s) {
   if (!s) return;
   if (expire(s)) {
+    maybeArmMockBreak(s);
     firstVoice = null;
     activeCall?.abort();
     closeLiveGemini();
@@ -29417,6 +29418,35 @@ function check(s) {
     s.liveHeartbeat = lastHeartbeat;
     save(false);
   }
+}
+function mockBreakStatus() {
+  const mockCards = bank.filter((c) => matchStudyPlan(c.file)?.mock);
+  const doneSet = new Set(db.sessions.filter((s) => s.stage === "ended").map((s) => s.file));
+  const part1Done = mockCards.filter((c) => matchStudyPlan(c.file).mockOrder <= 6 && doneSet.has(c.file)).length;
+  const part2Started = mockCards.some((c) => {
+    const p = matchStudyPlan(c.file);
+    if (p.mockOrder < 7) return false;
+    if (doneSet.has(c.file)) return true;
+    return db.sessions.some((s) => s.file === c.file && ["brief", "live", "paused"].includes(s.stage));
+  });
+  const mb = db.mockBreak || null;
+  const now = Date.now();
+  const deadline = Number(mb?.deadline) || 0;
+  const skipped = !!mb?.skipped;
+  const expired = deadline > 0 && deadline <= now;
+  const active = deadline > now && !skipped;
+  const required = part1Done >= 6 && !part2Started;
+  const gatePart2 = required && !skipped && !expired;
+  return { required, part1Done, part2Started, deadline, skipped, expired, active, gatePart2 };
+}
+function maybeArmMockBreak(s) {
+  const p = matchStudyPlan(s?.file);
+  if (!p?.mock || p.mockOrder > 6) return;
+  const mb = mockBreakStatus();
+  if (!mb.required) return;
+  if (db.mockBreak?.skipped) return;
+  if (db.mockBreak?.forPart1 && Number(db.mockBreak.deadline) > 0) return;
+  db.mockBreak = { deadline: Date.now() + 6e5, skipped: false, startedAt: Date.now(), forPart1: true };
 }
 var UK_KOKORO_VOICES = ["bf_emma", "bm_george", "bm_fable", "bf_isabella", "bf_alice", "bf_lily", "bm_daniel", "bm_lewis"];
 var GOOGLE_GEMINI_TTS_VOICES = [
@@ -30149,6 +30179,7 @@ function state2() {
     attemptAudioJob: s?.stage === "ended" ? attemptAudioJob(s.id) : null,
     attemptAudioPaused: episodeQueue.paused,
     episodeCount: Object.keys(episodeByFile).length,
+    mockBreak: mockBreakStatus(),
     session: account?.status,
     connected: !!account?.sharing,
     canBegin: ready,
@@ -31159,6 +31190,10 @@ async function handle(op, a = {}) {
       check(old);
       if (["live", "paused"].includes(old?.stage)) throw Error("Finish the current station first.");
       const past = a.replay ? db.sessions.find((s2) => s2.id === a.replay && s2.stage === "ended") : null;
+      const targetPlan = a.file ? matchStudyPlan(a.file) : null;
+      if (!past && targetPlan?.mockOrder >= 7 && mockBreakStatus().gatePart2) {
+        throw Error("Part 1 (Slots 1\u20136) complete. Wait for the 10-minute break or choose Skip break in Cases \u2192 Mock (12) before starting Slot 7.");
+      }
       const mockFiles = new Set(bank.filter((c) => matchStudyPlan(c.file)?.mock).map((c) => c.file));
       let s;
       try {
@@ -31189,6 +31224,7 @@ async function handle(op, a = {}) {
       if (["live", "paused"].includes(db.sessions[idx].stage)) throw Error("End the active consultation before deleting it.");
       db.sessions.splice(idx, 1);
       if (db.current === a.id) db.current = db.sessions.length ? db.sessions[db.sessions.length - 1].id : null;
+      if (mockBreakStatus().part1Done < 6) db.mockBreak = null;
       save(true);
       return state2();
     }
@@ -31235,6 +31271,22 @@ async function handle(op, a = {}) {
       closeLiveGemini();
       speech.speak.cancelQueued("reply");
       finish(s);
+      maybeArmMockBreak(s);
+      save(true);
+      return state2();
+    }
+    case "mockBreak": {
+      const act = String(a.action || "start");
+      const mb = mockBreakStatus();
+      if (act === "start") {
+        db.mockBreak = { deadline: Date.now() + 6e5, skipped: false, startedAt: Date.now(), forPart1: mb.part1Done >= 6 };
+      } else if (act === "skip") {
+        db.mockBreak = { deadline: Number(db.mockBreak?.deadline) || 0, skipped: true, skippedAt: Date.now(), forPart1: mb.part1Done >= 6 };
+      } else if (act === "reset") {
+        db.mockBreak = null;
+      } else {
+        throw Error("Invalid mockBreak action.");
+      }
       save(true);
       return state2();
     }
