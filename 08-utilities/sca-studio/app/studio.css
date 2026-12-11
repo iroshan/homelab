@@ -761,6 +761,9 @@ article p.brief-kv strong { color: var(--text-muted); font-weight: 600; }
   gap: 14px;
   flex-wrap: wrap;
 }
+.debrief-generation { margin-top: 14px; }
+.debrief-generation button { min-height: 44px; }
+#attemptAudioStatus { margin-bottom: 0; }
 .debrief-tools { margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--border); }
 #mp3player { width: 100%; margin: 10px 0 4px; }
 #report h3 { margin: 20px 0 8px; font-size: 16px; color: var(--text); }

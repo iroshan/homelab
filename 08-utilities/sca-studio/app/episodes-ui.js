@@ -862,21 +862,27 @@
     } finally { btn.disabled = false; }
   };
 
+  async function queueForAttempt(sessionId, reuseAttempt = false) {
+    const res = await api('episodeQueueAdd', {
+      items: [{ sessionId }],
+      action: 'upgrade_and_render',
+      upgradeLength: $('epUpgradeLength')?.value || 'forensic',
+      provider: $('epProvider')?.value || 'vertex',
+      engine: $('epTtsEngine')?.value || 'gemini_flash',
+      formats: ($('epFormats')?.value || 'm4b,mp3').split(','),
+      reuseAttempt,
+    });
+    queue = res.queue;
+    renderBadges();
+    window.studioUI?.onEpisodeQueue?.(queue);
+  }
+
   if ($('epOneClickUpgradeBtn')) $('epOneClickUpgradeBtn').onclick = async () => {
     warn('');
     try {
       const sid = $('epAttemptSelect')?.value;
       if (!sid) throw Error('Select a completed consultation attempt first.');
-      const res = await api('episodeQueueAdd', {
-        items: [{ sessionId: sid }],
-        action: 'upgrade_and_render',
-        upgradeLength: $('epUpgradeLength')?.value || 'forensic',
-        provider: $('epProvider')?.value || 'vertex',
-        engine: $('epTtsEngine')?.value || 'gemini_flash',
-        formats: ($('epFormats')?.value || 'm4b,mp3').split(','),
-      });
-      queue = res.queue;
-      renderBadges();
+      await queueForAttempt(sid);
       setStatus('Personal upgrade queued! Generating script + rendering audio in background…');
       showSubTab('batch');
     } catch (e) { warn(e.message); }
@@ -1008,7 +1014,13 @@
   }
 
   window.studio?.onEpisodeEvent?.(ev => {
-    if (ev.queue) queue = ev.queue;
+    if (ev.queue) {
+      queue = ev.queue;
+      window.studioUI?.onEpisodeQueue?.(queue);
+    }
+    if (ev.type === 'attempt-feedback-ready' && ev.sessionId === window.studioUI?.getState()?.current?.id) {
+      window.studioUI.refreshState();
+    }
     if (Array.isArray(ev.episodes)) episodes = ev.episodes;
     renderBadges();
     if (ev.job && activeEpisode?.meta?.id === ev.job.episodeId) {
@@ -1028,6 +1040,7 @@
   });
 
   window.studioEpisodes = {
+    queueForAttempt,
     onOpen() {
       if (!loadedOnce) { loadedOnce = true; refreshEpisodes(); }
       else { populateStationSelect(); populateAttemptSelect(); renderBadges(); }

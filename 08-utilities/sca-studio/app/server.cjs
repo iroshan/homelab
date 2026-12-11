@@ -30072,6 +30072,8 @@ function state2() {
     needsRepeatFiles: [...repeatSet],
     episodeByFile,
     episodeBySession,
+    attemptAudioJob: s?.stage === "ended" ? attemptAudioJob(s.id) : null,
+    attemptAudioPaused: episodeQueue.paused,
     episodeCount: Object.keys(episodeByFile).length,
     session: account?.status,
     connected: !!account?.sharing,
@@ -31463,6 +31465,9 @@ async function handle(op, a = {}) {
       const s = current();
       if (!s || s.stage !== "ended" || !s.turns.some((t) => t.role === "doctor")) throw Error("A completed consultation with a doctor turn is needed.");
       const needsGen = !s.report || !!a.force || a.upgrade && (s.report.version !== 4 || !s.report.globalJudgement);
+      if (needsGen && isActiveAudioJob(attemptAudioJob(s.id))) {
+        throw Error("Feedback for this attempt is handled by the audio queue. Check its progress in the debrief.");
+      }
       const runDebrief = async () => {
         const record = lookup(s);
         const base = feedbackInput(record, s, db.sessions);
@@ -31645,14 +31650,30 @@ async function handle(op, a = {}) {
         const sessionId = typeof it === "object" ? it?.sessionId : null;
         if (action === "upgrade_and_render" || action === "upgrade_only") {
           const ses = db.sessions.find((x) => x.id === sessionId && x.stage === "ended");
-          if (!ses) continue;
+          if (!ses) {
+            if (a.reuseAttempt) throw Error("Completed consultation not found.");
+            continue;
+          }
+          let reuseEpisode = null;
+          if (a.reuseAttempt) {
+            if (!ses.turns?.some((turn) => turn.role === "doctor")) throw Error("This attempt has no doctor turns.");
+            if (reportJob?.sessionId === ses.id && reportJob.status === "running") {
+              throw Error("Feedback is already generating. Try Generate audio once it is ready.");
+            }
+            if (isActiveAudioJob(attemptAudioJob(ses.id))) continue;
+            const episode = buildEpisodeBySessionIndex()[ses.id];
+            if (episode?.hasAudio) continue;
+            if (ses.report?.version === 4 && episode?.id && getEpisodeDetail(episode.id)?.audit.ok) {
+              reuseEpisode = episode.id;
+            }
+          }
           const c2 = lookup(ses);
           enqueueEpisodeJob({
-            episodeId: epId || null,
+            episodeId: reuseEpisode || epId || null,
             sessionId: ses.id,
             caseFile: c2?.file || ses.file,
             title: `Station ${String(c2?.number || ses.number).padStart(3, "0")} - My Upgrade`,
-            action,
+            action: reuseEpisode ? "render_only" : action,
             mode: "upgrade",
             upgradeLength,
             provider,
@@ -31814,6 +31835,13 @@ function loadEpisodeQueue() {
 }
 function saveEpisodeQueue() {
   writeAtomicFile(episodeQueuePath, JSON.stringify(episodeQueue, null, 2));
+}
+function isActiveAudioJob(job) {
+  return job?.status === "queued" || job?.status === "running";
+}
+function attemptAudioJob(sessionId) {
+  const jobs = episodeQueue.items.filter((job) => job.sessionId === sessionId && job.action !== "upgrade_only");
+  return jobs.find(isActiveAudioJob) || jobs.at(-1) || null;
 }
 function episodeQueueSnapshot() {
   return {
@@ -32016,7 +32044,9 @@ async function runEpisodeUpgradeGen({ sessionId, length = "forensic", provider =
   }
   try {
     onStage?.(5, "Ensuring verified RCGP v4 Debrief\u2026");
+    const hadFeedback = s.report?.version === 4;
     const report = await ensureSessionDebrief(s, useSig);
+    if (!hadFeedback) emitEpisodeUpdate({ type: "attempt-feedback-ready", sessionId: s.id });
     let autopsy = null;
     let prompt;
     let valMode = null;

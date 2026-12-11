@@ -1258,9 +1258,7 @@ function formatSpeed(s){
 function renderReport(s){
   const panel=$('report'),r=s.report;
   panel.replaceChildren();
-  $('mark').hidden=r?.version===4;
-  $('mark').textContent=r?(r.version<4?'Upgrade to full v4 feedback':'Generate detailed feedback'):'Generate feedback';
-  $('mark').disabled=!s.turns.some(t=>t.role==='doctor');
+  renderDebriefActions(s);
   $('copytranscript').disabled=!s.turns.length;
   $('copyreview').disabled=!s.turns.length;
   if(!r){
@@ -1509,11 +1507,6 @@ function render(next){
       ? ' · $0 extra (ChatGPT / local speech)'
       : '';
     $('topic').textContent=(s.topic||'')+usageNote;renderReport(s);renderFullCase(s);renderTutor(s);
-    if($('debriefEpisode')){
-      const upInfo=state.episodeBySession?.[s.id];
-      $('debriefEpisode').textContent=upInfo?.hasAudio?'🎧 Play My Upgrade':upInfo?'✨ Open My Upgrade':'✨ Upgrade My Consult to Audio';
-      $('debriefEpisode').classList.toggle('ready',!!upInfo?.hasAudio);
-    }
     if($('workspaceBar')){
       const showBar=live||s.stage==='paused'||ended||s.turns.length>0;
       $('workspaceBar').hidden=!showBar;
@@ -2118,11 +2111,52 @@ if($('libsearch'))$('libsearch').oninput=renderLibrary;
 if($('libfilter'))$('libfilter').onchange=renderLibrary;
 if($('safetyonly'))$('safetyonly').onchange=renderHistory;
 if($('stationMode'))$('stationMode').onchange=async()=>render(await call('settings',{stationMode:$('stationMode').value}));
+let submittingAttemptAudio=null;
+let submittingFeedback=null;
+
+function renderDebriefActions(s){
+  const {id, report, turns, stage}=s;
+  const hasDoctor=stage==='ended'&&turns.some(t=>t.role==='doctor');
+  const hasFullFeedback=report?.version===4;
+  const web=window.studio?.isWeb;
+  const audio=state.episodeBySession?.[id];
+  const job=state.attemptAudioJob?.sessionId===id?state.attemptAudioJob:null;
+  const jobActive=['queued','running'].includes(job?.status);
+  const marking=submittingFeedback===id||(state.reportJob?.sessionId===id&&state.reportJob.status==='running');
+  const sending=submittingAttemptAudio===id;
+  const mark=$('mark'), combine=$('feedbackAndAudio'), audioButton=$('debriefEpisode'), status=$('attemptAudioStatus');
+
+  mark.hidden=!hasDoctor||hasFullFeedback;
+  mark.disabled=marking||sending||jobActive;
+  mark.classList.toggle('primary',!web||!!audio?.hasAudio);
+  mark.textContent=marking?'Generating feedback…':report?'Upgrade feedback':'Generate feedback';
+
+  combine.hidden=!web||!hasDoctor||hasFullFeedback||!!audio?.hasAudio;
+  combine.disabled=jobActive||sending||marking;
+  audioButton.hidden=!web||(!hasDoctor&&!audio?.hasAudio);
+  audioButton.disabled=sending||jobActive||(!audio?.hasAudio&&marking);
+  audioButton.textContent=audio?.hasAudio?'Play audio':jobActive?'Audio in progress':job?.status==='error'?'Retry audio':'Generate audio';
+  audioButton.classList.toggle('ready',!!audio?.hasAudio);
+  audioButton.classList.toggle('primary',hasFullFeedback&&!audio?.hasAudio);
+
+  let message='';
+  if(sending)message='Adding this attempt to the audio queue…';
+  else if(jobActive){
+    if(state.attemptAudioPaused&&job.status==='queued')message='Audio queue paused. Resume it from Audio → Batch Queue.';
+    else if(!hasFullFeedback)message=job.status==='queued'?'Feedback and audio queued. Feedback runs first.':'Generating feedback first, then audio…';
+    else message=job.message||'Audio queued.';
+  }else if(audio?.hasAudio)message='Your personalised audio is ready.';
+  else if(job?.status==='error')message='Audio generation stopped. '+(job.error||job.message||'Select Retry audio to try again.');
+  else if(job?.status==='cancelled')message='Audio generation was cancelled.';
+  else if(!combine.hidden)message='Personalised audio uses your feedback. The app generates it first if needed.';
+  if(status.textContent!==message)status.textContent=message;
+  status.hidden=!message;
+}
 action('mark',async()=>{
-  const b=$('mark'), box=$('reportLoading'), titleEl=$('reportLoadingTitle'), detailEl=$('reportLoadingDetail');
-  const upBtn=$('debriefEpisode');
-  b.disabled=true;b.textContent='Generating feedback…';
-  if(upBtn)upBtn.disabled=true;
+  const box=$('reportLoading'), titleEl=$('reportLoadingTitle'), detailEl=$('reportLoadingDetail');
+  const targetId=state.current.id;
+  submittingFeedback=targetId;
+  renderDebriefActions(state.current);
   const provMap={vertex:'Vertex AI Gemini 3.1 Pro',openai:'OpenAI',gemini:'Google AI Studio Gemini',chatgpt:'ChatGPT'};
   const provLabel=provMap[state?.activeDebriefProvider]||'AI Examiner';
   if(titleEl)titleEl.textContent=`Generating RCGP Examiner Feedback (${provLabel})…`;
@@ -2138,7 +2172,6 @@ action('mark',async()=>{
   if(box)box.hidden=false;
   const timer=setInterval(updateLoading,1000);
   try{
-    const targetId=state?.current?.id;
     let st=await call('report',{upgrade:true,async:true});
     render(st);
     const deadline=Date.now()+360000;
@@ -2156,8 +2189,8 @@ action('mark',async()=>{
   }finally{
     clearInterval(timer);
     if(box)box.hidden=true;
-    if(upBtn)upBtn.disabled=false;
-    if(state?.current)renderReport(state.current);
+    submittingFeedback=null;
+    if(state?.current)renderDebriefActions(state.current);
   }
 });
 action('connect',async()=>{const b=$('connect');b.disabled=true;
@@ -2182,16 +2215,39 @@ action('testmic',async()=>{if(state.current?.stage==='live')throw Error('Use the
   const device=new LaptopMic(()=>true,()=>false,()=>{$('testresult').textContent='Listening…';},
     async(data)=>{stopTest();$('testresult').textContent='Transcribing on this laptop…';try{const t=await call('listen',{data});$('testresult').textContent=t?'Heard: '+t:'No clear speech detected.';}catch(e){warn(e.message);}},()=>{});
   await device.open();if(req!==testRequest){device.close();return;}testMic=device;$('testmic').textContent='Stop microphone test';$('testresult').textContent='Say a sentence, then pause.';});
-if($('debriefEpisode'))$('debriefEpisode').onclick=()=>{
+async function generateAttemptAudio(){
   const s=state?.current;
-  if(!s)return;
-  const epInfo=state?.episodeBySession?.[s.id];
-  window.studioEpisodes?.openForAttempt(s.id,epInfo);
-};
+  if(s?.stage!=='ended'||submittingAttemptAudio)return;
+  const audio=state.episodeBySession?.[s.id];
+  if(audio?.hasAudio){
+    await window.studioEpisodes.openForAttempt(s.id,audio);
+    return;
+  }
+  submittingAttemptAudio=s.id;
+  renderDebriefActions(s);
+  try{
+    await window.studioEpisodes.queueForAttempt(s.id,true);
+    if(state.current?.id===s.id)await window.studioUI.refreshState();
+  }finally{
+    submittingAttemptAudio=null;
+    if(state.current?.id===s.id)renderDebriefActions(state.current);
+  }
+}
+action('debriefEpisode',generateAttemptAudio);
+action('feedbackAndAudio',generateAttemptAudio);
+
 window.studioUI={
   showTab,
   syncUrl,
   getState:()=>state,
+  onEpisodeQueue(queue){
+    const s=state?.current;
+    if(s?.stage!=='ended')return;
+    const jobs=queue.items.filter(job=>job.sessionId===s.id&&job.action!=='upgrade_only');
+    state.attemptAudioJob=jobs.find(job=>['running','queued'].includes(job.status))||jobs.at(-1);
+    state.attemptAudioPaused=queue.paused;
+    renderDebriefActions(s);
+  },
   warn,
   refreshState:async()=>{try{render(await call('state'));}catch{}},
 };

@@ -296,17 +296,21 @@
                   <p id="topic"></p>
                 </div>
                 <div class="actions">
-                  <button class="primary" id="mark">Generate feedback</button>
                   <button type="button" id="openTutorBtn" class="tutor-cta">Practise with tutor</button>
                   <button id="replay">Replay station</button>
                   <button id="next">Next unseen station</button>
                 </div>
               </div>
+              <div class="actions debrief-generation" aria-label="Feedback and audio">
+                <button type="button" id="feedbackAndAudio" class="primary" hidden>Generate feedback and audio</button>
+                <button type="button" id="mark">Generate feedback</button>
+                <button type="button" id="debriefEpisode" hidden>Generate audio</button>
+              </div>
+              <p id="attemptAudioStatus" class="meta" role="status" hidden></p>
               <details class="review-tools"><summary>Audio and export options</summary><div class="actions debrief-tools">
                 <button type="button" id="copytranscript" class="quiet">Copy transcript</button>
                 <button type="button" id="copyreview" class="quiet">Copy full review</button>
                 <button id="mp3" class="quiet">Consultation MP3</button>
-                <button type="button" id="debriefEpisode" class="quiet">✨ Upgrade My Consult to Audio</button>
               </div>
               <p id="mp3status" role="status" class="meta"></p>
               <audio id="mp3player" controls hidden></audio></details>
