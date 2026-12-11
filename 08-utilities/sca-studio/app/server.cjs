@@ -25810,7 +25810,6 @@ var LEGACY_STUDIO_STATEMENTS = {
   "3.8": "Ethical, legal, confidentiality, capacity, or safeguarding issues not handled safely",
   "3.9": "Ineffective interprofessional teamwork, handover, or boundary management"
 };
-// Domain and statement positions on the RCGP SCA feedback page, checked 11 Dec 2026.
 var STATEMENT_VERSION = "rcgp-2026-12";
 var RCGP_FEEDBACK_STATEMENTS = {
   "1.1": "Sufficient clinical information",
@@ -25842,63 +25841,70 @@ var RCGP_FEEDBACK_STATEMENTS = {
 };
 var RCGP_STATEMENT_CODES = Object.keys(RCGP_FEEDBACK_STATEMENTS);
 function statementTags(report, domain) {
-  const current = report?.statementVersion === STATEMENT_VERSION;
-  const labels = current ? RCGP_FEEDBACK_STATEMENTS : LEGACY_STUDIO_STATEMENTS;
-  const source = current ? "RCGP" : "Studio";
+  const current2 = report?.statementVersion === STATEMENT_VERSION;
+  const labels = current2 ? RCGP_FEEDBACK_STATEMENTS : LEGACY_STUDIO_STATEMENTS;
+  const source = current2 ? "RCGP" : "Studio";
   const ids = report?.domains?.[domain]?.rcgpStatementIds;
   if (!Array.isArray(ids)) return [];
-  return [...new Set(ids)].filter((code) => Object.hasOwn(labels, code)).map((code) => ({ source, code, label: labels[code] }));
+  return [...new Set(ids)].map((x) => String(x || "").trim()).filter((code) => Object.hasOwn(labels, code)).map((code) => ({ source, code, label: labels[code] }));
 }
 function coachingDomains(report) {
-  if (!report?.domains) return null;
+  if (!report?.domains || typeof report.domains !== "object") return null;
   return Object.fromEntries(Object.entries(report.domains).map(([key, domain]) => {
-    const { rcgpStatementIds, ...details } = domain;
+    const { rcgpStatementIds, ...details } = domain || {};
     return [key, { ...details, statements: statementTags(report, key) }];
   }));
 }
 function topRecurringStatements(sessions, { limit: limit2 = 3, window: window2 = 12 } = {}) {
-  const recent = sessions.filter((s) => s.stage === "ended" && s.report).slice(-window2);
-  const counts = new Map();
+  const span = Math.max(1, Math.floor(Number(window2) || 12));
+  const cap = Math.max(1, Math.floor(Number(limit2) || 3));
+  const ended = (Array.isArray(sessions) ? sessions : []).filter((x) => x && x.stage === "ended" && x.report);
+  const recent = ended.slice(-span);
+  const counts = /* @__PURE__ */ new Map();
   for (const s of recent) {
-    const seen = new Set();
-    for (const domain of ["d1", "d2", "d3"]) {
-      for (const tag of statementTags(s.report, domain)) {
-        const id = tag.source + ":" + tag.code;
+    const seen = /* @__PURE__ */ new Set();
+    for (const key of ["d1", "d2", "d3"]) {
+      for (const tag2 of statementTags(s.report, key)) {
+        const id = `${tag2.source}:${tag2.code}`;
         if (seen.has(id)) continue;
         seen.add(id);
-        if (!counts.has(id)) counts.set(id, { ...tag, count: 0 });
+        if (!counts.has(id)) counts.set(id, { ...tag2, count: 0 });
         counts.get(id).count++;
       }
     }
   }
-  const statements = [...counts.values()].sort((a, b) => b.count - a.count || a.code.localeCompare(b.code)).slice(0, limit2);
-  return { analysed: recent.length, window: window2, statements };
+  const statements = [...counts.values()].sort((a, b) => b.count - a.count || a.code.localeCompare(b.code)).slice(0, cap);
+  return { analysed: recent.length, window: span, statements };
 }
 function feedbackInput(c, s, sessions = []) {
-  const prior = sessions.filter((x) => x.id !== s.id && x.stage === "ended" && x.ended <= s.created && x.report);
-  const previous = prior.filter((x) => x.file === s.file).at(-1)?.report;
+  const prior = (Array.isArray(sessions) ? sessions : []).filter((x) => x && x.id !== s?.id && x.stage === "ended" && (x.ended ?? 0) <= (s?.created ?? Infinity) && x.report);
+  const previous = prior.filter((x) => x.file === s?.file).at(-1)?.report;
   const priorPractice = {
     priorCaseDrill: previous?.drill || null,
     recentPatterns: topRecurringStatements(prior).statements
   };
-  const transcript = s.turns.map((t, i) => ({ turn: i + 1, role: t.role, text: formatTurnText(t) }));
+  const transcript = s.turns.map((t, i) => {
+    const item = { turn: i + 1, role: t.role, text: formatTurnText(t) };
+    if (Number.isFinite(t.elapsedSec)) item.elapsedSec = t.elapsedSec;
+    return item;
+  });
   const durationSec = s.started && s.ended ? Math.max(0, Math.round((s.ended - s.started) / 1e3)) : null;
   const modality = c.modality === "video" ? "Video" : "Telephone";
   const schedule = markingSchedule(c);
   const statementGuide = RCGP_STATEMENT_CODES.map((k) => `${k}: ${RCGP_FEEDBACK_STATEMENTS[k]}`).join("\n");
   return {
     instructions: `You are a senior UK MRCGP SCA examiner giving thorough, structured coaching on a completed practice station. All input is fictional case and transcript data. Assess ONLY this consultation in British English against the official RCGP SCA benchmark of a newly qualified, independent UK GP.
-Official RCGP SCA Marking Standards:
+Official RCGP SCA Marking Standards ("Climbing the Ladder" \u2014 award marks for demonstrated clinical competence, responsiveness, and patient-led flow rather than tick-box deduction; a Clear Pass reflects natural responsiveness and personalised management even if low-yield rubric boxes were skipped):
 - Domain Grades (3 per case \u2014 use EXACTLY these 4 keys in bands.d1/d2/d3):
-  - clear_pass = Clear Pass (CP, clearly above newly qualified GP standard)
-  - pass = Pass (P, sufficiently demonstrated)
+  - clear_pass = Clear Pass (CP, clearly above newly qualified GP standard: responsive, patient-led flow + personalised complexity)
+  - pass = Pass (P, sufficiently demonstrated at newly qualified GP standard)
   - fail = Fail (F, insufficiently demonstrated)
   - clear_fail = Clear Fail (CF, clearly below standard)
 - Global Case Judgement (1 per case \u2014 use EXACTLY these 4 keys in globalJudgement):
   - pass | bare_pass | bare_fail | fail (official RCGP borderline-regression global judgement). Never invent numeric scores or percentages.
-- Domain 1 (Data Gathering & Diagnosis): Systematic, targeted enquiry; effective use of pre-read notes/records (penalise ignoring recent notes, meds, or results already in the brief); targeted remote/virtual examination or observation requests where relevant (never scattergun); ruling in/out red flags; uncovering psychosocial context & ICE; structured working differential.
-- Domain 2 (Clinical Management & Medical Complexity \u2014 weighted more heavily in the official SCA): Safe, evidence-informed UK NICE/CKS management (prescribing, investigations, referrals); managing risk, uncertainty, and comorbidity; disease prevention; clear follow-up and proportionate safety-netting (audit only the active subset of the 8-point completion loop \u2014 typically 3-5 points on standard cases, all 8 only on high-risk/frail/urgent/multi-step cases).
-- Domain 3 (Relating to Others): Ethical/safeguarding awareness; person-centred communication; active listening & cue response (penalise formulaic/canned ICE or robotic empathy); sharing rationale; tailored plain-English language; genuine shared decision-making; pacing that leaves adequate time for management.
+- Domain 1 (Data Gathering & Diagnosis): Systematic, targeted enquiry passing the Question Utility Test (will this change diagnosis, urgency, prescribing, or management \u2014 penalise scattergun checklists); effective use of pre-read notes/records (penalise ignoring recent notes, meds, or results already in the brief); targeted remote/virtual examination or observation requests where relevant; exploring functional, occupational, and social support context ("what is this stopping you doing?", "who is important in your life?"); uncovering psychosocial context & natural contextual ICE (never formulaic "ideas, concerns, expectations" trios); explicitly stating your working differential + ruling out serious differentials in plain English ("Weather Analogy": likely diagnosis + why dangerous alternatives are unlikely) before moving to management. On results or breaking-bad-news stations, check the 2\u20132.5 minute baseline rule (symptoms, expectation, context first) AND the One-Rebuttal Rule (acknowledge and ask once if pushed immediately; share the result straightaway if asked a second time, never hiding the scary differential and leaving procedural hope).
+- Domain 2 (Clinical Management & Medical Complexity \u2014 weighted 1.5x / 43% in the official SCA): Safe, evidence-informed UK NICE/CKS management (named tests with indications rather than "some bloods"; safe prescribing/dosing/monitoring); NEVER negotiate a same-day face-to-face examination or home visit as a substitute for managing the patient today (defer any needed exam briefly and deliver a complete safe plan today \u2014 deferring today's management to a future exam scores zero in Domain 2); integrate the 4 complexity pillars (comorbidity/drugs, uncertainty, holistic physical/psych/social risk, lifestyle/occupation) using personalised Impact Linking and "Usually... However..." bridging when patient goals conflict with medical advice; explain self-referral rationale + follow-up when services (e.g. alcohol/talking therapies) require self-referral; close ONLY the proportionate active subset of the 8-point completion loop (typically 3\u20135 points on standard cases; all 8 only on high-risk/frail/urgent/multi-step cases) with realistic, empowering safety-netting (penalise terrifying "999" templates for minor complaints as heavily as missing red-flag safety nets).
+- Domain 3 (Relating to Others): Ethical/safeguarding awareness; person-centred communication; active listening & "East-and-Back" cue response (explore emotion/cue, acknowledge, return cleanly to track; penalise formulaic/canned ICE); genuine shared decision-making & ownership (penalise BOTH abdication like "What would you like to do?" / unexplained "Sweet Shop" option lists AND dictatorial commands like "I am going to..." without consent \u2014 expect calibrated recommendations like "My recommendation would be X because of Y, how does that sound?"); tailored plain-English language; on third-party/carer/colleague calls, check patient awareness/consent ("Does X know you're talking to me?"), listen actively even if consent is withheld, check Double-ICE (both caller and patient), and avoid the Carer Over-Management Trap (acknowledge + signpost carer stress briefly, then refocus on the patient's clinical need); flag Examiner Hate List traps ("Bless you" patronising phrasing, bluffing instead of promising to check Guidance and call back, performative jargon like naming blood bottles); pacing that crosses into management by ~6\u20137 minutes (~50\u201355%).
 - Official 26 RCGP Feedback Statement Codes (use ONLY these exact codes in domains.{d1,d2,d3}.rcgpStatementIds whenever a concern is present; leave [] if no concern):
 ${statementGuide}
 Case criteria are educational and may be outdated; flag questionable criteria as unclear. Accept equivalent safe clinical approaches and respect the ${modality.toLowerCase()} modality. Distinguish elicited vs volunteered information, reported symptoms vs examination findings, offers vs completed actions, and assent vs genuine understanding. Credit later corrections. Never penalise lost/interrupted audio.
@@ -25943,7 +25949,8 @@ Rules:
 - Use actual integer transcript turn numbers. doctorTurn is required for met or partial. For absent/omissions cite the nearest relevant GP turn or null. outcomeTurn (if non-null) must be a patient turn strictly after doctorTurn. With fewer than 3 GP turns use unclear for unobserved tasks.
 - safetyId is null unless a specific consequential safety gap (missed red flags, unsafe prescribing/dosing, missed urgent/specialist referral, missing critical safety-netting) is supported by a partial or absent criterion with a GP turn. Whenever safetyId is set, also explain the essential safety action in safetyCap.
 - Provide 1 to 3 targeted rewrites (0 if fewer than 2 GP turns) citing real GP turn numbers where sharper phrasing, clearer structure, signposting, shared decision-making, or tighter safety-netting would gain clear marks.
-- For each concern, identify the observed action or missed cue, cite the turn when available, and describe its consequence for this patient. Ground the strength in a specific successful behaviour. Give one next-case drill with a trigger, a response the trainee can rehearse aloud, and an observable success check. Use priorPractice only to tailor that drill or to acknowledge demonstrated improvement on a repeat. Grade this encounter on its own evidence. Label ambiguous or interrupted evidence as unclear. Assess time management from the effect on the agreed plan.`,
+- For each concern, identify the observed action or missed cue, cite the turn when available, and describe its consequence for this patient. Ground the strength in a specific successful behaviour. Give one next-case drill with a trigger, a response the trainee can rehearse aloud, and an observable success check. Use priorPractice only to tailor that drill or to acknowledge demonstrated improvement on a repeat. Grade this encounter on its own evidence. Label ambiguous or interrupted evidence as unclear. Assess time management from the effect on the agreed plan.
+- Make each domain's doneWell, missing, and improve concrete, UK NICE/CKS-aligned, and directly grounded in what was said or missed. Evaluate specifically against the SCA Master Handbook method: (a) whether the GP anchored on pre-read notes, followed consequential cues with focused single-purpose questions (One Breath, One Question), requested targeted remote observations where relevant, and triggered STOP-CLARIFY-DECIDE on red flags; (b) whether the GP crossed into management by ~50-55% of the consultation, explicitly named their Decision Hinge (working impression, remaining danger/uncertainty, urgency), offered Plan A + why, uncovered the patient's real barrier, and adapted safely; and (c) whether the proportionate active subset of the 8-point completion loop (today, owner, when, results, interim, follow-up, failure plan, safety net) was operationally closed.`,
     input: JSON.stringify({ modality, durationSec, totalTurns: transcript.length, record: c.brief, actor: c.actor, ...schedule, transcript, priorPractice })
   };
 }
@@ -26045,12 +26052,30 @@ function detailedFeedback(r, s, c) {
   out.safetyCap = typeof r.safetyCap === "string" && r.safetyCap.trim() ? r.safetyCap.trim().slice(0, 800) : null;
   const totalTurns = s.turns.length;
   const rawFirstMgmt = Number.isInteger(r.pacingAudit?.firstManagementTurn) && r.pacingAudit.firstManagementTurn >= 1 && r.pacingAudit.firstManagementTurn <= totalTurns ? r.pacingAudit.firstManagementTurn : null;
-  const pctBefore = rawFirstMgmt && totalTurns > 0 ? Math.round(rawFirstMgmt / totalTurns * 100) : Number.isFinite(r.pacingAudit?.percentBeforeManagement) ? Math.max(0, Math.min(100, Math.round(r.pacingAudit.percentBeforeManagement))) : null;
+  let pctBefore = null;
+  if (rawFirstMgmt && totalTurns > 0) {
+    const mgmtTurn = s.turns[rawFirstMgmt - 1];
+    const durSec = Number.isFinite(s.started) && Number.isFinite(s.ended) && s.ended > s.started ? (s.ended - s.started) / 1e3 : Number.isFinite(s.durationMs) && s.durationMs > 0 ? s.durationMs / 1e3 : null;
+    if (Number.isFinite(mgmtTurn?.elapsedSec) && durSec && durSec >= 60) {
+      pctBefore = Math.max(0, Math.min(100, Math.round(mgmtTurn.elapsedSec / durSec * 100)));
+    } else {
+      const turnWords = (t) => (formatTurnText(t) || "").trim().split(/\s+/).filter(Boolean).length;
+      const totalWords = s.turns.reduce((sum, t) => sum + turnWords(t), 0);
+      if (totalWords > 0) {
+        const wordsBefore = s.turns.slice(0, rawFirstMgmt - 1).reduce((sum, t) => sum + turnWords(t), 0);
+        pctBefore = Math.round(wordsBefore / totalWords * 100);
+      } else {
+        pctBefore = Math.round((rawFirstMgmt - 1) / totalTurns * 100);
+      }
+    }
+  } else if (Number.isFinite(r.pacingAudit?.percentBeforeManagement)) {
+    pctBefore = Math.max(0, Math.min(100, Math.round(r.pacingAudit.percentBeforeManagement)));
+  }
   out.pacingAudit = {
     firstManagementTurn: rawFirstMgmt,
     totalTurns,
     percentBeforeManagement: pctBefore,
-    squeezedEnding: r.pacingAudit?.squeezedEnding === true || pctBefore !== null && pctBefore > 55
+    squeezedEnding: r.pacingAudit?.squeezedEnding === true || pctBefore !== null && pctBefore > 58
   };
   out.preReadNotesUsed = typeof r.preReadNotesUsed === "boolean" ? r.preReadNotesUsed : null;
   out.missedPreReadItems = proseList(r.missedPreReadItems, 4);
@@ -26144,6 +26169,10 @@ function deliver(s, id, count, interrupted = false) {
   if (spoken || interrupted) {
     if (!entry) {
       entry = { role: "patient", id, spoken: "", text: "" };
+      if (Number.isFinite(s.durationMs) && s.durationMs > 0 && Number.isFinite(s.deadline) && s.deadline > 0) {
+        const rem = Math.max(0, s.deadline - Date.now());
+        entry.elapsedSec = Math.max(0, Math.round((s.durationMs - rem) / 1e3));
+      }
       s.turns.push(entry);
     }
     entry.spoken = spoken;
@@ -26482,15 +26511,16 @@ var HANDBOOK_SUMMARY = {
   safetyOverride: "STOP -> CLARIFY -> DECIDE (A significant positive finding interrupts ordinary sequence; never let one reassuring answer cancel an unresolved danger.)",
   phases: [
     { name: "PRIME (3-min pre-read)", aim: "Scan notes, meds, results, context. Set mental whiteboard: LIKELY PROBLEM | MUST NOT MISS | MANAGEMENT TRAP | PATIENT BARRIER + hinge hypothesis." },
-    { name: "1. PATIENT", aim: "Hear 5 questions: what happened, why now, practical/emotional impact, what they fear, what they hope for. Follow consequential cues; one breath, one question." },
-    { name: "2. DOCTOR", aim: "Every question passes the utility test (changes diagnosis, urgency, prescribing, management, or understanding). Check acute danger when urgent symptoms emerge." },
-    { name: "3. HINGE", aim: "State working judgement: likely explanation -> important danger/uncertainty remaining -> specific hinge finding -> urgency (Emergency / Urgent today / Expedited / Routine)." },
-    { name: "4. SHARE", aim: "Calibrate mode (Safety-critical / Preferred option / Preference-sensitive). 4 beats: recommend Plan A + why -> pause -> find real barrier -> agree safe adapted plan." },
-    { name: "5. COMPLETE", aim: "8-point loop: TODAY, OWNER, WHEN, RESULTS, INTERIM, FOLLOW-UP, FAILURE PLAN, SAFETY NET." }
+    { name: "1. PATIENT", aim: 'Hear 5 questions: what happened, why now, functional/social impact ("What is this stopping you doing?", "Who is important in your life?"), what they fear, what they hope for. Use East-and-Back on cues; one breath, one question.' },
+    { name: "2. DOCTOR", aim: "Every question passes the Utility Test (changes diagnosis, urgency, prescribing, management, or understanding). Gather baseline for 2-2.5 min before results/bad news (One-Rebuttal Rule if pushed twice)." },
+    { name: "3. HINGE", aim: 'Weather Analogy: likely diagnosis ("it is raining") -> serious differentials excluded & why ("no snow because...") -> uncertainty -> urgency (Emergency / Urgent today / Expedited / Routine).' },
+    { name: "4. SHARE", aim: 'Own recommendation ("My recommendation is X because Y", never abdicate "What would you like to do?" or dump a Sweet Shop menu). Defer physical exam politely while managing TODAY (never punt management to a F2F/home visit). Use "Usually... However..." bridging on lifestyle clashes.' },
+    { name: "5. COMPLETE", aim: "Proportionate active subset of 8-point loop: TODAY, OWNER, WHEN, RESULTS, INTERIM, FOLLOW-UP, FAILURE PLAN, SAFETY NET (specific, empowering; never terrifying 999 for minor issues)." }
   ],
   pathways: {
-    result: "RESULT -> REACTION -> MEANING -> TARGETED ASSESSMENT -> ANALYSIS -> ACTION -> READDRESS CONCERN",
-    request: "REQUEST -> WHY -> RISK -> PROFESSIONAL VIEW -> USEFUL ALTERNATIVE -> CONTINGENCY"
+    result: "BASELINE (2-2.5 min: why test done, symptoms, expectation; One-Rebuttal Rule) -> REACTION -> MEANING -> TARGETED ASSESSMENT -> ANALYSIS -> ACTION (procedural hope) -> READDRESS CONCERN",
+    request: "REQUEST -> WHY -> RISK -> PROFESSIONAL VIEW -> USEFUL ALTERNATIVE -> CONTINGENCY",
+    thirdParty: 'CONSENT CHECK ("Does X know you are calling?") -> ACTIVE LISTENING (even without consent) -> REFOCUS (avoid carer over-management trap) -> DOUBLE-ICE (caller + patient)'
   },
   complexityLayers: [
     "Medication (interactions, adherence, contraindications)",
@@ -26565,11 +26595,11 @@ GOVERNING CONSULTATION METHOD (SCA MASTER HANDBOOK):
 - Sequence: PRIME -> PATIENT'S PART -> DOCTOR'S PART -> HINGE / DECISION -> SHARED PLAN -> COMPLETE.
 - Priorities: SAFETY -> RESPONSIVENESS -> MANAGEMENT -> COMPLEXITY -> FLUENCY -> STAMINA.
 - PRIME (3-min mental whiteboard): LIKELY PROBLEM | MUST NOT MISS | MANAGEMENT TRAP | PATIENT BARRIER + hinge hypothesis, strictly from doctor-visible facts.
-- PATIENT'S PART: Hear the 5 patient questions (what happened, why now, practical/emotional impact, what they fear, what they hope for). Follow consequential cues; contextual ICE using the patient's own words.
-- DOCTOR'S PART: Every question passes the utility test. SAFETY OVERRIDE: consequential positive finding -> STOP -> CLARIFY -> DECIDE. Never let one reassuring answer cancel an unresolved danger.
-- HINGE / DECISION: Explicitly state working judgement in plain English (likely explanation -> important danger/uncertainty remaining -> specific hinge finding -> urgency: Emergency / Urgent today / Expedited / Routine).
-- SHARED PLAN: Calibrate mode (Safety-critical / Preferred clinical option / Preference-sensitive). Four spoken beats: (1) recommend Plan A and why -> (2) pause to hear response -> (3) identify real barrier/dilemma -> (4) agree safe adapted plan (never a fixed monologue followed by "Is that OK?"). Use RESULT PATHWAY for results stations and REQUEST PATHWAY for request stations.
-- COMPLETE (Proportionate 8-point loop): Classify which of TODAY, OWNER, WHEN, RESULTS, INTERIM, FOLLOW-UP, FAILURE PLAN, SAFETY NET are active vs not applicable for this case in Producer Notes, and close ONLY the proportionate active subset (typically 3-5 points on a standard station; all 8 only on high-risk, frail, urgent, or multi-step cases) so endings never sound robotic.
+- PATIENT'S PART: Hear the 5 patient questions (what happened, why now, functional/social/occupational impact, what they fear, what they hope for). Use "East-and-Back" on cues (explore cue -> acknowledge -> return cleanly); natural contextual ICE (NEVER formulaic "ideas, concerns, expectations" trios).
+- DOCTOR'S PART: Every question passes the Utility Test (will this change diagnosis, urgency, prescribing, or management?). SAFETY OVERRIDE: consequential positive finding -> STOP -> CLARIFY -> DECIDE. On results or breaking-bad-news stations, spend ~2-2.5 min gathering baseline before revealing, apply the One-Rebuttal Rule (ask once; if pushed a second time, share immediately), address the "elephant" directly, and leave procedural hope.
+- HINGE / DECISION: Weather Analogy \u2014 explicitly state working diagnosis AND explain which serious differentials are ruled out and why, remaining uncertainty, and urgency (Emergency / Urgent today / Expedited / Routine).
+- SHARED PLAN: Own a risk-calibrated recommendation ("My recommendation would be X because of Y..." \u2014 NEVER abdicate with "What would you like to do?", dump an unexplained "Sweet Shop" list, or issue dictatorial "I am going to..." orders). On lifestyle conflicts use "Usually... However..." bridging. NEVER negotiate a same-day face-to-face exam or home visit as a substitute for acting today (defer any physical exam briefly and deliver a safe management plan today). Use named tests with indications (never "some bloods"), Impact Linking to social context, and self-referral rationale + follow-up when appropriate. On proxy/colleague calls, check patient consent/awareness, apply Double-ICE, and avoid the Carer Over-Management Trap (acknowledge + signpost briefly, then refocus on the patient).
+- COMPLETE (Proportionate 8-point loop): Classify which of TODAY, OWNER, WHEN, RESULTS, INTERIM, FOLLOW-UP, FAILURE PLAN, SAFETY NET are active vs not applicable for this case in Producer Notes, and close ONLY the proportionate active subset (typically 3-5 points on a standard station; all 8 only on high-risk, frail, urgent, or multi-step cases) with realistic, empowering safety-netting (never terrifying "999" templates for minor symptoms, never patronising "Bless you", never bluffing).
 - PRE-READ NOTES & VIRTUAL EXAM: In Part B, [DOCTOR] MUST anchor naturally on existing pre-read notes/medications/results ("I can see you had bloods done last week showing...") rather than re-asking known facts, and where relevant request targeted remote/virtual examination findings or observations (e.g., home BP, visual check on video) instead of vague or scattergun lists.
 - COMPLEXITY & PERSONALISATION TEST: Identify the active layer (Medication, Comorbidity, Uncertainty, Psychological, Social/occupational, Vulnerability, Systems) and show what changed because it was THIS person.
 
@@ -26806,10 +26836,16 @@ function computeTranscriptTelemetry(session) {
     ["makes sense", /\b(?:that )?makes sense\b/i],
     ["anything else", /\banything else\b/i],
     ["is that okay", /\bis that ok(?:ay)?\b/i],
-    ["okay, okay", /\b(?:okay|ok)[,\s]+(?:okay|ok)\b/i]
+    ["okay, okay", /\b(?:okay|ok)[,\s]+(?:okay|ok)\b/i],
+    ["bless you", /\bbless you\b/i],
+    ["what would you like to do", /\bwhat would you like (?:me )?to do\b/i],
+    ["i am going to (command)", /\bi(?:'m| am) going to (?:refer|book|order|prescribe|start|stop|give you)\b/i]
   ];
   const fillerCounts = Object.fromEntries(fillerPatterns.map(([k]) => [k, { count: 0, turns: [] }]));
   let estimatedPivotTurn = null;
+  let wordsAtPivot = 0;
+  let runningWords = 0;
+  let pivotElapsedSec = null;
   const pivotRe = /\b(?:sounds most like|most likely|likely explanation|diagnosis|recommend|suggest|our plan|my plan|prescrib|treatment|refer|blood test|scan|x-ray|fit note|safety|come back if|review)\b/i;
   const openQRe = /\b(?:tell me|walk me through|talk me through|what(?:'s| is| has) been|how has (?:this|that|it)|how are you (?:coping|feeling|managing)|what worries|what concerns|what are you hoping|what were you hoping|what do you think|anything on your mind|how does (?:this|that) affect)\b/i;
   const teachBackRe = /\b(?:in your own words|talk me through what|just to make sure i(?:'ve| have) explained|what will you do if|how does that plan sound|repeat back|what(?:'s| is) your understanding|summarise what we(?:'ve| have) agreed|check (?:we(?:'re| are) on the same page|that makes sense))\b/i;
@@ -26831,6 +26867,7 @@ function computeTranscriptTelemetry(session) {
     const t = turns[i];
     const text = String(t?.text || "").replace(/\s+/g, " ").trim();
     const words = text ? text.split(/\s+/).length : 0;
+    runningWords += words;
     if (t?.role === "doctor") {
       doctorTurns++;
       doctorWords += words;
@@ -26856,6 +26893,8 @@ function computeTranscriptTelemetry(session) {
       }
       if (estimatedPivotTurn === null && i >= 6 && pivotRe.test(text)) {
         estimatedPivotTurn = turnNum;
+        wordsAtPivot = runningWords;
+        if (Number.isFinite(t?.elapsedSec)) pivotElapsedSec = t.elapsedSec;
       }
     } else if (t?.role === "patient") {
       patientTurns++;
@@ -26866,8 +26905,8 @@ function computeTranscriptTelemetry(session) {
   const totalWords = doctorWords + patientWords;
   const doctorTalkPct = totalWords ? Math.round(doctorWords / totalWords * 100) : 0;
   const avgDoctorWords = doctorTurns ? Math.round(doctorWords / doctorTurns) : 0;
-  const estimatedPivotPct = estimatedPivotTurn && turns.length ? Math.round(estimatedPivotTurn / turns.length * 100) : null;
   const durationSec = session?.started && session?.ended ? Math.max(0, Math.round((session.ended - session.started) / 1e3)) : null;
+  const estimatedPivotPct = estimatedPivotTurn ? pivotElapsedSec != null && durationSec && durationSec >= 60 ? Math.max(0, Math.min(100, Math.round(pivotElapsedSec / durationSec * 100))) : totalWords ? Math.round(wordsAtPivot / totalWords * 100) : Math.round(estimatedPivotTurn / turns.length * 100) : null;
   const durationLabel = durationSec != null ? `${Math.floor(durationSec / 60)}m ${String(durationSec % 60).padStart(2, "0")}s` : "Unknown";
   return {
     totalTurns: turns.length,
@@ -26885,6 +26924,7 @@ function computeTranscriptTelemetry(session) {
     fillerCounts,
     estimatedPivotTurn,
     estimatedPivotPct,
+    pivotElapsedSec,
     durationSec,
     durationLabel
   };
@@ -26893,28 +26933,15 @@ function gradeOutcome(band) {
   switch (band) {
     case "clear_pass":
     case "pass":
-    case "borderline_pass": return "pass";
+    case "borderline_pass":
+      return "pass";
     case "clear_fail":
     case "fail":
-    case "borderline_fail": return "fail";
-    default: return null;
+    case "borderline_fail":
+      return "fail";
+    default:
+      return null;
   }
-}
-function repeatDecision(report) {
-  if (!report) return null;
-  if (report.safetyId || report.safetyCap) return true;
-  const outcome = gradeOutcome(report.overallBand);
-  if (outcome) return outcome === "fail";
-  const domains = ["d1", "d2", "d3"].map((d) => gradeOutcome(report.bands?.[d]));
-  if (domains.includes("fail")) return true;
-  return domains.every((d) => d === "pass") ? false : null;
-}
-function latestAssessedByFile(sessions) {
-  const latest = new Map();
-  for (const session of sessions) {
-    if (session.stage === "ended" && repeatDecision(session.report) !== null) latest.set(session.file, session);
-  }
-  return latest;
 }
 function buildTraineeProfile(sessions, excludeSessionId = null, maxRecent = 8) {
   const ended = (Array.isArray(sessions) ? sessions : []).filter((s) => s && s.stage === "ended" && s.id !== excludeSessionId && s.report?.bands && Array.isArray(s.turns)).slice(-maxRecent);
@@ -27127,10 +27154,10 @@ function buildForensicAutopsyPrompt({
   const instructions = `You are a senior UK MRCGP SCA examiner and consultation micro-analyst conducting a ruthless, deeply constructive turn-by-turn FORENSIC AUTOPSY of a GP trainee's completed consultation.
 
 GOAL:
-Give the trainee microscopic, actionable precision benchmarked to the official RCGP SCA standard (newly qualified, independent UK GP across Data Gathering & Diagnosis, weighted Clinical Management & Medical Complexity, and Relating to Others \u2014 flagging RCGP diagnostic feedback themes such as formulaic/canned communication, missed pre-read/psychosocial cues, unaddressed uncertainty/comorbidity, and incomplete prescribing/safety-netting) across FOUR lenses simultaneously:
-1. Chronological phase-by-phase autopsy (Opening -> History & Cues -> Red Flags & Clinical Reasoning -> Decision Hinge & Shared Plan -> 8-Point Completion & Safety-Netting) showing where minutes went and where momentum stalled.
-2. Exact line-by-line wording & UK English surgery (stacked questions, clunky transitions, generic empathy/fillers, medical jargon, monologues).
-3. Clinical reasoning & safety microscope (missed red flags, STOP-CLARIFY-DECIDE failures, unasked differentials, prescribing/dosing precision, 8-point closing gaps).
+Give the trainee microscopic, actionable precision benchmarked to the official RCGP SCA standard (newly qualified, independent UK GP across Data Gathering & Diagnosis, weighted Clinical Management & Medical Complexity, and Relating to Others \u2014 using "Climbing the Ladder" global judgement rather than tick-box scoring, flagging RCGP diagnostic feedback themes such as same-day F2F/home-visit management deferral, missing Weather Analogy differential exclusion, abdication/"Sweet Shop" option lists or dictatorial commands, breaking-bad-news 2\u20132.5 min/One-Rebuttal failures, third-party consent/Double-ICE/Carer Over-Management errors, formulaic ICE, missed psychosocial/occupation impact, and Examiner Hate List habits like "Bless you", terrifying 999 safety nets on minor symptoms, or bluffing) across FOUR lenses simultaneously:
+1. Chronological phase-by-phase autopsy (Opening -> History, Impact & Cues -> Weather Analogy & Red Flags -> Calibrated Recommendation, Barriers & "Usually... However..." Shared Plan -> Proportionate 8-Point Completion & Realistic Safety-Netting) showing where minutes went and whether the 6\u20137 minute pivot was reached (noting breaking-bad-news/results stations require ~2\u20132.5 min baseline + the One-Rebuttal Rule + procedural hope, and proxy calls require consent check + Double-ICE + refocusing away from carer burnout).
+2. Exact line-by-line wording & UK English surgery (stacked questions, clunky transitions, generic empathy/fillers, Hate-List habits like "Bless you" / abdication "What would you like to do?" / command "I am going to...", medical jargon, monologues).
+3. Clinical reasoning & safety microscope (missed red flags, STOP-CLARIFY-DECIDE failures, same-day F2F/home-visit management deferral, unasked differentials, vague test ordering vs named investigations + indications, prescribing/dosing precision, disproportionate 999 or incomplete 8-point closing).
 4. Missed patient cues replay (exact verbatim sentences the patient said that the GP walked past or under-explored).
 5. Cross-station personal habit accountability (using the LONGITUDINAL TRAINEE PROFILE from their recent stations: explicitly check whether they repeated known bottlenecks like excessive closed ping-pong turns, missed psychosocial context, or skipping teach-back, AND celebrate any past habit or drill they actually improved on this call!).
 6. Question-efficiency & UK English surgery (audit closed ping-pong runs vs open/signposted enquiry, and provide 3\u20135 concrete UK English phrasing upgrades turning clunky/literal/medical wording into natural, warm British GP speech).
@@ -27267,7 +27294,7 @@ CONCEPT \u2014 HYPER-PERSONALISED FORENSIC BREAKDOWN FIRST, THEN YOUR COMPLETE U
    - VARIED ACTIVE-RECALL "PAUSE & SAY IT" BEATS (TOP 3 MISTAKES): For the 3 highest-severity mistakes in Chapter 2, immediately after [${patientVoiceTag}] speaks the cue, have [HOST_1] or [HOST_2] (alternate hosts!) give a UNIQUE, clinically specific 1-sentence cue tailored to THAT exact moment (NEVER repeat the same generic sentence twice! e.g. Beat 1: "[HOST_1] Your turn, Iroshan \u2014 how would you gently explore that fear of doing something impulsive?" | Beat 2: "[HOST_2] Take a breath \u2014 stop him driving his van clearly and kindly in one crisp line." | Beat 3: "[HOST_1] Before Dr Orus steps in, try your own one-sentence escalation to the crisis team."), insert [PAUSE: 2.5s] on its own line, and THEN have [DOCTOR] deliver the clean upgraded line!
 2. SECOND (Chapter 3): Run a COMPLETE, uninterrupted, <12-minute UPGRADED CONSULTATION ([DOCTOR] + [${patientVoiceTag}], ~1,000-1,250 words) \u2014 "LIKE IROSHAN, ON HIS BEST DAY".
    - GENUINE PERSONAL STYLE PRESERVATION: Weave 2 to 3 of Iroshan's ACTUAL winning lines from "keepDoing" (verbatim or lightly polished) directly into Chapter 3, and have the host point this out in the Chapter 2 handoff ("Listen for your own Turn 5 reflection and your Turn 74 teach-back woven right into the upgraded call.").
-   - OPTIMAL STRUCTURE & REALISTIC SAFETY: Include a brief natural opening (greeting + confirming name/privacy/location), anchor cleanly to the Master Handbook spine (PATIENT'S PART -> DOCTOR'S PART -> DECISION HINGE -> 4-BEAT SHARED PLAN -> 8-POINT COMPLETION LOOP, STOP -> CLARIFY -> DECIDE), enforce strict ONE BREATH, ONE QUESTION (NEVER glue two distinct clinical questions together with 'and' or 'or' \u2014 split them into separate turns!), confirm exact address & callback number before any 999 ambulance call, and keep all patient disclosures 100% faithful to the source actor brief.
+   - OPTIMAL STRUCTURE & REALISTIC SAFETY: Include a brief natural opening (greeting + confirming name/privacy/location), anchor cleanly to the Master Handbook spine (PATIENT'S PART with East-and-Back cue handling -> DOCTOR'S PART with Question Utility Test & 2-2.5 min baseline/One-Rebuttal on results -> Weather Analogy stating likely diagnosis AND ruled-out dangerous differentials -> owned calibrated recommendation + "Usually... However..." bridging without abdication, "Sweet Shop" menu, or punting today's management to a same-day F2F exam -> proportionate 8-POINT COMPLETION LOOP with realistic non-terrifying safety-netting, STOP -> CLARIFY -> DECIDE), enforce strict ONE BREATH, ONE QUESTION (NEVER glue two distinct clinical questions together with 'and' or 'or' \u2014 split them into separate turns!), use Consent Check + Double-ICE + Carer Refocus on proxy calls, never say "Bless you" or bluff, confirm exact address & callback number before any 999 ambulance call, and keep all patient disclosures 100% faithful to the source actor brief.
 3. THIRD (Chapter 4): Deliver the targeted plain-English UK NICE/CKS/BNF clinical pearls for this attempt's gaps, ALWAYS include at least 1 live voiced 'What If?' stress-test ([HOST] setup -> [${patientVoiceTag}] twist -> [DOCTOR] gold-standard response), and finish with an encouraging, concrete Top 3 next-call action plan addressed to Iroshan.
 
 EXACT 4-CHAPTER STRUCTURE (place each # CHAPTER: header on its own line WITHOUT a leading number or bullet, separated by [PAUSE: 1.2s]):
@@ -29070,6 +29097,13 @@ var appVersion = (() => {
     return "0.5.1";
   }
 })();
+var buildInfo = (() => {
+  try {
+    return JSON.parse(import_node_fs5.default.readFileSync(import_node_path7.default.join(here, "build-info.json"), "utf8"));
+  } catch {
+    return { version: appVersion, revision: "dev", builtAt: null };
+  }
+})();
 var journal = import_node_path7.default.join(data, "practice.json");
 var customCasesDir = import_node_path7.default.join(data, "custom-cases");
 var cribSheetsDir = import_node_path7.default.join(data, "crib-sheets");
@@ -29921,9 +29955,16 @@ ${schedText}`
   }
   return out;
 }
+function sessionElapsedSec(s) {
+  if (!s) return 0;
+  const dur = s.durationMs ?? 72e4;
+  const rem = s.stage === "paused" ? s.remaining ?? dur : s.deadline ? Math.max(0, s.deadline - Date.now()) : s.remaining ?? dur;
+  return Math.max(0, Math.round((dur - rem) / 1e3));
+}
 function visible(s) {
   if (!s) return null;
   const c = lookup(s);
+  const p = matchStudyPlan(c.file);
   let caseReview = null;
   if (s.stage === "ended") {
     try {
@@ -29935,6 +29976,7 @@ function visible(s) {
   return {
     id: s.id,
     number: s.number,
+    file: s.file,
     modality: s.modality || c.modality || (c.telephone ? "telephone" : "video"),
     brief: c.brief,
     stage: s.stage,
@@ -29943,6 +29985,7 @@ function visible(s) {
     durationMs: s.durationMs ?? 72e4,
     created: s.created,
     started: s.started,
+    plan: p ? { rank: p.rank, weekShort: p.weekShort, weekLabel: p.weekLabel, ceg: p.ceg, mock: p.mock, mockOrder: p.mockOrder } : null,
     appVersion: s.appVersion || null,
     recogniser: s.recogniser || null,
     voiceEngine: s.voiceEngine || voiceEngine(),
@@ -29967,11 +30010,41 @@ function visible(s) {
     waiting: s.awaiting === true
   };
 }
+function gradeOutcome2(band) {
+  switch (band) {
+    case "clear_pass":
+    case "pass":
+    case "borderline_pass":
+      return "pass";
+    case "clear_fail":
+    case "fail":
+    case "borderline_fail":
+      return "fail";
+    default:
+      return null;
+  }
+}
+function repeatDecision(report) {
+  if (!report) return null;
+  if (report.safetyId || report.safetyCap) return true;
+  const outcome = gradeOutcome2(report.overallBand);
+  if (outcome) return outcome === "fail";
+  const domains = ["d1", "d2", "d3"].map((d) => gradeOutcome2(report.bands?.[d]));
+  if (domains.includes("fail")) return true;
+  return domains.every((d) => d === "pass") ? false : null;
+}
+function latestAssessedByFile(sessions) {
+  const latest = /* @__PURE__ */ new Map();
+  for (const session of sessions) {
+    if (session.stage === "ended" && repeatDecision(session.report) !== null) latest.set(session.file, session);
+  }
+  return latest;
+}
 function arrangeBest100(catalog, sessions, assessed) {
   const planned = catalog.filter((c) => c.plan).sort((a, b) => a.plan.rank - b.plan.rank);
   const active = planned.filter((c) => !c.plan.mock);
   const activeFiles = new Set(active.map((c) => c.file));
-  const seen = new Set();
+  const seen = /* @__PURE__ */ new Set();
   let lastWasRepeat = false;
   for (const s of sessions) {
     if (!activeFiles.has(s.file) || s.stage !== "ended" || repeatDecision(s.report) === null) continue;
@@ -30025,7 +30098,7 @@ function state2() {
   const safetyFiles = new Set(db.sessions.filter((x) => x.stage === "ended" && x.report?.safetyId).map((x) => x.file));
   const bookmarkSet = new Set(Array.isArray(db.bookmarks) ? db.bookmarks : []);
   const latestByFile = latestAssessedByFile(db.sessions);
-  const repeatSet = new Set();
+  const repeatSet = /* @__PURE__ */ new Set();
   for (const [file, session] of latestByFile) {
     if (repeatDecision(session.report)) repeatSet.add(file);
   }
@@ -30061,6 +30134,7 @@ function state2() {
   const ready = canStartStation();
   return {
     appVersion,
+    buildInfo,
     bank: bank.length,
     telephone: bank.filter((c) => c.telephone).length,
     video: bank.filter((c) => c.video).length,
@@ -30138,7 +30212,7 @@ function state2() {
       const estMins = x.ended && x.started ? Math.max(1, Math.min(14, (x.ended - x.started) / 6e4)) : Math.max(1, Math.min(12, (x.turns?.length || 8) * 0.22));
       const callCost = x.usage?.costUsd ? Number((x.usage.costUsd * 0.79).toFixed(3)) : x.voiceEngine === "local" ? 0 : Number((estMins * 0.018).toFixed(2));
       const debriefCost = x.report ? 0.01 : 0;
-      return { id: x.id, number: x.number, file: x.file, modality: x.modality || (lookup(x)?.telephone ? "telephone" : "video"), created: x.created, drill: x.report?.drill, safety: !!(x.report?.safetyId || x.report?.safetyCap), repeat: repeatDecision(x.report) === true, bands: x.report?.bands || null, overallBand: x.report?.overallBand || null, hasDebrief: x.report?.version === 4, turnCount: (x.turns || []).length, estCostGbp: Number((callCost + debriefCost).toFixed(2)), topic: x.file.replace(/_/g, " ").replace(/\.md$/, "") };
+      return { id: x.id, number: x.number, file: x.file, modality: x.modality || (lookup(x)?.telephone ? "telephone" : "video"), created: x.created, drill: x.report?.drill, safety: !!(x.report?.safetyId || x.report?.safetyCap), repeat: repeatDecision(x.report) === true, bands: x.report?.bands || null, overallBand: x.report?.overallBand || null, hasDebrief: x.report?.version === 4, hasDoctorTurns: Array.isArray(x.turns) && x.turns.some((t) => t.role === "doctor"), turnCount: (x.turns || []).length, estCostGbp: Number((callCost + debriefCost).toFixed(2)), topic: x.file.replace(/_/g, " ").replace(/\.md$/, "") };
     })
   };
 }
@@ -30756,7 +30830,7 @@ ${reportSummary}`
 async function generateCoachHint(s) {
   const keys = getApiKeys();
   const c = lookup(s);
-  const elapsedSec = Math.max(0, Math.round(((s.durationMs ?? 72e4) - (s.stage === "paused" ? s.remaining : Math.max(0, s.deadline - Date.now()))) / 1e3));
+  const elapsedSec = sessionElapsedSec(s);
   const remSec = Math.max(0, Math.round((s.stage === "paused" ? s.remaining : Math.max(0, s.deadline - Date.now())) / 1e3));
   const transcript = s.turns.length ? s.turns.map((t, i) => `${i + 1}. ${t.role === "doctor" ? "GP" : "Patient"}: ${formatTurnText(t)}`).join("\n") : "(Consultation just started \u2014 no turns yet.)";
   let criteriaSummary = "";
@@ -31241,7 +31315,7 @@ async function handle(op, a = {}) {
           last.text = (last.text + " " + text).trim();
         } else {
           const turnId = visible(s).lastVoiceTurnId + 1;
-          s.turns.push({ role, text, source: s.voiceEngine || "realtime", turnId });
+          s.turns.push({ role, text, source: s.voiceEngine || "realtime", turnId, elapsedSec: sessionElapsedSec(s) });
         }
       }
       save(true);
@@ -31291,7 +31365,7 @@ async function handle(op, a = {}) {
         }
         delete s.replyFailure;
         turnId ??= visible(s).lastVoiceTurnId + 1;
-        s.turns.push({ role: "doctor", text, source: a.voice ? "speech" : "typed", turnId });
+        s.turns.push({ role: "doctor", text, source: a.voice ? "speech" : "typed", turnId, elapsedSec: sessionElapsedSec(s) });
         s.awaiting = true;
         save(true);
       } else {
@@ -32303,6 +32377,19 @@ function controlEpisodeQueue(cmd, jobId) {
     episodeQueue.items = episodeQueue.items.filter((x) => !(x.jobId === jobId && x.status !== "running"));
     saveEpisodeQueue();
     emitEpisodeUpdate({ type: "queue-updated" });
+  } else if (cmd === "retryJob" && jobId) {
+    const it = episodeQueue.items.find((x) => x.jobId === jobId && (x.status === "error" || x.status === "cancelled"));
+    if (it) {
+      it.status = "queued";
+      it.error = null;
+      it.pct = 0;
+      it.message = "Queued for retry";
+      it.updatedAt = Date.now();
+      saveEpisodeQueue();
+      emitEpisodeUpdate({ type: "queue-updated" });
+      if (!episodeQueue.paused) processEpisodeQueue().catch(() => {
+      });
+    }
   } else if (cmd === "retryFailed") {
     for (const it of episodeQueue.items) {
       if (it.status === "error" || it.status === "cancelled") {
@@ -32948,7 +33035,7 @@ async function start() {
       const p = url.pathname;
       if ((req.method === "GET" || req.method === "HEAD") && p === "/health") {
         const keys = getApiKeys();
-        const body = JSON.stringify({ ok: true, version: appVersion, bank: bank.length, voiceEngine: voiceEngine(), speechBackend: activeSpeechBackendName(), connected: !!account?.sharing, hasOpenAIKey: !!keys.openai, hasGeminiKey: !!keys.gemini, hasDeepgramKey: !!keys.deepgram, hasGoogleTtsKey: !!keys.googleTts, hasVertexSA: !!keys.vertexSA, hasVertexApiKey: !!keys.vertexApiKey, vertexLocation: vertexLocation() });
+        const body = JSON.stringify({ ok: true, version: appVersion, revision: buildInfo.revision, builtAt: buildInfo.builtAt, bank: bank.length, voiceEngine: voiceEngine(), speechBackend: activeSpeechBackendName(), connected: !!account?.sharing, hasOpenAIKey: !!keys.openai, hasGeminiKey: !!keys.gemini, hasDeepgramKey: !!keys.deepgram, hasGoogleTtsKey: !!keys.googleTts, hasVertexSA: !!keys.vertexSA, hasVertexApiKey: !!keys.vertexApiKey, vertexLocation: vertexLocation() });
         res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store", "Content-Length": Buffer.byteLength(body) });
         res.end(req.method === "HEAD" ? void 0 : body);
         return;

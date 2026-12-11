@@ -110,9 +110,9 @@
         <div class="row"><strong style="font-size:15px">Active Voice &amp; AI Setup</strong><b id="cloudStatus">Local</b></div>
         <p style="margin:4px 0 0;font-size:13px;opacity:.9">One-tap presets for your GCP Free Trial credits, low-cost paid mode, or £0 offline local speech.</p>
         <div class="preset-chips">
-          <button type="button" class="m3-chip" id="presetGcpBtn">✨ GCP Free Credits (Recommended)</button>
-          <button type="button" class="m3-chip" id="presetBudgetBtn">💷 Low-Cost Paid</button>
-          <button type="button" class="m3-chip" id="presetLocalBtn">🔒 Offline £0 Local</button>
+          <button type="button" class="m3-chip" id="presetGcpBtn">GCP Free Credits (Recommended)</button>
+          <button type="button" class="m3-chip" id="presetBudgetBtn">Low-Cost Paid</button>
+          <button type="button" class="m3-chip" id="presetLocalBtn">Offline £0 Local</button>
         </div>
       </div>
 
@@ -204,9 +204,13 @@
         </div>
       </details>
     `;
-    const header = setup.querySelector('header');
-    if (header) header.insertAdjacentElement('afterend', card);
-    else setup.prepend(card);
+    const adv = $('advancedCloudMount');
+    if (adv) adv.append(card);
+    else {
+      const header = setup.querySelector('header');
+      if (header) header.insertAdjacentElement('afterend', card);
+      else setup.prepend(card);
+    }
 
     const applySetting = async (patch) => {
       try {
@@ -696,7 +700,7 @@
         let msg;
         try { msg = JSON.parse(ev.data); } catch { return; }
         if (msg.proxyNotice) {
-          hooks.setPhase(msg.proxyNotice);
+          hooks.setStatus(msg.proxyNotice, 'Reconnecting voice…');
           return;
         }
         if (msg.proxyResumed) {
