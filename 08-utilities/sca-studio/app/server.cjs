@@ -25782,7 +25782,7 @@ function markingSchedule(c) {
   if ([1, 2, 3].some((d) => !criteria.some((k) => k.domain === d))) throw Error("This case needs a review of its marking schedule before detailed feedback is available.");
   return { criteria, pitfalls };
 }
-var RCGP_FEEDBACK_STATEMENTS = {
+var LEGACY_STUDIO_STATEMENTS = {
   "1.1": "Insufficient data gathering for a safe clinical assessment",
   "1.2": "Existing notes, results, or prior records not effectively used",
   "1.3": "Red flags or serious differential diagnoses not adequately excluded",
@@ -25810,32 +25810,77 @@ var RCGP_FEEDBACK_STATEMENTS = {
   "3.8": "Ethical, legal, confidentiality, capacity, or safeguarding issues not handled safely",
   "3.9": "Ineffective interprofessional teamwork, handover, or boundary management"
 };
+// Domain and statement positions on the RCGP SCA feedback page, checked 11 Dec 2026.
+var STATEMENT_VERSION = "rcgp-2026-12";
+var RCGP_FEEDBACK_STATEMENTS = {
+  "1.1": "Sufficient clinical information",
+  "1.2": "Use of existing records",
+  "1.3": "Psychological and social information",
+  "1.4": "Organised enquiry",
+  "1.5": "Prioritising complex problems",
+  "1.6": "Interpreting findings",
+  "1.7": "Testing diagnostic possibilities",
+  "1.8": "Sound diagnosis and decisions",
+  "2.1": "Referral decisions",
+  "2.2": "Prescribing decisions",
+  "2.3": "Investigation choices",
+  "2.4": "Prevention and rehabilitation",
+  "2.5": "Managing clinical risk",
+  "2.6": "Impact of comorbidity",
+  "2.7": "Handling uncertainty",
+  "2.8": "Follow-up and safety-netting",
+  "2.9": "Consultation time management",
+  "3.1": "Listening and responding to cues",
+  "3.2": "Patient agenda and preferences",
+  "3.3": "Personal and cultural context",
+  "3.4": "Explanations tailored to the person",
+  "3.5": "Avoiding judgement",
+  "3.6": "Respect and sensitivity",
+  "3.7": "Taking responsibility for decisions",
+  "3.8": "Teamwork and professional roles",
+  "3.9": "Recognising and acting on safeguarding"
+};
 var RCGP_STATEMENT_CODES = Object.keys(RCGP_FEEDBACK_STATEMENTS);
+function statementTags(report, domain) {
+  const current = report?.statementVersion === STATEMENT_VERSION;
+  const labels = current ? RCGP_FEEDBACK_STATEMENTS : LEGACY_STUDIO_STATEMENTS;
+  const source = current ? "RCGP" : "Studio";
+  const ids = report?.domains?.[domain]?.rcgpStatementIds;
+  if (!Array.isArray(ids)) return [];
+  return [...new Set(ids)].filter((code) => Object.hasOwn(labels, code)).map((code) => ({ source, code, label: labels[code] }));
+}
+function coachingDomains(report) {
+  if (!report?.domains) return null;
+  return Object.fromEntries(Object.entries(report.domains).map(([key, domain]) => {
+    const { rcgpStatementIds, ...details } = domain;
+    return [key, { ...details, statements: statementTags(report, key) }];
+  }));
+}
 function topRecurringStatements(sessions, { limit: limit2 = 3, window: window2 = 12 } = {}) {
-  const span = Math.max(1, Math.floor(Number(window2) || 12));
-  const cap = Math.max(1, Math.floor(Number(limit2) || 3));
-  const ended = (Array.isArray(sessions) ? sessions : []).filter((x) => x && x.stage === "ended" && x.report);
-  const recent = ended.slice(-span);
-  const counts = /* @__PURE__ */ new Map();
+  const recent = sessions.filter((s) => s.stage === "ended" && s.report).slice(-window2);
+  const counts = new Map();
   for (const s of recent) {
-    const domains = s.report && s.report.domains;
-    if (!domains || typeof domains !== "object") continue;
-    const seen = /* @__PURE__ */ new Set();
-    for (const key of ["d1", "d2", "d3"]) {
-      const ids = domains[key] && domains[key].rcgpStatementIds;
-      if (!Array.isArray(ids)) continue;
-      for (const raw of ids) {
-        const code = String(raw || "").trim();
-        if (!Object.prototype.hasOwnProperty.call(RCGP_FEEDBACK_STATEMENTS, code) || seen.has(code)) continue;
-        seen.add(code);
-        counts.set(code, (counts.get(code) || 0) + 1);
+    const seen = new Set();
+    for (const domain of ["d1", "d2", "d3"]) {
+      for (const tag of statementTags(s.report, domain)) {
+        const id = tag.source + ":" + tag.code;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        if (!counts.has(id)) counts.set(id, { ...tag, count: 0 });
+        counts.get(id).count++;
       }
     }
   }
-  const statements = [...counts.entries()].map(([code, count]) => ({ code, label: RCGP_FEEDBACK_STATEMENTS[code], count })).sort((a, b) => b.count - a.count || a.code.localeCompare(b.code)).slice(0, cap);
-  return { analysed: recent.length, window: span, statements };
+  const statements = [...counts.values()].sort((a, b) => b.count - a.count || a.code.localeCompare(b.code)).slice(0, limit2);
+  return { analysed: recent.length, window: window2, statements };
 }
-function feedbackInput(c, s) {
+function feedbackInput(c, s, sessions = []) {
+  const prior = sessions.filter((x) => x.id !== s.id && x.stage === "ended" && x.ended <= s.created && x.report);
+  const previous = prior.filter((x) => x.file === s.file).at(-1)?.report;
+  const priorPractice = {
+    priorCaseDrill: previous?.drill || null,
+    recentPatterns: topRecurringStatements(prior).statements
+  };
   const transcript = s.turns.map((t, i) => ({ turn: i + 1, role: t.role, text: formatTurnText(t) }));
   const durationSec = s.started && s.ended ? Math.max(0, Math.round((s.ended - s.started) / 1e3)) : null;
   const modality = c.modality === "video" ? "Video" : "Telephone";
@@ -25898,8 +25943,8 @@ Rules:
 - Use actual integer transcript turn numbers. doctorTurn is required for met or partial. For absent/omissions cite the nearest relevant GP turn or null. outcomeTurn (if non-null) must be a patient turn strictly after doctorTurn. With fewer than 3 GP turns use unclear for unobserved tasks.
 - safetyId is null unless a specific consequential safety gap (missed red flags, unsafe prescribing/dosing, missed urgent/specialist referral, missing critical safety-netting) is supported by a partial or absent criterion with a GP turn. Whenever safetyId is set, also explain the essential safety action in safetyCap.
 - Provide 1 to 3 targeted rewrites (0 if fewer than 2 GP turns) citing real GP turn numbers where sharper phrasing, clearer structure, signposting, shared decision-making, or tighter safety-netting would gain clear marks.
-- Make each domain's doneWell, missing, and improve concrete, UK NICE/CKS-aligned, and directly grounded in what was said or missed. Evaluate specifically against the SCA Master Handbook method: (a) whether the GP anchored on pre-read notes, followed consequential cues with focused single-purpose questions (One Breath, One Question), requested targeted remote observations where relevant, and triggered STOP-CLARIFY-DECIDE on red flags; (b) whether the GP crossed into management by ~50-55% of the consultation, explicitly named their Decision Hinge (working impression, remaining danger/uncertainty, urgency), offered Plan A + why, uncovered the patient's real barrier, and adapted safely; and (c) whether the proportionate active subset of the 8-point completion loop (today, owner, when, results, interim, follow-up, failure plan, safety net) was operationally closed.`,
-    input: JSON.stringify({ modality, durationSec, totalTurns: transcript.length, record: c.brief, actor: c.actor, ...schedule, transcript })
+- For each concern, identify the observed action or missed cue, cite the turn when available, and describe its consequence for this patient. Ground the strength in a specific successful behaviour. Give one next-case drill with a trigger, a response the trainee can rehearse aloud, and an observable success check. Use priorPractice only to tailor that drill or to acknowledge demonstrated improvement on a repeat. Grade this encounter on its own evidence. Label ambiguous or interrupted evidence as unclear. Assess time management from the effect on the agreed plan.`,
+    input: JSON.stringify({ modality, durationSec, totalTurns: transcript.length, record: c.brief, actor: c.actor, ...schedule, transcript, priorPractice })
   };
 }
 var VALID_BANDS = /* @__PURE__ */ new Set(["clear_pass", "pass", "borderline_pass", "borderline_fail", "fail", "clear_fail"]);
@@ -26010,12 +26055,13 @@ function detailedFeedback(r, s, c) {
   out.preReadNotesUsed = typeof r.preReadNotesUsed === "boolean" ? r.preReadNotesUsed : null;
   out.missedPreReadItems = proseList(r.missedPreReadItems, 4);
   out.virtualExamNote = typeof r.virtualExamNote === "string" && r.virtualExamNote.trim() ? r.virtualExamNote.trim().slice(0, 400) : null;
+  out.statementVersion = STATEMENT_VERSION;
   out.domains = {};
   const validCodes = new Set(RCGP_STATEMENT_CODES);
   for (const key of ["d1", "d2", "d3"]) {
     const dom = r.domains?.[key];
     if (!dom || typeof dom !== "object") throw Error("Missing structured domain coaching for " + key);
-    const stmtIds = Array.isArray(dom.rcgpStatementIds) ? [...new Set(dom.rcgpStatementIds.map((x) => String(x || "").trim()).filter((x) => validCodes.has(x)))].slice(0, 4) : [];
+    const stmtIds = Array.isArray(dom.rcgpStatementIds) ? [...new Set(dom.rcgpStatementIds.map((x) => String(x || "").trim()).filter((x) => validCodes.has(x) && x.startsWith(key.slice(1) + ".")))].slice(0, 4) : [];
     out.domains[key] = {
       rcgpStatementIds: stmtIds,
       concerns: proseList(dom.concerns, 4),
@@ -26638,7 +26684,7 @@ function buildUpgradeEpisodePrompt({
     iceCheck: report.iceCheck || null,
     pacingNote: report.pacingNote || null,
     drill: report.drill || null,
-    domains: report.domains || null,
+    domains: coachingDomains(report),
     rewrites: report.rewrites || [],
     missedOrPartial: (report.findings || []).filter((f) => f.status === "absent" || f.status === "partial").map((f) => ({
       domain: f.domain,
@@ -26843,8 +26889,35 @@ function computeTranscriptTelemetry(session) {
     durationLabel
   };
 }
+function gradeOutcome(band) {
+  switch (band) {
+    case "clear_pass":
+    case "pass":
+    case "borderline_pass": return "pass";
+    case "clear_fail":
+    case "fail":
+    case "borderline_fail": return "fail";
+    default: return null;
+  }
+}
+function repeatDecision(report) {
+  if (!report) return null;
+  if (report.safetyId || report.safetyCap) return true;
+  const outcome = gradeOutcome(report.overallBand);
+  if (outcome) return outcome === "fail";
+  const domains = ["d1", "d2", "d3"].map((d) => gradeOutcome(report.bands?.[d]));
+  if (domains.includes("fail")) return true;
+  return domains.every((d) => d === "pass") ? false : null;
+}
+function latestAssessedByFile(sessions) {
+  const latest = new Map();
+  for (const session of sessions) {
+    if (session.stage === "ended" && repeatDecision(session.report) !== null) latest.set(session.file, session);
+  }
+  return latest;
+}
 function buildTraineeProfile(sessions, excludeSessionId = null, maxRecent = 8) {
-  const ended = (Array.isArray(sessions) ? sessions : []).filter((s) => s && s.stage === "ended" && s.id !== excludeSessionId && Array.isArray(s.turns) && s.turns.length >= 6).slice(-maxRecent);
+  const ended = (Array.isArray(sessions) ? sessions : []).filter((s) => s && s.stage === "ended" && s.id !== excludeSessionId && s.report?.bands && Array.isArray(s.turns)).slice(-maxRecent);
   if (!ended.length) return null;
   let docTurnsSum = 0;
   let stackedSum = 0;
@@ -26865,9 +26938,8 @@ function buildTraineeProfile(sessions, excludeSessionId = null, maxRecent = 8) {
     const label = String(s.file || "").replace(/_/g, " ").replace(/\.md$/i, "").slice(0, 60);
     if (r.bands) {
       for (const d of ["d1", "d2", "d3"]) {
-        const b = r.bands[d];
-        if (b === "clear_pass" || b === "borderline_pass") domainCounts[d].pass++;
-        else if (b === "borderline_fail" || b === "clear_fail") domainCounts[d].fail++;
+        const outcome = gradeOutcome(r.bands[d]);
+        if (outcome) domainCounts[d][outcome]++;
       }
     }
     if (r.domains) {
@@ -27041,7 +27113,7 @@ function buildForensicAutopsyPrompt({
     safetyCap: report.safetyCap || null,
     iceCheck: report.iceCheck || null,
     pacingNote: report.pacingNote || null,
-    domains: report.domains || null,
+    domains: coachingDomains(report),
     rewrites: report.rewrites || [],
     findings: (report.findings || []).map((f) => ({
       domain: f.domain,
@@ -29882,6 +29954,7 @@ function visible(s) {
     lastVoiceTurnId: Math.max(0, ...s.turns.map((t) => t.turnId || 0), ...(s.voiceEvents || []).map((e) => e.turnId || 0), ...(s.turnTimings || []).map((t) => t.turnId || 0)),
     turns: s.turns.map((t) => ({ ...t, text: formatTurnText(t) })),
     report: s.report,
+    feedbackDomains: coachingDomains(s.report),
     caseReview,
     cribSheet: s.stage === "ended" ? loadCribSheet(s.file) : null,
     usage: s.usage || null,
@@ -29894,6 +29967,54 @@ function visible(s) {
     waiting: s.awaiting === true
   };
 }
+function arrangeBest100(catalog, sessions, assessed) {
+  const planned = catalog.filter((c) => c.plan).sort((a, b) => a.plan.rank - b.plan.rank);
+  const active = planned.filter((c) => !c.plan.mock);
+  const activeFiles = new Set(active.map((c) => c.file));
+  const seen = new Set();
+  let lastWasRepeat = false;
+  for (const s of sessions) {
+    if (!activeFiles.has(s.file) || s.stage !== "ended" || repeatDecision(s.report) === null) continue;
+    lastWasRepeat = seen.has(s.file);
+    seen.add(s.file);
+  }
+  const due = active.filter((c) => c.needsRepeat);
+  due.sort((a, b) => {
+    const x = assessed.get(a.file), y = assessed.get(b.file);
+    const safety = (s) => Number(Boolean(s.report.safetyId || s.report.safetyCap));
+    return safety(y) - safety(x) || x.created - y.created || a.plan.rank - b.plan.rank;
+  });
+  const fresh = active.filter((c) => !assessed.has(c.file));
+  fresh.sort((a, b) => Number(b.done) - Number(a.done) || a.plan.rank - b.plan.rank);
+  const order = [];
+  while (due.length || fresh.length) {
+    if (lastWasRepeat && fresh.length || !due.length) {
+      order.push(fresh.shift());
+      lastWasRepeat = false;
+    } else {
+      order.push(due.shift());
+      lastWasRepeat = true;
+    }
+  }
+  order.push(...active.filter((c) => assessed.has(c.file) && !c.needsRepeat));
+  order.push(...planned.filter((c) => c.plan.mock).sort((a, b) => a.plan.mockOrder - b.plan.mockOrder));
+  order.forEach((c, index) => {
+    const attempt = assessed.get(c.file);
+    const report = attempt?.report;
+    c.plan.practiceOrder = index + 1;
+    c.plan.assessed = Boolean(attempt);
+    if (c.plan.mock) c.plan.action = "Reserved mock";
+    else if (c.needsRepeat) c.plan.action = report.safetyId || report.safetyCap ? "Safety repeat" : "Targeted repeat";
+    else if (attempt) c.plan.action = "Reviewed";
+    else c.plan.action = c.done ? "Needs a marked attempt" : "Fresh practice";
+    if (c.needsRepeat && !c.plan.mock) {
+      const finding = report.findings?.find((f) => f.id === report.safetyId);
+      const turn = finding?.doctorTurn || report.rewrites?.[0]?.turn;
+      c.plan.drill = report.drill || report.opportunity || finding?.note || "";
+      c.plan.reviewTurn = attempt.turns?.[turn - 1]?.role === "doctor" ? turn : null;
+    }
+  });
+}
 function state2() {
   const s = current();
   check(s);
@@ -29903,15 +30024,10 @@ function state2() {
   const doneFiles = new Set(db.sessions.filter((x) => x.stage === "ended").map((x) => x.file));
   const safetyFiles = new Set(db.sessions.filter((x) => x.stage === "ended" && x.report?.safetyId).map((x) => x.file));
   const bookmarkSet = new Set(Array.isArray(db.bookmarks) ? db.bookmarks : []);
-  const latestByFile = /* @__PURE__ */ new Map();
-  for (const x of db.sessions) {
-    if (x.stage === "ended") latestByFile.set(x.file, x);
-  }
-  const repeatSet = /* @__PURE__ */ new Set();
-  for (const [f, x] of latestByFile.entries()) {
-    if (x.report?.safetyId || x.report?.overallBand === "borderline_fail" || x.report?.overallBand === "clear_fail") {
-      repeatSet.add(f);
-    }
+  const latestByFile = latestAssessedByFile(db.sessions);
+  const repeatSet = new Set();
+  for (const [file, session] of latestByFile) {
+    if (repeatDecision(session.report)) repeatSet.add(file);
   }
   const cribJsonSet = getCribJsonSet();
   const safeBase = (f) => String(f || "").replace(/\.md$/i, "").replace(/[^a-zA-Z0-9._-]+/g, "_") + ".json";
@@ -29935,6 +30051,7 @@ function state2() {
     };
   };
   const allCatalog = bank.filter((c) => c.playable).map(mapItem);
+  arrangeBest100(allCatalog, db.sessions, latestByFile);
   const episodeByFile = buildEpisodeByFileIndex();
   const episodeBySession = buildEpisodeBySessionIndex();
   const eng = voiceEngine();
@@ -30019,7 +30136,7 @@ function state2() {
       const estMins = x.ended && x.started ? Math.max(1, Math.min(14, (x.ended - x.started) / 6e4)) : Math.max(1, Math.min(12, (x.turns?.length || 8) * 0.22));
       const callCost = x.usage?.costUsd ? Number((x.usage.costUsd * 0.79).toFixed(3)) : x.voiceEngine === "local" ? 0 : Number((estMins * 0.018).toFixed(2));
       const debriefCost = x.report ? 0.01 : 0;
-      return { id: x.id, number: x.number, file: x.file, modality: x.modality || (lookup(x)?.telephone ? "telephone" : "video"), created: x.created, drill: x.report?.drill, safety: !!x.report?.safetyId, bands: x.report?.bands || null, overallBand: x.report?.overallBand || null, hasDebrief: x.report?.version === 4, turnCount: (x.turns || []).length, estCostGbp: Number((callCost + debriefCost).toFixed(2)), topic: x.file.replace(/_/g, " ").replace(/\.md$/, "") };
+      return { id: x.id, number: x.number, file: x.file, modality: x.modality || (lookup(x)?.telephone ? "telephone" : "video"), created: x.created, drill: x.report?.drill, safety: !!(x.report?.safetyId || x.report?.safetyCap), repeat: repeatDecision(x.report) === true, bands: x.report?.bands || null, overallBand: x.report?.overallBand || null, hasDebrief: x.report?.version === 4, turnCount: (x.turns || []).length, estCostGbp: Number((callCost + debriefCost).toFixed(2)), topic: x.file.replace(/_/g, " ").replace(/\.md$/, "") };
     })
   };
 }
@@ -30571,7 +30688,7 @@ async function generateTutorReply(s, userText, mode) {
     strength: s.report.strength,
     opportunity: s.report.opportunity,
     drill: s.report.drill,
-    domains: s.report.domains || null
+    domains: coachingDomains(s.report)
   }) : "Debrief not generated yet.";
   const modeRules = mode === "drill" ? [
     "MODE: TARGETED VOICE IMPROVEMENT DRILL.",
@@ -31348,7 +31465,7 @@ async function handle(op, a = {}) {
       const needsGen = !s.report || !!a.force || a.upgrade && (s.report.version !== 4 || !s.report.globalJudgement);
       const runDebrief = async () => {
         const record = lookup(s);
-        const base = feedbackInput(record, s);
+        const base = feedbackInput(record, s, db.sessions);
         let repair = "";
         for (let attempt = 0; attempt < 2; attempt++) {
           const prompt = { ...base, instructions: base.instructions + repair };
@@ -31824,7 +31941,7 @@ async function ensureSessionDebrief(s, signal = null) {
   }
   if (prov === "vertex" && (!model || !DEFAULT_VERTEX_TEXT.includes(model))) model = "gemini-3.8-flash";
   const record = lookup(s);
-  const base = feedbackInput(record, s);
+  const base = feedbackInput(record, s, db.sessions);
   const sig2 = signal || AbortSignal.timeout(18e4);
   let repair = "";
   for (let attempt = 0; attempt < 3; attempt++) {

@@ -11,8 +11,9 @@
   <link rel="stylesheet" href="studio.css">
 </head>
 <body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
   <aside>
-    <div class="brand"><span class="mark">∿</span><span>SCA</span></div>
+    <div class="brand"><span class="mark">∿</span><span>SCA Studio</span></div>
     <nav aria-label="Main navigation">
       <button data-nav="practice" class="selected" title="Practice room">
         <span class="nav-ico"><svg viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg></span>
@@ -44,72 +45,71 @@
     </div>
   </aside>
 
-  <main>
+  <main id="main-content" tabindex="-1">
     <div id="message" role="alert" hidden></div>
 
     <section id="practice">
       <header class="page-head" id="practiceHead">
         <div>
-          <div class="eyebrow">Practice room</div>
-          <h1 id="heading">Telephone consultation</h1>
+          <h1 id="heading" tabindex="-1">My practice</h1>
         </div>
+        <span class="exam-date" id="sprintCountdown">February 2027 sitting</span>
       </header>
-
       <div id="welcome">
-        <div id="sprintHero" class="panel sprint-hero">
-          <div class="sprint-top">
-            <div>
-              <div class="eyebrow" id="sprintWeekEyebrow">Feb 2027 Top 100 Study Plan</div>
-              <h2 class="sprint-next-title" id="sprintNextTitle">Ready for your next station.</h2>
-              <p class="sprint-next-focus" id="sprintNextFocus">Open your next planned station, use the 3-minute reading timer, then start your 12-minute timed consultation.</p>
+        <button id="resumeOpenBrief" class="resume-brief" hidden>Resume open station brief</button>
+        <div class="plan-grid">
+          <section id="sprintHero" class="next-case">
+            <span class="case-kicker" id="sprintWeekEyebrow">Best 100</span>
+            <h2 id="sprintNextTitle">Your next station</h2>
+            <p id="sprintNextFocus"></p>
+            <div class="case-actions">
+              <button class="primary btn-lg" id="startNextPlanBtn">Open station brief</button>
+              <button class="evidence-link" id="reviewEvidence" hidden>Review previous attempt</button>
             </div>
-            <span class="sprint-countdown" id="sprintCountdown">Feb 2027 Sitting</span>
-          </div>
-          <div class="sprint-progress-wrap">
-            <div class="sprint-progress-meta">
-              <span id="sprintProgressLabel">Active Sprint Progress</span>
-              <span id="sprintProgressCount">0 / 88</span>
-            </div>
-            <div class="sprint-bar"><div class="sprint-bar-fill" id="sprintBarFill" style="width:0%"></div></div>
-            <div class="meta" id="sprintPacingLine" style="margin-top:8px"></div>
-          </div>
-          <div class="actions">
-            <button class="primary btn-lg" id="startNextPlanBtn">Start Next Plan Station</button>
-            <button class="quiet" id="new">Random Unseen</button>
-            <select id="stationMode" aria-label="Station pool">
-              <option value="remote">All remote · Telephone &amp; Video</option>
-              <option value="telephone">Telephone only</option>
-            </select>
-          </div>
+          </section>
+          <section class="plan-progress">
+            <h2>Best 100 progress</h2>
+            <p class="progress-number" id="sprintProgressCount"></p>
+            <label for="assessedProgress">Training stations assessed</label>
+            <progress id="assessedProgress" value="0" max="88"></progress>
+            <p id="sprintPacingLine" class="meta"></p>
+            <button id="browsePlan">View my Best 100</button>
+          </section>
         </div>
         <div id="sprintPatterns" class="panel sprint-patterns" hidden>
           <div class="sprint-patterns-head">
-            <span class="eyebrow">Recurring RCGP patterns · last <span id="sprintPatternsWindow">12</span> stations</span>
-            <span class="sprint-patterns-hint">Your weekly Pattern Sprint</span>
+            <span class="eyebrow">Recurring feedback patterns · last <span id="sprintPatternsWindow">12</span> stations</span>
+            
           </div>
           <div class="sprint-pattern-chips" id="sprintPatternChips"></div>
         </div>
         <div class="sprint-quick-grid">
           <button type="button" class="sprint-mini-card" id="welcomeCmdBtn">
-            <strong>Quick Jump (Ctrl+K)</strong>
-            <span>Search all <span id="pool">—</span> <span id="poollabel">remote stations</span> instantly</span>
+            <strong>Find a station</strong>
+            <span>Search all <span id="pool">—</span> <span id="poollabel">remote stations</span></span>
           </button>
           <button type="button" class="sprint-mini-card" id="resumeLastBtn" hidden>
-            <strong>Resume Last Review</strong>
+            <strong>Latest feedback</strong>
             <span id="resumeLastMeta">Open your latest debrief &amp; AI tutor</span>
           </button>
           <button type="button" class="sprint-mini-card" id="welcomeRepeatBtn">
-            <strong>Repeat Queue</strong>
+            <strong>Repeat queue</strong>
             <span id="welcomeRepeatMeta">Review weak or safety-flagged stations</span>
           </button>
           <button type="button" class="sprint-mini-card" id="welcomeAudioBtn">
-            <strong>Audio Episodes</strong>
-            <span>Listen to your Forensic Upgrade podcasts</span>
+            <strong>Practice audio</strong>
+            <span>Listen to your saved episodes</span>
           </button>
         </div>
+        <details class="practice-options"><summary>Random practice</summary>
+          <div class="actions"><label for="stationMode">Station pool</label>
+          <select id="stationMode"><option value="remote">Telephone and video</option><option value="telephone">Telephone only</option></select>
+          <button id="new">Open random unseen station</button></div>
+        </details>
       </div>
 
       <div id="station" hidden>
+        <button type="button" class="back-to-plan" id="backToPlan" hidden>← My practice</button>
         <!-- Sticky Command & Timer Bar -->
         <div class="command-bar" id="stationBar">
           <div class="command-top">
@@ -158,11 +158,11 @@
 
         <!-- Two-Column Station Cockpit -->
         <!-- Mobile Live Segmented Tabs (< 820px) -->
-        <div class="mobile-live-tabs" id="mobileLiveTabs" role="tablist">
-          <button type="button" data-mltab="call" class="selected">Call</button>
-          <button type="button" data-mltab="notes">Notes</button>
+        <div class="mobile-live-tabs" id="mobileLiveTabs" role="group" aria-label="Station view">
+          <button type="button" data-mltab="call" class="selected">Station</button>
+          <button type="button" data-mltab="notes">Brief</button>
           <button type="button" data-mltab="photos" id="mobilePhotosTab" hidden>Photos <span id="mobilePhotosBadge" class="tab-badge"></span></button>
-          <button type="button" data-mltab="pad">Pad</button>
+          <button type="button" data-mltab="pad">My notes</button>
           <button type="button" data-mltab="guide">Guide</button>
         </div>
 
@@ -181,7 +181,7 @@
 
               <div class="actions start-primary-actions">
                 <button id="begin" class="primary btn-lg">Begin consultation</button>
-                <button type="button" id="preptimer">3:00 reading timer</button>
+                <button type="button" id="preptimer">Read brief · 3 min</button>
                 <button id="random">Random station</button>
                 <button id="endpaused" class="ctrl-danger" hidden>Finish saved station</button>
                 <button id="tosetup" class="quiet">Connection &amp; audio</button>
@@ -282,7 +282,7 @@
             <!-- Workspace Tabs: Transcript | Feedback | Tutor & Drill | Marking Scheme -->
             <div class="workspace-bar" id="workspaceBar" hidden>
               <button type="button" data-wtab="transcript" id="wtabTranscript" class="selected">Transcript <span id="turnBadge" class="tab-badge">0</span></button>
-              <button type="button" data-wtab="debrief" id="wtabDebrief">Feedback &amp; Audio</button>
+              <button type="button" data-wtab="debrief" id="wtabDebrief">Feedback</button>
               <button type="button" data-wtab="tutor" id="wtabTutor">AI Tutor &amp; Drill</button>
               <button type="button" data-wtab="scheme" id="wtabScheme">Scheme &amp; Actor</button>
             </div>
@@ -297,19 +297,19 @@
                 </div>
                 <div class="actions">
                   <button class="primary" id="mark">Generate feedback</button>
-                  <button type="button" id="openTutorBtn" class="tutor-cta">Ask Tutor / Voice Drill</button>
+                  <button type="button" id="openTutorBtn" class="tutor-cta">Practise with tutor</button>
                   <button id="replay">Replay station</button>
                   <button id="next">Next unseen station</button>
                 </div>
               </div>
-              <div class="actions debrief-tools">
+              <details class="review-tools"><summary>Audio and export options</summary><div class="actions debrief-tools">
                 <button type="button" id="copytranscript" class="quiet">Copy transcript</button>
                 <button type="button" id="copyreview" class="quiet">Copy full review</button>
                 <button id="mp3" class="quiet">Consultation MP3</button>
                 <button type="button" id="debriefEpisode" class="quiet">✨ Upgrade My Consult to Audio</button>
               </div>
               <p id="mp3status" role="status" class="meta"></p>
-              <audio id="mp3player" controls hidden></audio>
+              <audio id="mp3player" controls hidden></audio></details>
               <div id="reportLoading" class="report-loading" role="status" aria-live="polite" hidden>
                 <span class="spinner" aria-hidden="true"></span>
                 <div class="report-loading-body">
@@ -424,15 +424,15 @@
 
           <!-- Right Sticky Inspector Column: Tabbed Brief + Prep Notes + Handbook + Coach -->
           <div class="inspector-col">
-            <div class="inspector-tabs" id="inspectorTabs" role="tablist">
-              <button type="button" data-itab="notes" class="selected">Notes</button>
+            <div class="inspector-tabs" id="inspectorTabs" role="group" aria-label="Candidate resources">
+              <button type="button" data-itab="notes" class="selected">Candidate brief</button>
               <button type="button" data-itab="scratchpad">Scratchpad</button>
               <button type="button" data-itab="handbook">Handbook</button>
               <button type="button" data-itab="coach" id="itabCoach">Coach</button>
             </div>
             <details id="notes" class="card inspector-card" open>
               <summary>Doctor’s notes · Candidate record</summary>
-              <article id="brief"></article>
+              <article id="brief" tabindex="-1"></article>
             </details>
 
             <details id="scratchpad" class="card inspector-card" open>
@@ -501,23 +501,26 @@
       <div class="card">
         <div class="m3-search-pill">
           <span aria-hidden="true">🔍</span>
-          <input id="libsearch" autocomplete="off" placeholder="Search 750 stations by topic, patient, CEG, or #…">
+          <input id="libsearch" aria-label="Search cases by topic, patient or Best 100 rank" autocomplete="off" placeholder="Search by topic, patient or #plan rank">
           <button type="button" id="libSearchClear" class="m3-search-clear" hidden aria-label="Clear search">×</button>
         </div>
         <div id="libPlanChips" class="m3-chip-row" aria-label="Study plan filters" style="margin-top:8px">
-          <button type="button" class="m3-chip active" data-plan-chip="top100">Feb 2027 Top 100</button>
-          <button type="button" class="m3-chip" data-plan-chip="plan_w1">W1</button>
-          <button type="button" class="m3-chip" data-plan-chip="plan_w2">W2</button>
-          <button type="button" class="m3-chip" data-plan-chip="plan_w3">W3</button>
-          <button type="button" class="m3-chip" data-plan-chip="plan_w4">W4</button>
-          <button type="button" class="m3-chip" data-plan-chip="plan_w5">W5</button>
-          <button type="button" class="m3-chip" data-plan-chip="plan_w6">W6</button>
-          <button type="button" class="m3-chip" data-plan-chip="plan_w7">W7</button>
+          <button type="button" class="m3-chip active" data-plan-chip="top100">Best 100</button>
           <button type="button" class="m3-chip mock-chip" data-plan-chip="plan_mock">Mock (12)</button>
           <button type="button" class="m3-chip" data-plan-chip="repeat">Repeat Queue</button>
           <button type="button" class="m3-chip" data-plan-chip="starred">★ Starred</button>
           <button type="button" class="m3-chip" data-plan-chip="all">All 750</button>
         </div>
+        <details id="caseFilters" class="practice-options"><summary id="filterCaption">Filter and sort</summary>
+        <div aria-label="Study week" class="m3-chip-row">
+          <button type="button" class="m3-chip" data-plan-chip="plan_w1">Week 1</button>
+          <button type="button" class="m3-chip" data-plan-chip="plan_w2">Week 2</button>
+          <button type="button" class="m3-chip" data-plan-chip="plan_w3">Week 3</button>
+          <button type="button" class="m3-chip" data-plan-chip="plan_w4">Week 4</button>
+          <button type="button" class="m3-chip" data-plan-chip="plan_w5">Week 5</button>
+          <button type="button" class="m3-chip" data-plan-chip="plan_w6">Week 6</button>
+          <button type="button" class="m3-chip" data-plan-chip="plan_w7">Week 7</button>
+</div>
         <div id="libFacetChips" class="m3-chip-row" aria-label="Quick filters">
           <button type="button" class="m3-chip" data-facet="unseen">Unseen</button>
           <button type="button" class="m3-chip" data-facet="done">Completed</button>
@@ -528,7 +531,7 @@
           <button type="button" class="m3-chip" data-facet="custom">Custom</button>
         </div>
         <div class="lib-toolbar-meta">
-          <p id="libcount" class="meta" style="margin:0"></p>
+          
           <div class="lib-toolbar-selects">
             <select id="libSourceFilter" aria-label="Filter by source">
               <option value="all">All sources</option>
@@ -538,8 +541,8 @@
               <option value="custom">Custom</option>
             </select>
             <select id="libSort" aria-label="Sort stations">
-              <option value="auto">Sort: Auto</option>
-              <option value="plan">Plan order</option>
+              <option value="auto">Recommended order</option>
+              <option value="plan">Original plan rank</option>
               <option value="number">Station #</option>
               <option value="az">A–Z</option>
             </select>
@@ -549,13 +552,15 @@
             </select>
           </div>
         </div>
+        </details>
+        <div class="results-summary"><p id="libcount" class="meta"></p><button id="clearCaseFilters" hidden>Clear filters</button></div>
       </div>
 
       <!-- Guided 12-Station Cold Mock Runner Banner -->
       <div id="mockRunnerBanner" class="mock-banner" hidden>
         <div>
           <strong id="mockRunnerTitle">Cold Mock Rehearsal (0 / 12 done)</strong>
-          <p id="mockRunnerSub" class="meta">Exact sitting order: Slots 1–6 → 10-minute break → Slots 7–12 (9 Video + 3 Audio · all 12 CEGs).</p>
+          <p id="mockRunnerSub" class="meta">Slots 1–6, 10-minute break, then slots 7–12.</p>
         </div>
         <div class="actions" style="margin:0">
           <button type="button" id="mockStartNextBtn" class="primary">Start Slot 1</button>
@@ -565,7 +570,7 @@
 
       <div id="liblist"></div>
       <button type="button" id="libLoadMore" class="lib-load-more" hidden>Load more stations…</button>
-      <button type="button" id="libFabAdd" class="m3-fab" title="Add a new SCA case">+ Add case</button>
+      
     </section>
 
     <section id="episodes" hidden>
