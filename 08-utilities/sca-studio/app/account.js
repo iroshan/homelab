@@ -158,6 +158,17 @@ function adminPage(data){
     if(location.hash==='#mailbox')requestAnimationFrame(()=>box.scrollIntoView());
   }
   const invite=card('Invite a member');
+  if(data.access){
+    const {pending,checked}=data.access;
+    invite.append(el('p','Cloudflare access is managed automatically for invitations and active members. Original and manually added addresses are preserved.','meta'));
+    const status=pending?'Cloudflare sync pending. Studio will retry automatically.':
+      checked?'Cloudflare checked '+new Date(checked).toLocaleString('en-GB'):'Checking Cloudflare access…';
+    invite.append(el('p',status,pending?'error':'meta'),button('Sync Cloudflare now',async()=>{
+      const result=await request({action:'syncAccess'});
+      await openPage();
+      message(result.pending?'Cloudflare sync pending. Studio will retry automatically.':'Cloudflare membership verified.',result.pending);
+    }));
+  }
   const form=el('form');
   field(form,'Email address','email','email','off');
   submit(form,data.mail?'Send invitation':'Create private invitation link',async values=>{
@@ -181,9 +192,9 @@ function adminPage(data){
     const row=el('div','','person');
     row.append(el('span',pending.email+' · expires '+new Date(pending.expires).toLocaleDateString('en-GB'),'profile'),
       button('Revoke',async()=>{
-        await request({action:'cancelInvite',email:pending.email});
+        const result=await request({action:'cancelInvite',email:pending.email});
         await openPage();
-        message('Invitation revoked.');
+        message(result.pending?'Invitation revoked. Cloudflare removal pending.':'Invitation revoked.',result.pending);
       }));
     invite.append(row);
   }
@@ -203,9 +214,9 @@ function adminPage(data){
       limit.max=10000;
       const access=select(row,'Access',{active:'Active',suspended:'Suspended'},person.disabled?'suspended':'active');
       submit(row,'Save',async()=>{
-        await request({action:'manage',id:person.id,daily:Number(limit.value),plan:plan.value,disabled:access.value==='suspended'});
+        const result=await request({action:'manage',id:person.id,daily:Number(limit.value),plan:plan.value,disabled:access.value==='suspended'});
         await openPage();
-        message('Saved changes for '+person.username+'.');
+        message('Saved changes for '+person.username+'.'+(result.pending?' Cloudflare sync pending.':''),result.pending);
       });
     }
     people.append(row);

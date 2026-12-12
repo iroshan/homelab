@@ -22,7 +22,79 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 ));
 
 // studio/gateway.mjs
+var import_node_http2 = __toESM(require("node:http"), 1);
+
+// studio/membership.mjs
 var import_node_http = __toESM(require("node:http"), 1);
+function syncRequest(socketPath2, emails) {
+  return new Promise((resolve, reject) => {
+    const req = import_node_http.default.request({ socketPath: socketPath2, path: "/sync", method: "POST", signal: AbortSignal.timeout(3e4) }, (res) => {
+      res.resume();
+      if (res.statusCode === 204) resolve();
+      else reject(Error("Policy sync unavailable"));
+    });
+    req.on("error", reject);
+    req.end(JSON.stringify(emails));
+  });
+}
+function membership(db3, send) {
+  let tail = Promise.resolve(), pending = false, checked = null, retryAt = 0, nextExpiry = 0;
+  function serial(fn) {
+    const run = tail.then(fn);
+    tail = run.catch(() => {
+    });
+    return run;
+  }
+  async function refresh(extra) {
+    if (!send) return true;
+    try {
+      if (!db3.prepare("SELECT 1 FROM users WHERE id='owner'").get()) throw Error("Owner missing");
+      const members = db3.prepare("SELECT email FROM users WHERE id!='owner' AND disabled=0").all();
+      const invites = db3.prepare("SELECT email,expires FROM tokens WHERE purpose='invite' AND expires>?").all(Date.now());
+      const emails = new Set([...members, ...invites].map((row) => row.email));
+      if (extra) emails.add(extra);
+      await send([...emails]);
+      pending = false;
+      checked = Date.now();
+      nextExpiry = Math.min(...invites.map((row) => row.expires), checked + 15 * 6e4);
+      return true;
+    } catch {
+      pending = true;
+      retryAt = Date.now() + 6e4;
+      console.error("Cloudflare membership pending. Automatic retry scheduled.");
+      return false;
+    }
+  }
+  function due() {
+    return send && Date.now() >= (pending ? retryAt : nextExpiry);
+  }
+  return {
+    status: () => send ? { pending, checked } : void 0,
+    tick: () => due() ? serial(() => due() && refresh()) : Promise.resolve(),
+    run: (action, body, authorize, mutate) => serial(async () => {
+      authorize();
+      if (action === "syncAccess") return { pending: !await refresh() };
+      const restoring = action === "manage" && body.disabled === false && db3.prepare("SELECT email FROM users WHERE id=? AND id!='owner' AND disabled=1").get(body.id);
+      const extra = action === "invite" ? body.email : restoring?.email;
+      if (extra && !await refresh(extra)) {
+        throw Object.assign(Error("Cloudflare access could not be verified. No invitation or reactivation was issued. Please retry."), { public: true });
+      }
+      try {
+        authorize();
+        const result2 = await mutate();
+        if (send && extra) {
+          nextExpiry = Math.min(nextExpiry, Date.now() + 6e4);
+        } else if (send && !await refresh()) result2.pending = true;
+        return result2;
+      } catch (error) {
+        if (extra) await refresh();
+        throw error;
+      }
+    })
+  };
+}
+
+// studio/gateway.mjs
 var import_node_fs2 = __toESM(require("node:fs"), 1);
 var import_node_path2 = __toESM(require("node:path"), 1);
 var import_node_crypto2 = __toESM(require("node:crypto"), 1);
@@ -262,6 +334,12 @@ var local = ["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname);
 if (origin.protocol !== "https:" && !local) throw Error("Public Studio needs HTTPS.");
 var db2 = database();
 initialiseOwner();
+var socketPath = process.env.STUDIO_ACCESS_SOCKET;
+var access = membership(db2, socketPath ? (emails) => syncRequest(socketPath, emails) : null);
+if (socketPath) {
+  access.tick();
+  setInterval(() => access.tick(), 15e3).unref();
+}
 var workers = /* @__PURE__ */ new Map();
 var connections = /* @__PURE__ */ new Map();
 var attempts = /* @__PURE__ */ new Map();
@@ -366,6 +444,7 @@ function dashboard(user) {
   const details = { info, submissions, mail: mailEnabled() };
   if (user.id !== "owner") return details;
   details.mailbox = mailbox();
+  details.access = access.status();
   details.people = db2.prepare("SELECT id,username,email,plan,verified,disabled,daily FROM users ORDER BY username").all().map((person) => {
     let completed = 0, estimated = 0;
     const journal = import_node_path2.default.join(accountDir(person.id), "practice.json");
@@ -450,26 +529,34 @@ async function accountAction(req, res, user) {
     throttle("mailbox", 5, 6e5);
     return configureMailbox(body.mailboxPassword, () => session(req)?.digest === user.digest);
   }
-  if (action === "invite" || action === "cancelInvite") {
-    const email = emailAddress(body.email);
-    if (action === "cancelInvite") {
-      db2.prepare("DELETE FROM tokens WHERE purpose='invite' AND email=?").run(email);
-      return { cancelled: true };
-    }
-    requireValid(!db2.prepare("SELECT 1 FROM users WHERE email=?").get(email), "This email already has an account.");
-    return deliver("invite", email, origin.origin);
-  }
-  if (action === "manage") {
-    const { id, daily, plan, disabled } = body;
-    requireValid(id !== "owner" && ["free", "premium"].includes(plan) && typeof disabled === "boolean" && Number.isInteger(daily) && daily >= 0 && daily <= 1e4, "Check the account and daily request limit.");
-    const changed = db2.prepare("UPDATE users SET daily=?,plan=?,disabled=? WHERE id=?").run(daily, plan, Number(disabled), id);
-    requireValid(changed.changes === 1, "Unknown account.");
-    if (disabled) {
-      revoke(id);
-      db2.prepare("DELETE FROM tokens WHERE purpose='reset' AND email=(SELECT email FROM users WHERE id=?)").run(id);
-      workers.get(id)?.child.kill();
-    }
-    return { saved: true };
+  if (["invite", "cancelInvite", "manage", "syncAccess"].includes(action)) {
+    if (action === "manage") {
+      const { id, daily, plan, disabled } = body;
+      requireValid(typeof id === "string" && id !== "owner" && ["free", "premium"].includes(plan) && typeof disabled === "boolean" && Number.isInteger(daily) && daily >= 0 && daily <= 1e4, "Check the account and daily request limit.");
+    } else if (action === "syncAccess") {
+      requireValid(socketPath, "Automatic access is not configured.");
+      throttle("access", 6, 6e4);
+    } else body.email = emailAddress(body.email);
+    const authorize = () => {
+      requireValid(session(req)?.digest === user.digest, "Sign in again.");
+      if (action === "invite") requireValid(!db2.prepare("SELECT 1 FROM users WHERE email=?").get(body.email), "This email already has an account.");
+    };
+    return access.run(action, body, authorize, async () => {
+      if (action === "invite") return deliver("invite", body.email, origin.origin);
+      if (action === "cancelInvite") {
+        db2.prepare("DELETE FROM tokens WHERE purpose='invite' AND email=?").run(body.email);
+        return { cancelled: true };
+      }
+      const { id, daily, plan, disabled } = body;
+      const changed = db2.prepare("UPDATE users SET daily=?,plan=?,disabled=? WHERE id=?").run(daily, plan, Number(disabled), id);
+      requireValid(changed.changes === 1, "Unknown account.");
+      if (disabled) {
+        revoke(id);
+        db2.prepare("DELETE FROM tokens WHERE purpose='reset' AND email=(SELECT email FROM users WHERE id=?)").run(id);
+        workers.get(id)?.child.kill();
+      }
+      return { saved: true };
+    });
   }
   if (action === "moderate") {
     const row = db2.prepare("SELECT * FROM submissions WHERE id=? AND status='pending'").get(body.id);
@@ -537,7 +624,7 @@ async function route(req, res) {
   if (url.pathname === "/api/events" && url.searchParams.get("account") !== user.id) return res.writeHead(204).end();
   const port = await workerFor(user.id);
   if (session(req)?.digest !== user.digest) return res.writeHead(401).end();
-  const outgoing = import_node_http.default.request(proxyOptions(req, port), (incoming) => {
+  const outgoing = import_node_http2.default.request(proxyOptions(req, port), (incoming) => {
     const headers = { ...incoming.headers, "cache-control": "private, no-store" };
     delete headers.connection;
     res.writeHead(incoming.statusCode, headers);
@@ -551,7 +638,7 @@ async function route(req, res) {
   });
   req.pipe(outgoing);
 }
-var server = import_node_http.default.createServer((req, res) => route(req, res).catch((error) => fail(res, error)));
+var server = import_node_http2.default.createServer((req, res) => route(req, res).catch((error) => fail(res, error)));
 server.on("upgrade", async (req, socket, head) => {
   socket.on("error", () => socket.destroy());
   try {
@@ -561,7 +648,7 @@ server.on("upgrade", async (req, socket, head) => {
     const port = await workerFor(user.id);
     if (session(req)?.digest !== user.digest) return socket.destroy();
     track(socket, user);
-    const outgoing = import_node_http.default.request(proxyOptions(req, port, true));
+    const outgoing = import_node_http2.default.request(proxyOptions(req, port, true));
     outgoing.once("upgrade", (reply, peer, rest) => {
       if (socket.destroyed) return peer.destroy();
       socket.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + reply.headers["sec-websocket-accept"] + "\r\n\r\n");
