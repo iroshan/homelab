@@ -398,7 +398,8 @@ async function accountAction(req, res, user) {
   const action = body.action;
   if (["signin", "redeem", "forgot", "verify"].includes(action)) {
     throttle("public", 80, 6e4);
-    throttle("login:" + String(body.login || body.email || action).trim().toLowerCase(), 10, 6e5);
+    const bucket = action === "signin" || action === "forgot" ? String((action === "signin" ? body.login : body.email) ?? "").trim().toLowerCase() : String(body.token ?? "");
+    throttle(action + ":" + import_node_crypto2.default.createHash("sha256").update(bucket).digest("hex"), 10, 6e5);
     if (action === "forgot") {
       const email = emailAddress(body.email);
       requireValid(mailEnabled(), "Email recovery is awaiting SMTP setup. Contact the administrator.");

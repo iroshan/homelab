@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { capacityDelay } from './vertex-retry.mjs';
 import { loadBank, parseCaseMarkdown, markingSchedule } from './core.mjs';
 
 const CASES_DIR = process.env.CASES_DIR || '/cases';
@@ -20,7 +21,8 @@ const argVal = (name, def = null) => {
 const DRY_RUN = flag('--dry-run');
 const FORCE = flag('--force');
 const LIMIT = Number(argVal('--limit', '0')) || 0;
-const CONCURRENCY = Math.max(1, Math.min(4, Number(argVal('--concurrency', '2')) || 2));
+const CONCURRENCY = Math.max(1, Math.min(4, Number(argVal('--concurrency', '1')) || 1));
+const RETRY_FAILED = flag('--retry-failed');
 const ONLY_PATTERN = argVal('--only', '');
 
 function log(msg) {
@@ -103,7 +105,7 @@ async function callVertexPro(sa, systemInstruction, userPrompt) {
     },
   };
   for (let attempt = 1; attempt <= 6; attempt++) {
-    const token = await getVertexToken(sa, attempt > 1);
+    const token = await getVertexToken(sa);
     let res;
     try {
       res = await fetch(url, {
@@ -136,7 +138,10 @@ async function callVertexPro(sa, systemInstruction, userPrompt) {
     }
     if ((res.status === 429 || res.status >= 500) && attempt < 6) {
       const errTxt = await res.text().catch(() => '');
-      const waitMs = Math.min(90000, 5000 * attempt * attempt + Math.floor(Math.random() * 2000));
+      const waitMs = [429,503].includes(res.status)
+        ? capacityDelay(res.status,errTxt,res.headers.get('retry-after'),attempt-1)
+        : Math.min(90000,5000*attempt*attempt+Math.floor(Math.random()*2000));
+      if(waitMs===null)throw Error('Vertex capacity unavailable. Deferring until a later run.');
       log(`Retry ${attempt}/5 (${res.status}) sleeping ${Math.round(waitMs / 1000)}s: ${errTxt.slice(0, 120)}`);
       await new Promise(r => setTimeout(r, waitMs));
       continue;
@@ -350,7 +355,8 @@ async function processOne(sa, entry) {
   }
 
   const userPrompt = buildUserPrompt(origParsed, origRaw);
-  let candidate = unwrapMarkdown(await callVertexPro(sa, SYSTEM_PROMPT, userPrompt));
+  const instructions = SYSTEM_PROMPT + '\nDistinguish the caller from the patient. Preserve both identities, roles and genders. In the Role Summary identify the speaker before describing anyone else. Use the supplied caller gender only for the speaking role. Do not change the patient record to match a proxy.';
+  let candidate = unwrapMarkdown(await callVertexPro(sa, instructions, userPrompt));
   let check = validateUpgraded(entry.file, origParsed, origRaw, candidate);
 
   if (!check.ok) {
@@ -366,7 +372,7 @@ async function processOne(sa, entry) {
       '',
       'Fix EVERY validation error listed above and return the complete corrected Markdown document only.',
     ].join('\n');
-    candidate = unwrapMarkdown(await callVertexPro(sa, SYSTEM_PROMPT, repairPrompt));
+    candidate = unwrapMarkdown(await callVertexPro(sa, instructions, repairPrompt));
     check = validateUpgraded(entry.file, origParsed, origRaw, candidate);
   }
 
@@ -393,6 +399,7 @@ async function main() {
   state.project = sa.project_id;
 
   let targets = bank.filter(c => {
+    if (RETRY_FAILED && state.items[c.file]?.status !== 'failed') return false;
     if (ONLY_PATTERN) {
       const pats = ONLY_PATTERN.split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
       if (pats.length && !pats.some(p => c.file.toLowerCase().includes(p))) return false;
@@ -425,6 +432,7 @@ async function main() {
   const worker = async wid => {
     while (idx < targets.length) {
       const entry = targets[idx++];
+      log('[W'+wid+'] Starting '+idx+'/'+targets.length+' (case '+entry.number+')');
       try {
         const res = await processOne(sa, entry);
         ok++;

@@ -22,7 +22,7 @@ const FEMALE_NAMES = new Set([
   'wendy','diane','angela','deborah','sandra','sally','anne','maria','sophia','grace','zoe','maya','leila'
 ]);
 const MALE_NAMES = new Set([
-  'ben','benjamin','roger','james','peter','josh','joshua','mark','gareth','flavio','david','john','michael',
+  'ben','benjamin','roger','james','peter','josh','joshua','mark','gareth','flavio','david','john','michael','gerald',
   'stanley','eric','adewale','jason','mike','nathaniel','daniel','simon','jeffrey','ethan','joseph','fabio',
   'paul','andrew','richard','thomas','tom','william','robert','george','harry','jack','oliver','charlie',
   'henry','edward','charles','arthur','frederick','samuel','sam','matthew','matt','luke','adam','alex',
@@ -41,7 +41,15 @@ function callerInfo(brief, actor, number) {
   const mName = rawSummary.match(/\b(?:father|mother|mum|dad|carer|nurse):\s*([A-Z][a-z]+(?: [A-Z][a-z]+)?)/i)
     || rawSummary.match(/\byou are (?:(?:mr|mrs|ms|miss|dr)\.?\s+)?([A-Z][a-z]+(?: [A-Z][a-z]+)?)(?!['’]s\b)/i)
     || rawSummary.match(/\bnamed ([A-Z][a-z]+(?: [A-Z][a-z]+)?)/i);
-  const candidate = mName?.[1]?.trim() || '';
+  const fieldName = text => text.match(/^\*{0,2}(?:Name|Actor|Speaking with):\*{0,2}[ \t]*([^,\n(]{2,60})/im)?.[1]?.trim();
+  const speaker = brief.match(/^\*{0,2}Speaking with:\*{0,2}[ \t]*([^\n]+)/im)?.[1] || '';
+  const actorHead = actor.split(/^### Opening/im)[0];
+  const actorName = fieldName(actorHead);
+  const speakerName=fieldName('Speaking with: '+speaker);
+  // A hyphen is part of the speaker's name (e.g. Al-Hassan), not a field separator.
+  const matchedName=mName?.[1]?.trim();
+  const suffix=mName && rawSummary.slice(mName.index+mName[0].length).match(/^(?:[-‑][\p{L}]+)+/u)?.[0];
+  const candidate = actorName || (matchedName && matchedName+(suffix||'')) || speakerName || '';
   const callerName = (candidate && /^[A-Z]/.test(candidate) && !/^(?:A|An|The|Hard|Alone|Speaking|Calling|Feeling|Worried|Anxious|Mr|Mrs|Ms|Miss|Dr|This|In|On)\b/.test(candidate))
     ? candidate
     : briefName;
@@ -53,7 +61,19 @@ function callerInfo(brief, actor, number) {
   const explicitMale = /\b(?:man|gentleman|father|dad|male|husband|boy|mr)\b/.test(callerClause)
     || /\bas [a-z’']+s (?:father|dad)\b|\bas the father of\b/.test(summary)
     || /\((?:dad|father|husband|son)\b/.test(openingHead);
-  let gender = explicitFemale && !explicitMale ? 'f' : explicitMale && !explicitFemale ? 'm' : null;
+  // The record can describe a child or relative. Prefer the actor's own fields and
+  // relationship, and ignore references to the patient's gender later in the story.
+  const actorGender = actorHead.match(/^\*{0,2}(?:Caller gender|Gender|Sex):\*{0,2}[ \t]*(female|male)\b/im)?.[1]?.toLowerCase();
+  const role = summary.match(/\byou are (?:mrs?\.? |ms |miss |dr )?[\p{L}’'-]+(?: [\p{L}’'-]+){0,2},\s*(?:(?:aged )?\d{1,2},\s*)?(?:the |a |an |his |her )?(?:\d{1,2}[-‑ ]year[-‑ ]old )?(mother|mum|wife|sister|daughter|female|woman|father|dad|husband|brother|son|male|man)\b/u)?.[1]
+    || speaker.toLowerCase().match(/^(?:mother|mum|father|dad)\b/)?.[0]
+    || speaker.toLowerCase().split('(')[0].match(/^[^,]+,(?:\s*\d+,)?\s*(?:his|her|their|the|patient's|patient’s) (mother|mum|wife|sister|daughter|father|dad|husband|brother|son)\b/)?.[1];
+  const proxy = Boolean(speaker && speakerName!==briefName || callerName && briefName && callerName.toLowerCase()!==briefName.toLowerCase() &&
+    /\b(?:about your|on behalf of|as the carer|only voice|speaking alone|registrar|proxy|calling about|your (?:son|daughter|husband|wife))\b/i.test(summary));
+  const ageGender = brief.match(/^\*{0,2}Age:\*{0,2}[^\n]{0,45}?\b(male|female)\b/im)?.[1]?.toLowerCase();
+  let gender = actorGender?.[0] || (role ? (/^(?:mother|mum|wife|sister|daughter|female|woman)$/.test(role)?'f':'m') : null);
+  if (!gender && proxy && (FEMALE_NAMES.has(first)||MALE_NAMES.has(first))) gender=FEMALE_NAMES.has(first)?'f':'m';
+  if (!gender && !proxy && briefName && callerName===briefName && (speakerName===briefName || !explicitMale&&!explicitFemale)) gender=briefGender[0]||ageGender?.[0];
+  if (!gender) gender=explicitFemale && !explicitMale ? 'f' : explicitMale && !explicitFemale ? 'm' : null;
   if (!gender) {
     if (briefGender === 'female') gender = 'f';
     else if (briefGender === 'male') gender = 'm';

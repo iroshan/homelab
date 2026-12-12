@@ -1641,6 +1641,29 @@ var require_proper_lockfile = __commonJS({
 // studio/server.mjs
 var import_node_http2 = __toESM(require("node:http"), 1);
 
+// scripts/vertex-retry.mjs
+var import_promises = require("node:timers/promises");
+function capacityDelay(status, body, retryAfter, attempt) {
+  if (![429, 503].includes(status) || /per[\s_-]*day|daily quota|limit:\s*0\b/i.test(body)) return null;
+  const hint = String(retryAfter || "").trim();
+  const serverMs = /^\d+(\.\d+)?$/.test(hint) ? Number(hint) * 1e3 : Date.parse(hint) - Date.now();
+  const detailMs = Number(body.match(/"retryDelay"\s*:\s*"([\d.]+)s"/)?.[1] || 0) * 1e3;
+  const ms = Math.max(serverMs || 0, detailMs, Math.min(9e4, 1e4 * 2 ** attempt));
+  return ms > 18e4 ? null : Math.ceil(ms + Math.random() * 3e3);
+}
+async function retryBackground(send, signal, log, sleep2 = import_promises.setTimeout) {
+  for (let n = 0; ; n++) {
+    signal?.throwIfAborted();
+    const res = await send();
+    if (n === 3 || ![429, 503].includes(res.status)) return res;
+    const wait = capacityDelay(res.status, await res.clone().text(), res.headers.get("retry-after"), n);
+    if (wait === null) return res;
+    await res.body?.cancel();
+    log?.("Vertex " + res.status + " \xB7 retry " + (n + 1) + "/3 in " + Math.ceil(wait / 1e3) + "s");
+    await sleep2(wait, void 0, { signal });
+  }
+}
+
 // studio/accounts.mjs
 var import_node_fs = __toESM(require("node:fs"), 1);
 var import_node_path = __toESM(require("node:path"), 1);
@@ -1892,7 +1915,7 @@ async function listModels(accessToken, signal) {
 var import_node_crypto2 = require("node:crypto");
 var import_node_http = require("node:http");
 var import_node_child_process = require("node:child_process");
-var import_promises = require("node:timers/promises");
+var import_promises2 = require("node:timers/promises");
 
 // chatgpt-devkit/node_modules/jose/dist/webapi/lib/buffer_utils.js
 var encoder = new TextEncoder();
@@ -2945,7 +2968,7 @@ async function revokeConnection(connection) {
       retryable = error instanceof ChatGPTError && error.code === "network_error";
     }
     if (!retryable || attempt === 1) break;
-    await (0, import_promises.setTimeout)(300);
+    await (0, import_promises2.setTimeout)(300);
   }
   throw revocationFailed();
 }
@@ -15196,8 +15219,8 @@ _AgentSessionStream_iterate = async function* _AgentSessionStream_iterate2() {
   try {
     await __classPrivateFieldGet(this, _AgentSessionStream_sessions, "f").events.create(__classPrivateFieldGet(this, _AgentSessionStream_sessionID, "f"), { events: [result], "Idempotency-Key": key }, options);
   } catch (error) {
-    const delay3 = [100, 300, 600][attempt];
-    if (delay3 === void 0 || !(error instanceof BadRequestError) || error.code !== "invalid_request_error" || !error.error || !("message" in error.error) || error.error.message !== `Unknown pending tool call: ${result.call_id}`) {
+    const delay4 = [100, 300, 600][attempt];
+    if (delay4 === void 0 || !(error instanceof BadRequestError) || error.code !== "invalid_request_error" || !error.error || !("message" in error.error) || error.error.message !== `Unknown pending tool call: ${result.call_id}`) {
       throw error;
     }
     let timer;
@@ -15205,7 +15228,7 @@ _AgentSessionStream_iterate = async function* _AgentSessionStream_iterate2() {
       await __classPrivateFieldGet(this, _AgentSessionStream_instances, "m", _AgentSessionStream_wait).call(this, () => (
         // oxlint-disable-next-line promise/avoid-new -- Own the registration timer so cancellation clears it promptly.
         new Promise((resolve) => {
-          timer = setTimeout(resolve, delay3);
+          timer = setTimeout(resolve, delay4);
         })
       ));
     } finally {
@@ -24370,10 +24393,10 @@ async function streamResponse(accessToken, options, signal) {
 
 // chatgpt-devkit/packages/local/src/storage.ts
 var import_node_fs2 = require("node:fs");
-var import_promises2 = require("node:fs/promises");
+var import_promises3 = require("node:fs/promises");
 var import_node_path2 = require("node:path");
 var import_node_crypto3 = require("node:crypto");
-var import_promises3 = require("node:timers/promises");
+var import_promises4 = require("node:timers/promises");
 var import_proper_lockfile = __toESM(require_proper_lockfile(), 1);
 var import_node_async_hooks = require("node:async_hooks");
 var MAX_FILE_BYTES = 2 * 1024 * 1024;
@@ -24438,14 +24461,14 @@ var ConnectionStore = class {
     this.#hostFilename = (0, import_node_path2.join)(directory, "chatgpt-host.json");
   }
   async #prepare() {
-    await (0, import_promises2.mkdir)(this.directory, { recursive: true, mode: 448 });
-    const info = await (0, import_promises2.lstat)(this.directory);
+    await (0, import_promises3.mkdir)(this.directory, { recursive: true, mode: 448 });
+    const info = await (0, import_promises3.lstat)(this.directory);
     if (!info.isDirectory() || info.isSymbolicLink()) {
       throw new ChatGPTError("storage_unsafe", "ChatGPT storage must be a private directory, not a symbolic link.");
     }
     if (process.platform !== "win32") {
       if (process.getuid && info.uid !== process.getuid()) throw new ChatGPTError("storage_unsafe", "ChatGPT storage must belong to the current user.");
-      await (0, import_promises2.chmod)(this.directory, 448);
+      await (0, import_promises3.chmod)(this.directory, 448);
     }
   }
   async withLock(operation, signal) {
@@ -24472,7 +24495,7 @@ var ConnectionStore = class {
           if (Date.now() - started > 45e3) {
             throw new ChatGPTError("storage_busy", "Another app process is updating this ChatGPT connection. Try again shortly.", true);
           }
-          await (0, import_promises3.setTimeout)(100, void 0, signal ? { signal } : {});
+          await (0, import_promises4.setTimeout)(100, void 0, signal ? { signal } : {});
         }
       }
       signal?.throwIfAborted();
@@ -24509,7 +24532,7 @@ var ConnectionStore = class {
     this.#assertLocked();
     try {
       const noFollow = process.platform === "win32" ? 0 : import_node_fs2.constants.O_NOFOLLOW;
-      const file = await (0, import_promises2.open)(filename, import_node_fs2.constants.O_RDONLY | noFollow);
+      const file = await (0, import_promises3.open)(filename, import_node_fs2.constants.O_RDONLY | noFollow);
       try {
         const info = await file.stat();
         if (!info.isFile() || info.size > MAX_FILE_BYTES || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) {
@@ -24608,7 +24631,7 @@ var ConnectionStore = class {
     }
     const temporary = (0, import_node_path2.join)(this.directory, `.chatgpt-auth.${(0, import_node_crypto3.randomUUID)()}.tmp`);
     try {
-      const file = await (0, import_promises2.open)(temporary, "wx", 384);
+      const file = await (0, import_promises3.open)(temporary, "wx", 384);
       try {
         await file.writeFile(serialized);
         await file.sync();
@@ -24616,9 +24639,9 @@ var ConnectionStore = class {
         await file.close();
       }
       this.#assertLocked();
-      await (0, import_promises2.rename)(temporary, filename);
+      await (0, import_promises3.rename)(temporary, filename);
       if (process.platform !== "win32") {
-        const directory = await (0, import_promises2.open)(this.directory, "r");
+        const directory = await (0, import_promises3.open)(this.directory, "r");
         try {
           await directory.sync();
         } finally {
@@ -24626,7 +24649,7 @@ var ConnectionStore = class {
         }
       }
     } finally {
-      await (0, import_promises2.rm)(temporary, { force: true });
+      await (0, import_promises3.rm)(temporary, { force: true });
     }
   }
 };
@@ -25054,6 +25077,7 @@ var MALE_NAMES = /* @__PURE__ */ new Set([
   "david",
   "john",
   "michael",
+  "gerald",
   "stanley",
   "eric",
   "adewale",
@@ -25126,13 +25150,27 @@ function callerInfo(brief, actor, number) {
   const briefGender = (brief.match(/^\*{0,2}(?:Gender|Sex):\*{0,2}[ \t]*(female|male)\b/im)?.[1] || actor.match(/^\*{0,2}(?:Gender|Sex):\*{0,2}[ \t]*(female|male)\b/im)?.[1] || "").toLowerCase();
   const callerClause = (summary + " " + openingHead).split(/\b(?:about your|calling (?:the gp )?(?:about|regarding|to discuss)|discussing your|regarding your|as the carer for|as [a-z’']+s (?:mother|mum|father|dad)|without [a-z]+ present)\b/i)[0];
   const mName = rawSummary.match(/\b(?:father|mother|mum|dad|carer|nurse):\s*([A-Z][a-z]+(?: [A-Z][a-z]+)?)/i) || rawSummary.match(/\byou are (?:(?:mr|mrs|ms|miss|dr)\.?\s+)?([A-Z][a-z]+(?: [A-Z][a-z]+)?)(?!['’]s\b)/i) || rawSummary.match(/\bnamed ([A-Z][a-z]+(?: [A-Z][a-z]+)?)/i);
-  const candidate = mName?.[1]?.trim() || "";
+  const fieldName = (text) => text.match(/^\*{0,2}(?:Name|Actor|Speaking with):\*{0,2}[ \t]*([^,\n(]{2,60})/im)?.[1]?.trim();
+  const speaker = brief.match(/^\*{0,2}Speaking with:\*{0,2}[ \t]*([^\n]+)/im)?.[1] || "";
+  const actorHead = actor.split(/^### Opening/im)[0];
+  const actorName = fieldName(actorHead);
+  const speakerName = fieldName("Speaking with: " + speaker);
+  const matchedName = mName?.[1]?.trim();
+  const suffix = mName && rawSummary.slice(mName.index + mName[0].length).match(/^(?:[-‑][\p{L}]+)+/u)?.[0];
+  const candidate = actorName || matchedName && matchedName + (suffix || "") || speakerName || "";
   const callerName = candidate && /^[A-Z]/.test(candidate) && !/^(?:A|An|The|Hard|Alone|Speaking|Calling|Feeling|Worried|Anxious|Mr|Mrs|Ms|Miss|Dr|This|In|On)\b/.test(candidate) ? candidate : briefName;
   const callerAge = Number(callerClause.match(/\b(\d{2})\s*(?:-|\u2011)?\s*year(?:-|\u2011)?old\b|\baged\s+(\d{2})\b|,\s*(\d{2}),/)?.slice(1).find(Boolean) || briefAge || 40);
   const first = (callerName.split(/\s+/)[0] || "").replace(/[^a-z]/gi, "").toLowerCase();
   const explicitFemale = /\b(?:woman|lady|mother|mum|female|wife|girl|mrs|ms|miss)\b/.test(callerClause) || /\bas [a-z’']+s (?:mother|mum)\b/.test(summary) || /\((?:mum|mother|wife|daughter)\b/.test(openingHead);
   const explicitMale = /\b(?:man|gentleman|father|dad|male|husband|boy|mr)\b/.test(callerClause) || /\bas [a-z’']+s (?:father|dad)\b|\bas the father of\b/.test(summary) || /\((?:dad|father|husband|son)\b/.test(openingHead);
-  let gender = explicitFemale && !explicitMale ? "f" : explicitMale && !explicitFemale ? "m" : null;
+  const actorGender = actorHead.match(/^\*{0,2}(?:Caller gender|Gender|Sex):\*{0,2}[ \t]*(female|male)\b/im)?.[1]?.toLowerCase();
+  const role = summary.match(/\byou are (?:mrs?\.? |ms |miss |dr )?[\p{L}’'-]+(?: [\p{L}’'-]+){0,2},\s*(?:(?:aged )?\d{1,2},\s*)?(?:the |a |an |his |her )?(?:\d{1,2}[-‑ ]year[-‑ ]old )?(mother|mum|wife|sister|daughter|female|woman|father|dad|husband|brother|son|male|man)\b/u)?.[1] || speaker.toLowerCase().match(/^(?:mother|mum|father|dad)\b/)?.[0] || speaker.toLowerCase().split("(")[0].match(/^[^,]+,(?:\s*\d+,)?\s*(?:his|her|their|the|patient's|patient’s) (mother|mum|wife|sister|daughter|father|dad|husband|brother|son)\b/)?.[1];
+  const proxy = Boolean(speaker && speakerName !== briefName || callerName && briefName && callerName.toLowerCase() !== briefName.toLowerCase() && /\b(?:about your|on behalf of|as the carer|only voice|speaking alone|registrar|proxy|calling about|your (?:son|daughter|husband|wife))\b/i.test(summary));
+  const ageGender = brief.match(/^\*{0,2}Age:\*{0,2}[^\n]{0,45}?\b(male|female)\b/im)?.[1]?.toLowerCase();
+  let gender = actorGender?.[0] || (role ? /^(?:mother|mum|wife|sister|daughter|female|woman)$/.test(role) ? "f" : "m" : null);
+  if (!gender && proxy && (FEMALE_NAMES.has(first) || MALE_NAMES.has(first))) gender = FEMALE_NAMES.has(first) ? "f" : "m";
+  if (!gender && !proxy && briefName && callerName === briefName && (speakerName === briefName || !explicitMale && !explicitFemale)) gender = briefGender[0] || ageGender?.[0];
+  if (!gender) gender = explicitFemale && !explicitMale ? "f" : explicitMale && !explicitFemale ? "m" : null;
   if (!gender) {
     if (briefGender === "female") gender = "f";
     else if (briefGender === "male") gender = "m";
@@ -26566,6 +26604,9 @@ var ConsultRecordings = class {
     }
     return this.parts(s).length ? "pending" : "transcript";
   }
+  incomplete(s) {
+    return Boolean(s.audioIncomplete || import_node_fs4.default.existsSync(import_node_path6.default.join(this.directory(s), ".partial-audio")));
+  }
   export(s) {
     if (this.exports.has(s.id)) return this.exports.get(s.id);
     const existing = this.status(s);
@@ -26603,12 +26644,6 @@ var ConsultRecordings = class {
     });
     const job = runEncoder(segments, output).catch((err) => {
       if (segments.length && /No consultation audio was available|InvalidDataError|EOFError/i.test(err.message)) {
-        for (const file of segments) {
-          try {
-            import_node_fs4.default.unlinkSync(file);
-          } catch {
-          }
-        }
         if (turns.length) return runEncoder([], this.output(s, true));
       }
       throw err;
@@ -28837,9 +28872,9 @@ async function retryOperation(op, label, signal, log, { attempts = 5, initialDel
       }
       if (attempt === attempts) throw err;
       const backoff = Math.min(9e4, initialDelayMs * Math.pow(2, attempt - 1));
-      const delay3 = Math.max(backoff, parseRetryDelayMs(err)) + Math.random() * 1200;
-      log?.(`${label}: ${err.status ? `HTTP ${err.status}` : err.message}; retrying ${attempt + 1}/${attempts} in ${(delay3 / 1e3).toFixed(1)}s`);
-      await sleepAbortable(delay3, signal);
+      const delay4 = Math.max(backoff, parseRetryDelayMs(err)) + Math.random() * 1200;
+      log?.(`${label}: ${err.status ? `HTTP ${err.status}` : err.message}; retrying ${attempt + 1}/${attempts} in ${(delay4 / 1e3).toFixed(1)}s`);
+      await sleepAbortable(delay4, signal);
     }
   }
 }
@@ -30235,7 +30270,7 @@ function visible(s, episodeBySession = {}) {
     protectPlayback: typeof s.protectPlayback === "boolean" ? s.protectPlayback : null,
     prepNote: s.prepNote || "",
     recordAudio: s.recordAudio === true,
-    audioIncomplete: !!s.audioIncomplete,
+    audioIncomplete: s.stage === "ended" ? recordings.incomplete(s) : !!s.audioIncomplete,
     audioStatus: s.stage === "ended" ? recordings.status(s) : null,
     dispatchTimes: (s.voiceEvents || []).filter((e) => e.event === "model-dispatch").map((e) => e.ms),
     lastVoiceTurnId: Math.max(0, ...s.turns.map((t) => t.turnId || 0), ...(s.voiceEvents || []).map((e) => e.turnId || 0), ...(s.turnTimings || []).map((t) => t.turnId || 0)),
@@ -30626,7 +30661,7 @@ async function vertexGenerateText(model, opts, signal, tuning = {}) {
   const action = opts.onDelta ? "streamGenerateContent?alt=sse" : "generateContent";
   const loc = vertexLocation();
   const timeoutMs = Number.isFinite(tuning.timeoutMs) ? tuning.timeoutMs : 18e4;
-  const sendReq = async (forceRefresh = false) => {
+  const attempt = async (forceRefresh = false) => {
     if (keys.vertexSA) {
       const token = await getVertexAccessToken(keys.vertexSA, forceRefresh);
       const url = `https://aiplatform.googleapis.com/v1/projects/${encodeURIComponent(keys.vertexSA.project_id)}/locations/global/publishers/google/models/${encodeURIComponent(cleanModel)}:${action}`;
@@ -30649,6 +30684,7 @@ async function vertexGenerateText(model, opts, signal, tuning = {}) {
     }
     throw Error("Upload a GCP Service Account JSON or Vertex AI API key in Connection & audio first.");
   };
+  const sendReq = (force) => tuning.background && !opts.onDelta ? retryBackground(() => attempt(force), signal, pushQueueLog) : attempt(force);
   let res = await sendReq(false);
   if (res.status === 401 && keys.vertexSA) res = await sendReq(true);
   if (res.status === 400 && (body.generationConfig?.thinkingConfig || body.generationConfig?.responseSchema || body.tools)) {
@@ -32299,7 +32335,8 @@ async function callEpisodeAI(prompt, providerPref, signal, opts = {}) {
         googleSearch: opts.json ? false : true,
         json: !!opts.json,
         responseSchema: opts.responseSchema || null,
-        timeoutMs: 24e4
+        timeoutMs: 24e4,
+        background: true
       }),
       provider: "vertex",
       model: "gemini-3.1-pro-preview"
@@ -32406,7 +32443,7 @@ async function ensureSessionDebrief(s, signal = null) {
     let raw = "";
     if (prov === "vertex") {
       if (!keys.hasVertex) throw Error("Upload a GCP Service Account JSON or Vertex AI API key in Connection & audio.");
-      raw = await vertexGenerateText(model, prompt, sig2, { maxOutputTokens: 8192, thinkingBudget: 2048, json: true, responseSchema: DEBRIEF_V4_SCHEMA });
+      raw = await vertexGenerateText(model, prompt, sig2, { background: true, maxOutputTokens: 8192, thinkingBudget: 2048, json: true, responseSchema: DEBRIEF_V4_SCHEMA });
     } else if (prov === "openai") {
       if (!keys.openai) throw Error("Add an OpenAI API key in Connection & audio.");
       raw = (await streamResponse(keys.openai, { ...prompt, model }, sig2)).text;
