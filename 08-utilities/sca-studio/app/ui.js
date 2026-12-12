@@ -1106,6 +1106,9 @@ $('resumeOpenBrief').onclick=()=>{showTab('practice');setMobileLiveTab('call');$
 function renderLibrary(){
   const list=$('liblist'), count=$('libcount');
   if(!list||!state?.allCatalog)return;
+  const total=state.allCatalog.length;
+  document.querySelector('[data-plan-chip="all"]').textContent='All '+total;
+  document.querySelector('[data-nav="library"]').title='Station list ('+total+' cases)';
   const q=($('libsearch')?.value||'').trim().toLowerCase();
   if($('libSearchClear'))$('libSearchClear').hidden=!q;
   const srcFilter=$('libSourceFilter')?.value||'all';

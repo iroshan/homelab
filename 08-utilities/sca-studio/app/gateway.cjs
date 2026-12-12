@@ -306,13 +306,16 @@ async function runMailer(request, settings) {
 }
 async function deliver(purpose, email, origin2) {
   const settings = mailSettings();
+  const previous = purpose === "invite" && settings ? db.prepare("SELECT digest,expires FROM tokens WHERE purpose='invite' AND email=? AND expires>?").get(email, Date.now()) : null;
   const token = tokenFor(purpose, email, purpose === "invite" ? 72 * hour : hour);
   const link = origin2 + "/account#" + purpose + "=" + token;
   if (!settings) return { link };
   try {
     await runMailer({ email, link, purpose }, settings);
   } catch {
-    db.prepare("DELETE FROM tokens WHERE digest=?").run(hash(token));
+    if (previous && previous.expires > Date.now()) {
+      db.prepare("UPDATE tokens SET digest=?,expires=? WHERE digest=? AND purpose='invite' AND email=?").run(previous.digest, previous.expires, hash(token), email);
+    } else db.prepare("DELETE FROM tokens WHERE digest=?").run(hash(token));
     requireValid(false, "Email delivery failed. Check the SMTP settings and try again.");
   }
   return { sent: true };
@@ -346,6 +349,13 @@ var attempts = /* @__PURE__ */ new Map();
 var secure = origin.protocol === "https:" ? "; Secure" : "";
 var build = JSON.parse(import_node_fs2.default.readFileSync(import_node_path2.default.join(__dirname, "build-info.json")));
 var publicAssets = /* @__PURE__ */ new Map([
+  ["/manifest.json", "application/manifest+json"],
+  ["/pwa.js", "text/javascript"],
+  ["/sw.js", "text/javascript"],
+  ["/icon-192.png", "image/png"],
+  ["/icon-512.png", "image/png"],
+  ["/maskable-512.png", "image/png"],
+  ["/apple-touch-icon.png", "image/png"],
   ["/account.js", "text/javascript"],
   ["/account.css", "text/css"],
   ["/studio.css", "text/css"],

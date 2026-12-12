@@ -52,16 +52,23 @@ class StationRecorder {
     source.connect(this.mix);
     return () => source.disconnect();
   }
-  async finish() {
+  finish() {
+    // Stop, pause and the end timer can converge while the last chunk is uploading.
+    return this.finishing ??= this.finishOnce();
+  }
+  async finishOnce() {
     try {
-      if (this.media?.state === 'recording') this.media.stop();
+      if (this.media?.state === 'recording' || this.media?.state === 'paused') this.media.stop();
       if (this.done && this.key && this.media?.state === 'inactive' && this.started) await this.done;
       await this.pending;
       if (this.error) throw this.error;
     } finally {
-      if (this.key) await call('audioClose',{key:this.key,incomplete:!!this.error});
-      this.mix?.stream.getTracks().forEach(t => t.stop());
-      if (this.ctx && this.ctx.state !== 'closed') await this.ctx.close();
+      try {
+        this.mix?.stream.getTracks().forEach(t => t.stop());
+        if (this.ctx && this.ctx.state !== 'closed') await this.ctx.close();
+      } finally {
+        if (this.key) await call('audioClose',{key:this.key,incomplete:!!this.error || !this.started});
+      }
     }
   }
 }

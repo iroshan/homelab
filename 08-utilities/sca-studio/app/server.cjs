@@ -26570,7 +26570,9 @@ var ConsultRecordings = class {
     import_node_fs4.default.mkdirSync(directory, { recursive: true });
     const key = (0, import_node_crypto6.randomUUID)();
     const file = import_node_path6.default.join(directory, Date.now() + "-" + key + ".webm");
-    this.open.set(key, { station: s.id, file, lastChunkAt: Date.now() });
+    const marker = import_node_path6.default.join(directory, ".recording-" + key);
+    import_node_fs4.default.writeFileSync(marker, "", { flag: "wx", mode: 384 });
+    this.open.set(key, { station: s.id, file, marker, lastChunkAt: Date.now() });
     return key;
   }
   append(key, bytes) {
@@ -26580,15 +26582,23 @@ var ConsultRecordings = class {
     part.lastChunkAt = Date.now();
     import_node_fs4.default.appendFileSync(part.file, bytes);
   }
-  pruneStale(maxIdleMs = 6e4) {
-    const cutoff = Date.now() - maxIdleMs;
-    for (const [k, part] of this.open.entries()) {
-      if ((part.lastChunkAt || 0) < cutoff) this.open.delete(k);
+  close(key, incomplete = false) {
+    const part = this.open.get(key);
+    if (!part) return;
+    this.open.delete(key);
+    part.incomplete = incomplete || !import_node_fs4.default.existsSync(part.file);
+    if (part.incomplete) {
+      const flag = import_node_path6.default.join(import_node_path6.default.dirname(part.file), ".partial-audio");
+      if (!import_node_fs4.default.existsSync(flag)) import_node_fs4.default.writeFileSync(flag, "Recording interrupted.", { mode: 384 });
     }
+    import_node_fs4.default.rmSync(part.marker, { force: true });
+    return part;
   }
-  closeStation(stationId) {
-    for (const [k, part] of this.open.entries()) {
-      if (part.station === stationId) this.open.delete(k);
+  pruneStale(maxIdleMs = 6e4, { only, active } = {}) {
+    const cutoff = Date.now() - maxIdleMs;
+    for (const [key, part] of this.open) {
+      if (part.station === active || only && part.station !== only) continue;
+      if (part.lastChunkAt < cutoff) this.close(key, true);
     }
   }
   parts(s) {
@@ -26605,15 +26615,18 @@ var ConsultRecordings = class {
     return this.parts(s).length ? "pending" : "transcript";
   }
   incomplete(s) {
-    return Boolean(s.audioIncomplete || import_node_fs4.default.existsSync(import_node_path6.default.join(this.directory(s), ".partial-audio")));
+    if (s.audioIncomplete) return true;
+    const directory = this.directory(s);
+    return import_node_fs4.default.existsSync(directory) && import_node_fs4.default.readdirSync(directory).some((name) => name === ".partial-audio" || name.startsWith(".recording-") && !this.open.has(name.slice(".recording-".length)));
   }
   export(s) {
     if (this.exports.has(s.id)) return this.exports.get(s.id);
     const existing = this.status(s);
     if (existing === "recorded" || existing === "replay") return Promise.resolve(this.output(s, existing === "replay"));
-    this.pruneStale(15e3);
+    this.pruneStale(6e4, { only: s.id });
     if ([...this.open.values()].some((part) => part.station === s.id)) throw Error("The recording is still being saved.");
     const segments = this.parts(s);
+    const keepSources = this.incomplete(s);
     const turns = s.turns.map((t) => ({ role: t.role, text: cleanHistoryTurn(t) })).filter((t) => t.text);
     if (!segments.length && !turns.length) throw Error("The consultation has no saved audio or dialogue.");
     const output = this.output(s, !segments.length);
@@ -26632,7 +26645,7 @@ var ConsultRecordings = class {
       child.once("error", reject);
       child.once("close", (code) => {
         if (code !== 0) return reject(Error("MP3 export failed. " + detail.trim().split("\n").at(-1)));
-        for (const file of segs) {
+        if (!keepSources) for (const file of segs) {
           try {
             import_node_fs4.default.unlinkSync(file);
           } catch {
@@ -31816,9 +31829,8 @@ async function handle(op, a = {}) {
       recordings.append(a.key, a.bytes);
       return;
     case "audioClose": {
-      const part = recordings.open.get(a.key);
-      recordings.open.delete(a.key);
-      if (part && a.incomplete) {
+      const part = recordings.close(a.key, !!a.incomplete);
+      if (part?.incomplete) {
         const s = db2.sessions.find((row) => row.id === part.station);
         if (s) {
           s.audioIncomplete = true;
@@ -32115,11 +32127,12 @@ var MIME = {
   ".js": "application/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
   ".svg": "image/svg+xml",
+  ".png": "image/png",
   ".webmanifest": "application/manifest+json",
   ".mp3": "audio/mpeg",
   ".m4b": "audio/mp4"
 };
-var STATIC_ASSETS = /* @__PURE__ */ new Set(["index.html", "studio.css", "audio.js", "ui.js", "episodes-ui.js", "capture.js", "recorder.js", "studio-client.js", "realtime-client.js", "manifest.json", "icon.svg"]);
+var STATIC_ASSETS = /* @__PURE__ */ new Set(["pwa.js", "sw.js", "icon-192.png", "icon-512.png", "maskable-512.png", "apple-touch-icon.png", "index.html", "studio.css", "audio.js", "ui.js", "episodes-ui.js", "capture.js", "recorder.js", "studio-client.js", "realtime-client.js", "manifest.json", "icon.svg"]);
 function validEpisodeId(id) {
   const clean = String(id || "").trim();
   if (!/^[a-zA-Z0-9_-]{3,80}$/.test(clean)) throw Error("Invalid episode ID.");
@@ -33428,7 +33441,7 @@ async function start() {
     }
     const etag = '"' + import_node_crypto8.default.createHash("sha256").update(raw).digest("hex").slice(0, 16) + '"';
     const gz = raw.length > 1024 ? (0, import_node_zlib.gzipSync)(raw, { level: 6 }) : null;
-    staticCache.set(name, { raw, gz, etag, mime: MIME[import_node_path8.default.extname(name)] || "application/octet-stream" });
+    staticCache.set(name, { raw, gz, etag, mime: name === "manifest.json" ? MIME[".webmanifest"] : MIME[import_node_path8.default.extname(name)] || "application/octet-stream" });
   }
   const sendJson = (req, res, obj) => {
     const raw = Buffer.from(JSON.stringify(obj), "utf8");
@@ -33584,7 +33597,8 @@ data: ${JSON.stringify(pendingAuth)}
   poll = setInterval(() => {
     try {
       check(current());
-      recordings.pruneStale(6e4);
+      const station = current();
+      recordings.pruneStale(6e4, { active: station?.stage === "live" ? station.id : void 0 });
     } catch (e) {
       console.error("Poll tick error:", e.message);
     }

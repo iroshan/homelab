@@ -24,3 +24,18 @@ body.account-page { display:block; min-height:100dvh; height:auto; overflow:auto
 .account-page #notice.error { background:var(--danger-container); color:var(--on-danger-container); }
 .account-page summary { cursor:pointer; padding:12px 0; }
 @media (max-width:560px) { .account-page header { padding:16px 0; } .account-page .person label { max-width:none; } }
+
+.account-page #installStudio { text-align:center; margin:0 auto 16px; }
+.account-page #installStudio .meta { margin-inline:auto; }
+@media (max-width:1100px), (pointer:coarse) {
+  body.account-page { padding:var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l); }
+  .account-page .account-wrap { width:min(100% - 24px,940px); }
+  .account-page main { grid-template-columns:minmax(0,1fr); gap:12px; }
+  .account-page .entry { margin-top:clamp(12px,5vh,52px); }
+  .account-page button,.account-page #links a { min-height:44px; }
+  .account-page #links a { display:inline-flex; align-items:center; }
+  .account-page .person>* { min-width:0; max-width:100%; }
+  .account-page input,.account-page select { font-size:16px; }
+  .account-page #notice { overflow-wrap:anywhere; }
+  .account-page .person .profile { flex:1 1 100%; }
+}
