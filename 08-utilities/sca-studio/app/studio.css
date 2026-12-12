@@ -1775,7 +1775,14 @@ html { scroll-padding-top: 80px; }
 #practiceHead, #welcome { max-width: 1120px; margin-inline: auto; }
 #practiceHead { align-items: center; gap: 12px; margin-block: 12px 20px; }
 #practiceHead h1 { font-size: clamp(28px, 4vw, 40px); }
-.exam-date { color: var(--text-muted); font-size: 14px; font-weight: 600; text-align: right; }
+.exam-date { color: var(--primary); font-size: 14px; font-weight: 600; text-align: right; white-space: normal; }
+#practiceDetails { margin: 0 0 16px; padding: clamp(14px, 2vw, 22px); }
+.practice-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr)); gap: 12px 20px; }
+.practice-fields > div { min-width: 0; }
+.practice-fields label { display: block; font-weight: 650; margin-bottom: 6px; }
+.practice-fields input { width: 100%; min-width: 0; box-sizing: border-box; font-size: 16px; }
+#practiceDetails .actions { margin-top: 14px; flex-wrap: wrap; }
+#practiceDetailsError { margin-top: 8px; }
 .plan-grid { display: grid; grid-template-columns: minmax(0,1.85fr) minmax(240px,1fr); gap: 16px; }
 .next-case, .plan-progress { padding: clamp(20px,3vw,34px); border-radius: 20px; }
 .next-case { display: flex; flex-direction: column; align-items: flex-start; background: #133f39; color: #fff; }

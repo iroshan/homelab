@@ -60,9 +60,28 @@
         <div>
           <h1 id="heading" tabindex="-1">My practice</h1>
         </div>
-        <span class="exam-date" id="sprintCountdown">February 2027 sitting</span>
+        <button type="button" class="quiet exam-date" id="sprintCountdown" aria-controls="practiceDetails" aria-expanded="false" title="Edit feedback name and exam date">Practice details</button>
       </header>
       <div id="welcome">
+        <form class="card" id="practiceDetails" hidden aria-label="Practice details">
+          <div class="practice-fields">
+            <div>
+              <label for="examDate">When is your SCA?</label>
+              <input type="date" id="examDate" required>
+            </div>
+            <div id="feedbackNameField" hidden>
+              <label for="feedbackName">Name for personal feedback</label>
+              <input id="feedbackName" type="text" maxlength="40" autocomplete="off" placeholder="Preferred name" aria-describedby="feedbackNameHint">
+              <small class="meta" id="feedbackNameHint">Used in your personal feedback and audio.</small>
+            </div>
+          </div>
+          <div class="actions">
+            <button class="primary" type="submit">Save details</button>
+            <button type="submit" id="examUnbooked" formnovalidate>Not booked yet</button>
+            <button class="quiet" type="button" id="closePracticeDetails">Close</button>
+          </div>
+          <div id="practiceDetailsError" role="alert" hidden></div>
+        </form>
         <button id="resumeOpenBrief" class="resume-brief" hidden>Resume open station brief</button>
         <div class="plan-grid">
           <section id="sprintHero" class="next-case">
@@ -108,10 +127,6 @@
             <span>Listen to your saved episodes</span>
           </button>
         </div>
-        <details class="practice-options"><summary>Exam date and practice options</summary>
-          <div class="actions"><label for="examDate">Exam date (optional)</label><input type="date" id="examDate"></div>
-          <p class="meta">Saved in this browser.</p>
-        </details>
         <details class="practice-options"><summary>Random practice</summary>
           <div class="actions"><label for="stationMode">Station pool</label>
           <select id="stationMode"><option value="remote">Telephone and video</option><option value="telephone">Telephone only</option></select>
@@ -226,7 +241,7 @@
                   <div class="row">
                     <select id="stationPlanScope" aria-label="Station list scope">
                       <option value="all">All remote stations</option>
-                      <option value="top100">Feb 2027 Top 100 (#1–100)</option>
+                      <option value="top100">Best 100 (#1–100)</option>
                       <option value="top100_active">Top 100 · Weeks 1–7 (#1–88)</option>
                       <option value="plan_mock">Reserved Mock (#89–100)</option>
                     </select>

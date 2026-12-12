@@ -699,20 +699,59 @@ if($('insertPrimeBtn'))$('insertPrimeBtn').onclick=e=>{
 
 const studioAccount=document.body.dataset.account;
 const examDateKey=studioAccount&&studioAccount!=='owner'?'sca_exam_date_'+studioAccount:'sca_exam_date';
+let practiceDetailsReady=false;
+function savedExamDate(){
+  // Use a previously saved browser date until this account answers the question.
+  if(studioAccount && typeof state?.examDate==='string')return state.examDate;
+  try{return localStorage.getItem(examDateKey);}catch{return null;}
+}
+function showPracticeDetails(show){
+  $('practiceDetails').hidden=!show;
+  $('sprintCountdown').setAttribute('aria-expanded',String(show));
+  $('practiceDetailsError').hidden=true;
+  if(show){
+    $('examDate').value=savedExamDate()||'';
+    $('feedbackNameField').hidden=!studioAccount;
+    $('feedbackName').value=state?.feedbackName||'';
+  }
+}
 function renderExamDate(){
-  const field=$('examDate');
-  let value='';
-  try{value=localStorage.getItem(examDateKey)||'';}catch{}
-  field.value=value;
+  if(!practiceDetailsReady){
+    practiceDetailsReady=true;
+    showPracticeDetails(studioAccount ? state.examDate==null : savedExamDate()==null);
+  }
+  const value=savedExamDate();
   const now=new Date();
   const today=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate());
-  const days=Math.round((Date.parse(field.value)-today)/86400000);
-  $('sprintCountdown').textContent=!field.value?'February 2027 sitting':days>0?`${days} days to your SCA`:days===0?'Your SCA is today':`SCA · ${new Date(field.value+'T12:00:00').toLocaleDateString('en-GB')}`;
+  const days=Math.round((Date.parse(value)-today)/86400000);
+  const date=Number.isFinite(days)?new Date(value+'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'';
+  const text=!date?'Practice details':days>0?date+' · '+days+(days===1?' day':' days')+' to your SCA':days===0?'Your SCA is today':'SCA · '+date;
+  $('sprintCountdown').textContent=text;
+  $('sprintCountdown').setAttribute('aria-label',text+' — edit practice details');
 }
-$('examDate').onchange=()=>{
-  try{localStorage.setItem(examDateKey,$('examDate').value);}catch{warn('The exam date could not be saved in this browser.');return;}
-  renderExamDate();
+$('sprintCountdown').onclick=()=>showPracticeDetails($('practiceDetails').hidden);
+$('closePracticeDetails').onclick=()=>{showPracticeDetails(false);$('sprintCountdown').focus();};
+$('practiceDetails').onsubmit=async e=>{
+  e.preventDefault();
+  const examDate=e.submitter===$('examUnbooked')?'':$('examDate').value;
+  const buttons=e.currentTarget.querySelectorAll('button');
+  buttons.forEach(b=>b.disabled=true);
+  try{
+    if(studioAccount){
+      const saved=await call('settings',{examDate,feedbackName:$('feedbackName').value});
+      render(saved);
+    }else{
+      localStorage.setItem(examDateKey,examDate);
+      renderExamDate();
+    }
+    showPracticeDetails(false);
+    $('sprintCountdown').focus();
+  }catch(err){
+    $('practiceDetailsError').textContent=err.message;
+    $('practiceDetailsError').hidden=false;
+  }finally{buttons.forEach(b=>b.disabled=false);}
 };
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&practiceDetailsReady)renderExamDate();});
 function renderSprintHome(){
   if(!state?.allCatalog)return;
   renderExamDate();
