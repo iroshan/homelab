@@ -7,6 +7,11 @@ import sys
 from email.message import EmailMessage
 
 request = json.load(sys.stdin)
+if request['purpose'] == 'check':
+    with smtplib.SMTP_SSL(os.environ['SMTP_HOST'], 465, timeout=15, context=ssl.create_default_context()) as smtp:
+        smtp.login(os.environ['SMTP_USER'], os.environ['SMTP_PASSWORD'])
+    sys.exit(0)
+
 subject, action = {
     "invite": ("Your SCA Studio invitation", "Set up your account within 72 hours"),
     "reset": ("Reset your SCA Studio password", "Choose a new password within one hour"),

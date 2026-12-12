@@ -1694,6 +1694,7 @@ function charge(kind) {
     db.prepare("INSERT INTO usage VALUES(?,?,?,1) ON CONFLICT(user,day,kind) DO UPDATE SET n=n+1").run(id, today, kind);
   });
 }
+var mailFile = import_node_path.default.join(root || ".", "connection", "smtp.enc");
 
 // studio/server.mjs
 var import_node_net = __toESM(require("node:net"), 1);

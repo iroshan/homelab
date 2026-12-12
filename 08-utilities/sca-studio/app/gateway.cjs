@@ -160,23 +160,85 @@ function session(req) {
   if (!cookie) return null;
   return database().prepare("SELECT u.id,u.username,u.email,u.plan,u.daily,u.verified,s.digest,s.expires FROM users u JOIN sessions s ON u.id=s.user WHERE s.digest=? AND expires>? AND disabled=0").get(hash(cookie[1]), Date.now());
 }
-function mailEnabled() {
-  return Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASSWORD && process.env.SMTP_FROM);
+var mailFile = import_node_path.default.join(root || ".", "connection", "smtp.enc");
+function mailbox() {
+  const { STUDIO_MXROUTE_HOST: host, STUDIO_MXROUTE_USER: address, SMTP_PASSWORD } = process.env;
+  if (SMTP_PASSWORD || !/^[a-z0-9-]+\.mxrouting\.net$/.test(host) || !address) return null;
+  return { host, address: emailAddress(address) };
 }
-async function deliver(purpose, email, origin2) {
-  const token = tokenFor(purpose, email, purpose === "invite" ? 72 * hour : hour);
-  const link = origin2 + "/account#" + purpose + "=" + token;
-  if (!mailEnabled()) return { link };
-  const child = (0, import_node_child_process.execFile)(process.env.STUDIO_PYTHON || "python3", [import_node_path.default.join(__dirname, "account-mail.py")], { timeout: 25e3 });
+function mailKey(config) {
+  const key = import_node_fs.default.readFileSync(import_node_path.default.join(root, "connection", ".studio-key"));
+  requireValid(key.length === 32, "Studio connection key unavailable.");
+  return import_node_crypto.default.hkdfSync("sha256", key, Buffer.alloc(0), "studio-smtp-v1:" + config.host + ":" + config.address, 32);
+}
+function smtp(config, password) {
+  return {
+    SMTP_HOST: config.host,
+    SMTP_PORT: "465",
+    SMTP_USER: config.address,
+    SMTP_FROM: "SCA Studio <" + config.address + ">",
+    SMTP_PASSWORD: password
+  };
+}
+function mailSettings() {
+  const config = mailbox();
+  if (!config) {
+    const { SMTP_HOST, SMTP_USER, SMTP_PASSWORD, SMTP_FROM, SMTP_PORT } = process.env;
+    return SMTP_HOST && SMTP_USER && SMTP_PASSWORD && SMTP_FROM ? { SMTP_HOST, SMTP_USER, SMTP_PASSWORD, SMTP_FROM, SMTP_PORT: SMTP_PORT || "465" } : null;
+  }
+  if (!import_node_fs.default.existsSync(mailFile)) return null;
+  const raw = import_node_fs.default.readFileSync(mailFile);
+  const decipher = import_node_crypto.default.createDecipheriv("aes-256-gcm", mailKey(config), raw.subarray(0, 12));
+  decipher.setAuthTag(raw.subarray(12, 28));
+  return smtp(config, Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString("utf8"));
+}
+function mailEnabled() {
+  try {
+    return Boolean(mailSettings());
+  } catch {
+    return false;
+  }
+}
+async function configureMailbox(password, stillOwner) {
+  const config = mailbox();
+  requireValid(config && typeof password === "string" && password.length > 0 && password.length <= 512 && !/[\0\r\n]/.test(password), "Check the mailbox settings.");
+  const key = mailKey(config);
+  try {
+    await runMailer({ purpose: "check" }, smtp(config, password));
+  } catch {
+    requireValid(false, "Could not sign in to MXroute. Check the mailbox password and try again.");
+  }
+  requireValid(stillOwner(), "Sign in again.");
+  const iv = import_node_crypto.default.randomBytes(12);
+  const cipher = import_node_crypto.default.createCipheriv("aes-256-gcm", key, iv);
+  const encrypted = Buffer.concat([cipher.update(password, "utf8"), cipher.final()]);
+  const tmp = mailFile + "." + import_node_crypto.default.randomUUID();
+  import_node_fs.default.writeFileSync(tmp, Buffer.concat([iv, cipher.getAuthTag(), encrypted]), { mode: 384, flag: "wx" });
+  import_node_fs.default.renameSync(tmp, mailFile);
+  return { connected: true };
+}
+async function runMailer(request, settings) {
+  const child = (0, import_node_child_process.execFile)(
+    process.env.STUDIO_PYTHON || "python3",
+    [import_node_path.default.join(__dirname, "account-mail.py")],
+    { timeout: 25e3, env: { PATH: process.env.PATH, ...settings } }
+  );
   const sent = new Promise((resolve, reject) => {
     child.once("error", reject);
     child.once("exit", (code) => code === 0 ? resolve() : reject(Error("SMTP delivery failed")));
   });
   child.stdin.on("error", () => {
   });
-  child.stdin.end(JSON.stringify({ email, link, purpose }));
+  child.stdin.end(JSON.stringify(request));
+  await sent;
+}
+async function deliver(purpose, email, origin2) {
+  const settings = mailSettings();
+  const token = tokenFor(purpose, email, purpose === "invite" ? 72 * hour : hour);
+  const link = origin2 + "/account#" + purpose + "=" + token;
+  if (!settings) return { link };
   try {
-    await sent;
+    await runMailer({ email, link, purpose }, settings);
   } catch {
     db.prepare("DELETE FROM tokens WHERE digest=?").run(hash(token));
     requireValid(false, "Email delivery failed. Check the SMTP settings and try again.");
@@ -303,6 +365,7 @@ function dashboard(user) {
   const submissions = db2.prepare("SELECT id,filename,status FROM submissions WHERE author=?").all(user.id);
   const details = { info, submissions, mail: mailEnabled() };
   if (user.id !== "owner") return details;
+  details.mailbox = mailbox();
   details.people = db2.prepare("SELECT id,username,email,plan,verified,disabled,daily FROM users ORDER BY username").all().map((person) => {
     let completed = 0, estimated = 0;
     const journal = import_node_path2.default.join(accountDir(person.id), "practice.json");
@@ -382,6 +445,10 @@ async function accountAction(req, res, user) {
     return { submitted: true };
   }
   requireOwner(user);
+  if (action === "connectMailbox") {
+    throttle("mailbox", 5, 6e5);
+    return configureMailbox(body.mailboxPassword, () => session(req)?.digest === user.digest);
+  }
   if (action === "invite" || action === "cancelInvite") {
     const email = emailAddress(body.email);
     if (action === "cancelInvite") {

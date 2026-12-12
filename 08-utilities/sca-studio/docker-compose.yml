@@ -8,6 +8,8 @@ services:
     command: ["node", "/app/gateway.cjs"]
     environment:
       STUDIO_ACCOUNTS_DIR: /data
+      STUDIO_MXROUTE_HOST: wednesday.mxrouting.net
+      STUDIO_MXROUTE_USER: sca@iroshan.com
       STUDIO_ORIGIN: ${STUDIO_ORIGIN:-https://sca-studio.iroshan.uk}
     user: "1001:1001"
     env_file:

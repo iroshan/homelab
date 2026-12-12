@@ -128,6 +128,35 @@ function entryPage(mode,mail){
   else box.append(button('Back to sign in',()=>entryPage('signin',mail)));
 }
 function adminPage(data){
+  if(data.mailbox){
+    const box=card('Email delivery');
+    box.id='mailbox';
+    const {address,host}=data.mailbox;
+    box.append(el('p',(data.mail?'Connected · ':'')+address+' · '+host+' · TLS on port 465','meta'));
+    const panel=el('details');
+    panel.open=!data.mail;
+    panel.append(el('summary',data.mail?'Update mailbox password':'Connect MXroute'));
+    const settings=el('form');
+    settings.append(el('p','Use the password for '+address+'. Studio checks the login before saving it. No email is sent during this check.','meta'));
+    const input=field(settings,'Mailbox password','mailboxPassword','password','off');
+    input.maxLength=512;
+    const status=el('p');
+    status.setAttribute('role','status');
+    submit(settings,'Test and save',async values=>{
+      input.value='';
+      status.textContent='Checking the connection…';
+      try {
+        await request({action:'connectMailbox',...values});
+      } catch(error) { status.textContent=error.message; return; }
+      await openPage();
+      message('MXroute connected. Use Verify my email to test delivery.');
+      window.scrollTo(0,0);
+    });
+    settings.append(status);
+    panel.append(settings);
+    box.append(panel);
+    if(location.hash==='#mailbox')requestAnimationFrame(()=>box.scrollIntoView());
+  }
   const invite=card('Invite a member');
   const form=el('form');
   field(form,'Email address','email','email','off');
