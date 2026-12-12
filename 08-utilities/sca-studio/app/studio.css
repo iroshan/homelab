@@ -569,6 +569,13 @@ article h5 {
 article p { white-space: pre-line; margin: 4px 0 8px; color: var(--text); }
 article p.brief-kv { margin: 2px 0; }
 article p.brief-kv strong { color: var(--text-muted); font-weight: 600; }
+article ul.brief-list { margin: 4px 0 10px; padding-left: 18px; color: var(--text); }
+article ul.brief-list li { margin: 3px 0; line-height: 1.52; }
+.brief-table-wrap { overflow-x: auto; margin: 8px 0 12px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--bg-soft); }
+table.brief-table { width: 100%; border-collapse: collapse; font-size: 12.8px; font-variant-numeric: tabular-nums; }
+table.brief-table th, table.brief-table td { padding: 6px 9px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
+table.brief-table th { font-weight: 700; color: var(--text-muted); background: rgba(15, 23, 42, 0.03); font-size: 11.8px; text-transform: uppercase; letter-spacing: 0.04em; }
+table.brief-table tr:last-child td { border-bottom: 0; }
 
 /* Start & Live Call Cards */
 .start-hero {
