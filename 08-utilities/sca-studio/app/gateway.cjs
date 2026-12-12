@@ -114,6 +114,7 @@ var hash = (value) => import_node_crypto.default.createHash("sha256").update(val
 var random = () => import_node_crypto.default.randomBytes(32).toString("base64url");
 var scrypt = (0, import_node_util.promisify)(import_node_crypto.default.scrypt);
 var hour = 36e5;
+var sessionSeconds = 30 * 24 * 60 * 60;
 var db;
 function database() {
   if (db) return db;
@@ -224,7 +225,7 @@ function createSession(id) {
   const value = random();
   const now = Date.now();
   db.prepare("DELETE FROM sessions WHERE expires<=?").run(now);
-  db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(hash(value), id, now + 24 * hour);
+  db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(hash(value), id, now + sessionSeconds * 1e3);
   return value;
 }
 function session(req) {
@@ -371,7 +372,7 @@ function fail(res, error) {
   result(res, { error: error.public ? error.message : "Request failed. Please try again." }, error.public ? 400 : 500);
 }
 function setCookie(res, value) {
-  res.setHeader("Set-Cookie", "studio_session=" + value + "; Path=/; HttpOnly; SameSite=Lax; Max-Age=" + (value ? 86400 : 0) + secure);
+  res.setHeader("Set-Cookie", "studio_session=" + value + "; Path=/; HttpOnly; SameSite=Lax; Max-Age=" + (value ? sessionSeconds : 0) + secure);
 }
 function throttle(key, limit, ms) {
   const now = Date.now();

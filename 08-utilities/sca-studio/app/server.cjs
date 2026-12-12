@@ -1673,6 +1673,7 @@ var import_node_util = require("node:util");
 var root = process.env.STUDIO_ACCOUNTS_DIR;
 var shared = (name) => import_node_path.default.join(root, "published", name);
 var scrypt = (0, import_node_util.promisify)(import_node_crypto.default.scrypt);
+var sessionSeconds = 30 * 24 * 60 * 60;
 var db;
 function database() {
   if (db) return db;

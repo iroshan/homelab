@@ -13,7 +13,7 @@ export function policyClient({account,policy,protectedEmails,token,load,save,req
   const pinned=new Set(protectedEmails);
   check(pinned.size===3 && protectedEmails.every(valid),'protected addresses');
   const settings={
-    name:'SCA Studio - approved emails',decision:'allow',session_duration:'24h',
+    name:'SCA Studio - approved emails',decision:'allow',session_duration:'720h',
     exclude:[],require:[],connection_rules:{rdp:{
       allowed_clipboard_local_to_remote_formats:['text'],allowed_clipboard_remote_to_local_formats:['text']
     }}
