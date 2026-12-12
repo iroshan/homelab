@@ -1,4 +1,17 @@
 (() => {
+  const account=document.body.dataset.account;
+  const identity=account?{'X-Studio-Account':account}:{};
+  if(account){
+    const sessionChannel=new BroadcastChannel('sca-studio-account');
+    sessionChannel.onmessage=()=>location.replace('/account');
+    window.addEventListener('pageshow',ev=>{if(ev.persisted)location.reload();});
+    document.getElementById('studioLogout').onclick=async()=>{
+      const res=await fetch('/account/api',{method:'POST',headers:{...identity,'Content-Type':'application/json'},body:JSON.stringify({action:'logout'})});
+      if(res.ok)sessionChannel.postMessage('logout');
+      location.replace('/account');
+    };
+    if(account!=='owner')document.getElementById('advancedSettings').hidden=true;
+  }
   const expiredListeners = new Set();
   const episodeListeners = new Set();
   let authBanner = null;
@@ -53,7 +66,13 @@
   }
 
   function connectEvents() {
-    const es = new EventSource('/api/events');
+    const es = new EventSource('/api/events'+(account?'?account='+encodeURIComponent(account):''));
+    if(account)es.onerror=async()=>{
+      try{
+        const response=await fetch('/account/api',{cache:'no-store'});
+        if(response.ok && (await response.json()).info?.id!==account)location.replace('/account');
+      }catch{}
+    };
     es.addEventListener('expired', () => {
       for (const fn of expiredListeners) { try { fn(); } catch {} }
     });
@@ -86,7 +105,7 @@
       if (op === 'audioChunk') {
         const res = await fetch('/api/audio-chunk/' + encodeURIComponent(args.key), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/octet-stream' },
+          headers: { ...identity, 'Content-Type': 'application/octet-stream' },
           body: args.bytes,
         });
         if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
@@ -94,9 +113,10 @@
       }
       const res = await fetch('/api/studio', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { ...identity, 'Content-Type': 'application/json' },
         body: JSON.stringify({ op, args }),
       });
+      if (account && res.status===401) location.replace('/account');
       if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
       const data = await res.json();
       if (op === 'usage' && data?.ok && data.value?.url) {

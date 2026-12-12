@@ -524,6 +524,25 @@
         play.onclick = () => openPlayer(ep.id);
         right.append(play);
       }
+      if(ep.shared){
+        titleWrap.append(el('span','Shared','pill'));
+        row.append(left,right);
+        list.append(row);
+        continue;
+      }
+      if(document.body.dataset.account==='owner' && hasAudio && !ep.isPersonalUpgrade && !ep.sessionId && !ep.hasAutopsy && !ep.id.startsWith('upg-')){
+        const share=el('button',ep.published?'Unpublish':'Share with members','quiet');
+        share.type='button';
+        share.onclick=async()=>{
+          if(!ep.published&&!confirm('Publish this educational audio to all members? Check that it contains no personal material.'))return;
+          try{
+            const result=await api('episodePublish',{id:ep.id,publish:!ep.published});
+            ep.published=result.published;
+            renderLibraryList();
+          }catch(e){warn(e.message);}
+        };
+        right.append(share);
+      }
       const edit = el('button', 'Edit script', 'quiet');
       edit.type = 'button';
       edit.onclick = async () => {
@@ -615,7 +634,8 @@
       sc.href = `/episode-audio/${encodeURIComponent(meta.id)}/script?download=1`;
       const nt = el('a', 'Producer Notes (.md)', 'ep-link-btn');
       nt.href = `/episode-audio/${encodeURIComponent(meta.id)}/notes?download=1`;
-      dl.append(sc, nt);
+      if(!meta.shared)dl.append(sc, nt);
+      if($('epPlayEditBtn'))$('epPlayEditBtn').hidden=!!meta.shared;
       if (detail.autopsy) {
         const au = el('a', 'Autopsy (.json)', 'ep-link-btn');
         au.href = `/episode-audio/${encodeURIComponent(meta.id)}/autopsy?download=1`;

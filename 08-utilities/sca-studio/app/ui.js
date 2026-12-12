@@ -697,10 +697,12 @@ if($('insertPrimeBtn'))$('insertPrimeBtn').onclick=e=>{
   ta.focus();
 };
 
+const studioAccount=document.body.dataset.account;
+const examDateKey=studioAccount&&studioAccount!=='owner'?'sca_exam_date_'+studioAccount:'sca_exam_date';
 function renderExamDate(){
   const field=$('examDate');
   let value='';
-  try{value=localStorage.getItem('sca_exam_date')||'';}catch{}
+  try{value=localStorage.getItem(examDateKey)||'';}catch{}
   field.value=value;
   const now=new Date();
   const today=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate());
@@ -708,7 +710,7 @@ function renderExamDate(){
   $('sprintCountdown').textContent=!field.value?'February 2027 sitting':days>0?`${days} days to your SCA`:days===0?'Your SCA is today':`SCA · ${new Date(field.value+'T12:00:00').toLocaleDateString('en-GB')}`;
 }
 $('examDate').onchange=()=>{
-  try{localStorage.setItem('sca_exam_date',$('examDate').value);}catch{warn('The exam date could not be saved in this browser.');return;}
+  try{localStorage.setItem(examDateKey,$('examDate').value);}catch{warn('The exam date could not be saved in this browser.');return;}
   renderExamDate();
 };
 function renderSprintHome(){
@@ -1058,6 +1060,16 @@ function renderLibraryChunk(reset=true){
       addMenuItem(epInfo?.hasAudio?'Play audio':epInfo?'Open audio draft':'Create audio',()=>{warn('');window.studioEpisodes?.openForCase(c.file,epInfo);});
     }
     if(c.custom&&window.studio?.isWeb){
+      if(studioAccount)addMenuItem('Submit for sharing',async()=>{
+        if(!confirm('Send the full fictional case to the administrator for review and publication to all members?'))return;
+        try{
+          const res=await fetch('/account/api',{method:'POST',headers:{'Content-Type':'application/json','X-Studio-Account':studioAccount},
+            body:JSON.stringify({action:'submit',file:c.file})});
+          const data=await res.json();
+          if(!res.ok)throw Error(data.error);
+          warn('Submitted for review. Check My account for the decision.');
+        }catch(e){warn(e.message);}
+      });
       addMenuItem('Delete case',async()=>{
         if(!confirm(`Delete custom case “${c.title}”?`))return;
         try{render(await call('deleteCustomCase',{file:c.file}));}catch(e){warn(e.message);}
@@ -1770,7 +1782,10 @@ function render(next){
     if($('brief').dataset.station!==s.id){
       record(s.brief);$('brief').dataset.station=s.id;$('notes').open=true;
       let savedNote='';
-      try{savedNote=localStorage.getItem('sca_notes_'+s.id)||'';}catch{}
+      try{
+        if(studioAccount)savedNote=s.prepNote||'';
+        if(!studioAccount||studioAccount==='owner'&&!s.prepNote)savedNote=localStorage.getItem('sca_notes_'+s.id)||'';
+      }catch{}
       if($('jotting'))$('jotting').value=savedNote;
       if($('coachHint')){$('coachHint').textContent='';$('coachHint').hidden=true;}
       turnSeqStation=null;$('minutes').value='12';
@@ -2291,11 +2306,17 @@ if($('minutes'))$('minutes').onchange=syncBriefOptSummary;
 if($('recordAudio'))$('recordAudio').onchange=syncBriefOptSummary;
 action('next',async()=>{prepDeadline=0;render(await call('sheet',nextInListArgs()));call('warm').catch(e=>warn(e.message));});
 if($('nextPlan'))action('nextPlan',async()=>{const args=best100NextArgs();if(!args)return;prepDeadline=0;render(await call('sheet',args));call('warm').catch(e=>warn(e.message));});
+let noteWrite=Promise.resolve();
 function savePrepNote(){
   const id=state?.current?.id;
   if(!id)return;
   try{
     const val=$('jotting').value;
+    if(studioAccount){
+      noteWrite=noteWrite.then(()=>call('prepNote',{id,value:val})).catch(e=>warn(e.message));
+      if(studioAccount==='owner')localStorage.removeItem('sca_notes_'+id);
+      return;
+    }
     if(val)localStorage.setItem('sca_notes_'+id,val);
     else localStorage.removeItem('sca_notes_'+id);
   }catch{}

@@ -87,54 +87,54 @@ var require_polyfills = __commonJS({
     }
     var chdir;
     module2.exports = patch;
-    function patch(fs5) {
+    function patch(fs6) {
       if (constants3.hasOwnProperty("O_SYMLINK") && process.version.match(/^v0\.6\.[0-2]|^v0\.5\./)) {
-        patchLchmod(fs5);
+        patchLchmod(fs6);
       }
-      if (!fs5.lutimes) {
-        patchLutimes(fs5);
+      if (!fs6.lutimes) {
+        patchLutimes(fs6);
       }
-      fs5.chown = chownFix(fs5.chown);
-      fs5.fchown = chownFix(fs5.fchown);
-      fs5.lchown = chownFix(fs5.lchown);
-      fs5.chmod = chmodFix(fs5.chmod);
-      fs5.fchmod = chmodFix(fs5.fchmod);
-      fs5.lchmod = chmodFix(fs5.lchmod);
-      fs5.chownSync = chownFixSync(fs5.chownSync);
-      fs5.fchownSync = chownFixSync(fs5.fchownSync);
-      fs5.lchownSync = chownFixSync(fs5.lchownSync);
-      fs5.chmodSync = chmodFixSync(fs5.chmodSync);
-      fs5.fchmodSync = chmodFixSync(fs5.fchmodSync);
-      fs5.lchmodSync = chmodFixSync(fs5.lchmodSync);
-      fs5.stat = statFix(fs5.stat);
-      fs5.fstat = statFix(fs5.fstat);
-      fs5.lstat = statFix(fs5.lstat);
-      fs5.statSync = statFixSync(fs5.statSync);
-      fs5.fstatSync = statFixSync(fs5.fstatSync);
-      fs5.lstatSync = statFixSync(fs5.lstatSync);
-      if (fs5.chmod && !fs5.lchmod) {
-        fs5.lchmod = function(path7, mode, cb) {
+      fs6.chown = chownFix(fs6.chown);
+      fs6.fchown = chownFix(fs6.fchown);
+      fs6.lchown = chownFix(fs6.lchown);
+      fs6.chmod = chmodFix(fs6.chmod);
+      fs6.fchmod = chmodFix(fs6.fchmod);
+      fs6.lchmod = chmodFix(fs6.lchmod);
+      fs6.chownSync = chownFixSync(fs6.chownSync);
+      fs6.fchownSync = chownFixSync(fs6.fchownSync);
+      fs6.lchownSync = chownFixSync(fs6.lchownSync);
+      fs6.chmodSync = chmodFixSync(fs6.chmodSync);
+      fs6.fchmodSync = chmodFixSync(fs6.fchmodSync);
+      fs6.lchmodSync = chmodFixSync(fs6.lchmodSync);
+      fs6.stat = statFix(fs6.stat);
+      fs6.fstat = statFix(fs6.fstat);
+      fs6.lstat = statFix(fs6.lstat);
+      fs6.statSync = statFixSync(fs6.statSync);
+      fs6.fstatSync = statFixSync(fs6.fstatSync);
+      fs6.lstatSync = statFixSync(fs6.lstatSync);
+      if (fs6.chmod && !fs6.lchmod) {
+        fs6.lchmod = function(path8, mode, cb) {
           if (cb) process.nextTick(cb);
         };
-        fs5.lchmodSync = function() {
+        fs6.lchmodSync = function() {
         };
       }
-      if (fs5.chown && !fs5.lchown) {
-        fs5.lchown = function(path7, uid, gid, cb) {
+      if (fs6.chown && !fs6.lchown) {
+        fs6.lchown = function(path8, uid, gid, cb) {
           if (cb) process.nextTick(cb);
         };
-        fs5.lchownSync = function() {
+        fs6.lchownSync = function() {
         };
       }
       if (platform === "win32") {
-        fs5.rename = typeof fs5.rename !== "function" ? fs5.rename : (function(fs$rename) {
+        fs6.rename = typeof fs6.rename !== "function" ? fs6.rename : (function(fs$rename) {
           function rename2(from, to, cb) {
             var start2 = Date.now();
             var backoff = 0;
             fs$rename(from, to, function CB(er) {
               if (er && (er.code === "EACCES" || er.code === "EPERM" || er.code === "EBUSY") && Date.now() - start2 < 6e4) {
                 setTimeout(function() {
-                  fs5.stat(to, function(stater, st) {
+                  fs6.stat(to, function(stater, st) {
                     if (stater && stater.code === "ENOENT")
                       fs$rename(from, to, CB);
                     else
@@ -150,9 +150,9 @@ var require_polyfills = __commonJS({
           }
           if (Object.setPrototypeOf) Object.setPrototypeOf(rename2, fs$rename);
           return rename2;
-        })(fs5.rename);
+        })(fs6.rename);
       }
-      fs5.read = typeof fs5.read !== "function" ? fs5.read : (function(fs$read) {
+      fs6.read = typeof fs6.read !== "function" ? fs6.read : (function(fs$read) {
         function read(fd, buffer, offset, length, position, callback_) {
           var callback;
           if (callback_ && typeof callback_ === "function") {
@@ -160,22 +160,22 @@ var require_polyfills = __commonJS({
             callback = function(er, _, __) {
               if (er && er.code === "EAGAIN" && eagCounter < 10) {
                 eagCounter++;
-                return fs$read.call(fs5, fd, buffer, offset, length, position, callback);
+                return fs$read.call(fs6, fd, buffer, offset, length, position, callback);
               }
               callback_.apply(this, arguments);
             };
           }
-          return fs$read.call(fs5, fd, buffer, offset, length, position, callback);
+          return fs$read.call(fs6, fd, buffer, offset, length, position, callback);
         }
         if (Object.setPrototypeOf) Object.setPrototypeOf(read, fs$read);
         return read;
-      })(fs5.read);
-      fs5.readSync = typeof fs5.readSync !== "function" ? fs5.readSync : /* @__PURE__ */ (function(fs$readSync) {
+      })(fs6.read);
+      fs6.readSync = typeof fs6.readSync !== "function" ? fs6.readSync : /* @__PURE__ */ (function(fs$readSync) {
         return function(fd, buffer, offset, length, position) {
           var eagCounter = 0;
           while (true) {
             try {
-              return fs$readSync.call(fs5, fd, buffer, offset, length, position);
+              return fs$readSync.call(fs6, fd, buffer, offset, length, position);
             } catch (er) {
               if (er.code === "EAGAIN" && eagCounter < 10) {
                 eagCounter++;
@@ -185,11 +185,11 @@ var require_polyfills = __commonJS({
             }
           }
         };
-      })(fs5.readSync);
-      function patchLchmod(fs6) {
-        fs6.lchmod = function(path7, mode, callback) {
-          fs6.open(
-            path7,
+      })(fs6.readSync);
+      function patchLchmod(fs7) {
+        fs7.lchmod = function(path8, mode, callback) {
+          fs7.open(
+            path8,
             constants3.O_WRONLY | constants3.O_SYMLINK,
             mode,
             function(err, fd) {
@@ -197,80 +197,80 @@ var require_polyfills = __commonJS({
                 if (callback) callback(err);
                 return;
               }
-              fs6.fchmod(fd, mode, function(err2) {
-                fs6.close(fd, function(err22) {
+              fs7.fchmod(fd, mode, function(err2) {
+                fs7.close(fd, function(err22) {
                   if (callback) callback(err2 || err22);
                 });
               });
             }
           );
         };
-        fs6.lchmodSync = function(path7, mode) {
-          var fd = fs6.openSync(path7, constants3.O_WRONLY | constants3.O_SYMLINK, mode);
+        fs7.lchmodSync = function(path8, mode) {
+          var fd = fs7.openSync(path8, constants3.O_WRONLY | constants3.O_SYMLINK, mode);
           var threw = true;
           var ret;
           try {
-            ret = fs6.fchmodSync(fd, mode);
+            ret = fs7.fchmodSync(fd, mode);
             threw = false;
           } finally {
             if (threw) {
               try {
-                fs6.closeSync(fd);
+                fs7.closeSync(fd);
               } catch (er) {
               }
             } else {
-              fs6.closeSync(fd);
+              fs7.closeSync(fd);
             }
           }
           return ret;
         };
       }
-      function patchLutimes(fs6) {
-        if (constants3.hasOwnProperty("O_SYMLINK") && fs6.futimes) {
-          fs6.lutimes = function(path7, at, mt, cb) {
-            fs6.open(path7, constants3.O_SYMLINK, function(er, fd) {
+      function patchLutimes(fs7) {
+        if (constants3.hasOwnProperty("O_SYMLINK") && fs7.futimes) {
+          fs7.lutimes = function(path8, at, mt, cb) {
+            fs7.open(path8, constants3.O_SYMLINK, function(er, fd) {
               if (er) {
                 if (cb) cb(er);
                 return;
               }
-              fs6.futimes(fd, at, mt, function(er2) {
-                fs6.close(fd, function(er22) {
+              fs7.futimes(fd, at, mt, function(er2) {
+                fs7.close(fd, function(er22) {
                   if (cb) cb(er2 || er22);
                 });
               });
             });
           };
-          fs6.lutimesSync = function(path7, at, mt) {
-            var fd = fs6.openSync(path7, constants3.O_SYMLINK);
+          fs7.lutimesSync = function(path8, at, mt) {
+            var fd = fs7.openSync(path8, constants3.O_SYMLINK);
             var ret;
             var threw = true;
             try {
-              ret = fs6.futimesSync(fd, at, mt);
+              ret = fs7.futimesSync(fd, at, mt);
               threw = false;
             } finally {
               if (threw) {
                 try {
-                  fs6.closeSync(fd);
+                  fs7.closeSync(fd);
                 } catch (er) {
                 }
               } else {
-                fs6.closeSync(fd);
+                fs7.closeSync(fd);
               }
             }
             return ret;
           };
-        } else if (fs6.futimes) {
-          fs6.lutimes = function(_a5, _b, _c, cb) {
+        } else if (fs7.futimes) {
+          fs7.lutimes = function(_a5, _b, _c, cb) {
             if (cb) process.nextTick(cb);
           };
-          fs6.lutimesSync = function() {
+          fs7.lutimesSync = function() {
           };
         }
       }
       function chmodFix(orig) {
         if (!orig) return orig;
         return function(target, mode, cb) {
-          return orig.call(fs5, target, mode, function(er) {
+          return orig.call(fs6, target, mode, function(er) {
             if (chownErOk(er)) er = null;
             if (cb) cb.apply(this, arguments);
           });
@@ -280,7 +280,7 @@ var require_polyfills = __commonJS({
         if (!orig) return orig;
         return function(target, mode) {
           try {
-            return orig.call(fs5, target, mode);
+            return orig.call(fs6, target, mode);
           } catch (er) {
             if (!chownErOk(er)) throw er;
           }
@@ -289,7 +289,7 @@ var require_polyfills = __commonJS({
       function chownFix(orig) {
         if (!orig) return orig;
         return function(target, uid, gid, cb) {
-          return orig.call(fs5, target, uid, gid, function(er) {
+          return orig.call(fs6, target, uid, gid, function(er) {
             if (chownErOk(er)) er = null;
             if (cb) cb.apply(this, arguments);
           });
@@ -299,7 +299,7 @@ var require_polyfills = __commonJS({
         if (!orig) return orig;
         return function(target, uid, gid) {
           try {
-            return orig.call(fs5, target, uid, gid);
+            return orig.call(fs6, target, uid, gid);
           } catch (er) {
             if (!chownErOk(er)) throw er;
           }
@@ -319,13 +319,13 @@ var require_polyfills = __commonJS({
             }
             if (cb) cb.apply(this, arguments);
           }
-          return options ? orig.call(fs5, target, options, callback) : orig.call(fs5, target, callback);
+          return options ? orig.call(fs6, target, options, callback) : orig.call(fs6, target, callback);
         };
       }
       function statFixSync(orig) {
         if (!orig) return orig;
         return function(target, options) {
-          var stats = options ? orig.call(fs5, target, options) : orig.call(fs5, target);
+          var stats = options ? orig.call(fs6, target, options) : orig.call(fs6, target);
           if (stats) {
             if (stats.uid < 0) stats.uid += 4294967296;
             if (stats.gid < 0) stats.gid += 4294967296;
@@ -354,16 +354,16 @@ var require_legacy_streams = __commonJS({
   "chatgpt-devkit/node_modules/graceful-fs/legacy-streams.js"(exports2, module2) {
     var Stream2 = require("stream").Stream;
     module2.exports = legacy;
-    function legacy(fs5) {
+    function legacy(fs6) {
       return {
         ReadStream,
         WriteStream
       };
-      function ReadStream(path7, options) {
-        if (!(this instanceof ReadStream)) return new ReadStream(path7, options);
+      function ReadStream(path8, options) {
+        if (!(this instanceof ReadStream)) return new ReadStream(path8, options);
         Stream2.call(this);
         var self = this;
-        this.path = path7;
+        this.path = path8;
         this.fd = null;
         this.readable = true;
         this.paused = false;
@@ -397,7 +397,7 @@ var require_legacy_streams = __commonJS({
           });
           return;
         }
-        fs5.open(this.path, this.flags, this.mode, function(err, fd) {
+        fs6.open(this.path, this.flags, this.mode, function(err, fd) {
           if (err) {
             self.emit("error", err);
             self.readable = false;
@@ -408,10 +408,10 @@ var require_legacy_streams = __commonJS({
           self._read();
         });
       }
-      function WriteStream(path7, options) {
-        if (!(this instanceof WriteStream)) return new WriteStream(path7, options);
+      function WriteStream(path8, options) {
+        if (!(this instanceof WriteStream)) return new WriteStream(path8, options);
         Stream2.call(this);
-        this.path = path7;
+        this.path = path8;
         this.fd = null;
         this.writable = true;
         this.flags = "w";
@@ -436,7 +436,7 @@ var require_legacy_streams = __commonJS({
         this.busy = false;
         this._queue = [];
         if (this.fd === null) {
-          this._open = fs5.open;
+          this._open = fs6.open;
           this._queue.push([this._open, this.path, this.flags, this.mode, void 0]);
           this.flush();
         }
@@ -471,7 +471,7 @@ var require_clone = __commonJS({
 // chatgpt-devkit/node_modules/graceful-fs/graceful-fs.js
 var require_graceful_fs = __commonJS({
   "chatgpt-devkit/node_modules/graceful-fs/graceful-fs.js"(exports2, module2) {
-    var fs5 = require("fs");
+    var fs6 = require("fs");
     var polyfills = require_polyfills();
     var legacy = require_legacy_streams();
     var clone = require_clone();
@@ -503,12 +503,12 @@ var require_graceful_fs = __commonJS({
         m = "GFS4: " + m.split(/\n/).join("\nGFS4: ");
         console.error(m);
       };
-    if (!fs5[gracefulQueue]) {
+    if (!fs6[gracefulQueue]) {
       queue = global[gracefulQueue] || [];
-      publishQueue(fs5, queue);
-      fs5.close = (function(fs$close) {
+      publishQueue(fs6, queue);
+      fs6.close = (function(fs$close) {
         function close(fd, cb) {
-          return fs$close.call(fs5, fd, function(err) {
+          return fs$close.call(fs6, fd, function(err) {
             if (!err) {
               resetQueue();
             }
@@ -520,48 +520,48 @@ var require_graceful_fs = __commonJS({
           value: fs$close
         });
         return close;
-      })(fs5.close);
-      fs5.closeSync = (function(fs$closeSync) {
+      })(fs6.close);
+      fs6.closeSync = (function(fs$closeSync) {
         function closeSync(fd) {
-          fs$closeSync.apply(fs5, arguments);
+          fs$closeSync.apply(fs6, arguments);
           resetQueue();
         }
         Object.defineProperty(closeSync, previousSymbol, {
           value: fs$closeSync
         });
         return closeSync;
-      })(fs5.closeSync);
+      })(fs6.closeSync);
       if (/\bgfs4\b/i.test(process.env.NODE_DEBUG || "")) {
         process.on("exit", function() {
-          debug(fs5[gracefulQueue]);
-          require("assert").equal(fs5[gracefulQueue].length, 0);
+          debug(fs6[gracefulQueue]);
+          require("assert").equal(fs6[gracefulQueue].length, 0);
         });
       }
     }
     var queue;
     if (!global[gracefulQueue]) {
-      publishQueue(global, fs5[gracefulQueue]);
+      publishQueue(global, fs6[gracefulQueue]);
     }
-    module2.exports = patch(clone(fs5));
-    if (process.env.TEST_GRACEFUL_FS_GLOBAL_PATCH && !fs5.__patched) {
-      module2.exports = patch(fs5);
-      fs5.__patched = true;
+    module2.exports = patch(clone(fs6));
+    if (process.env.TEST_GRACEFUL_FS_GLOBAL_PATCH && !fs6.__patched) {
+      module2.exports = patch(fs6);
+      fs6.__patched = true;
     }
-    function patch(fs6) {
-      polyfills(fs6);
-      fs6.gracefulify = patch;
-      fs6.createReadStream = createReadStream;
-      fs6.createWriteStream = createWriteStream;
-      var fs$readFile = fs6.readFile;
-      fs6.readFile = readFile;
-      function readFile(path7, options, cb) {
+    function patch(fs7) {
+      polyfills(fs7);
+      fs7.gracefulify = patch;
+      fs7.createReadStream = createReadStream;
+      fs7.createWriteStream = createWriteStream;
+      var fs$readFile = fs7.readFile;
+      fs7.readFile = readFile;
+      function readFile(path8, options, cb) {
         if (typeof options === "function")
           cb = options, options = null;
-        return go$readFile(path7, options, cb);
-        function go$readFile(path8, options2, cb2, startTime) {
-          return fs$readFile(path8, options2, function(err) {
+        return go$readFile(path8, options, cb);
+        function go$readFile(path9, options2, cb2, startTime) {
+          return fs$readFile(path9, options2, function(err) {
             if (err && (err.code === "EMFILE" || err.code === "ENFILE"))
-              enqueue([go$readFile, [path8, options2, cb2], err, startTime || Date.now(), Date.now()]);
+              enqueue([go$readFile, [path9, options2, cb2], err, startTime || Date.now(), Date.now()]);
             else {
               if (typeof cb2 === "function")
                 cb2.apply(this, arguments);
@@ -569,16 +569,16 @@ var require_graceful_fs = __commonJS({
           });
         }
       }
-      var fs$writeFile = fs6.writeFile;
-      fs6.writeFile = writeFile;
-      function writeFile(path7, data2, options, cb) {
+      var fs$writeFile = fs7.writeFile;
+      fs7.writeFile = writeFile;
+      function writeFile(path8, data2, options, cb) {
         if (typeof options === "function")
           cb = options, options = null;
-        return go$writeFile(path7, data2, options, cb);
-        function go$writeFile(path8, data3, options2, cb2, startTime) {
-          return fs$writeFile(path8, data3, options2, function(err) {
+        return go$writeFile(path8, data2, options, cb);
+        function go$writeFile(path9, data3, options2, cb2, startTime) {
+          return fs$writeFile(path9, data3, options2, function(err) {
             if (err && (err.code === "EMFILE" || err.code === "ENFILE"))
-              enqueue([go$writeFile, [path8, data3, options2, cb2], err, startTime || Date.now(), Date.now()]);
+              enqueue([go$writeFile, [path9, data3, options2, cb2], err, startTime || Date.now(), Date.now()]);
             else {
               if (typeof cb2 === "function")
                 cb2.apply(this, arguments);
@@ -586,17 +586,17 @@ var require_graceful_fs = __commonJS({
           });
         }
       }
-      var fs$appendFile = fs6.appendFile;
+      var fs$appendFile = fs7.appendFile;
       if (fs$appendFile)
-        fs6.appendFile = appendFile;
-      function appendFile(path7, data2, options, cb) {
+        fs7.appendFile = appendFile;
+      function appendFile(path8, data2, options, cb) {
         if (typeof options === "function")
           cb = options, options = null;
-        return go$appendFile(path7, data2, options, cb);
-        function go$appendFile(path8, data3, options2, cb2, startTime) {
-          return fs$appendFile(path8, data3, options2, function(err) {
+        return go$appendFile(path8, data2, options, cb);
+        function go$appendFile(path9, data3, options2, cb2, startTime) {
+          return fs$appendFile(path9, data3, options2, function(err) {
             if (err && (err.code === "EMFILE" || err.code === "ENFILE"))
-              enqueue([go$appendFile, [path8, data3, options2, cb2], err, startTime || Date.now(), Date.now()]);
+              enqueue([go$appendFile, [path9, data3, options2, cb2], err, startTime || Date.now(), Date.now()]);
             else {
               if (typeof cb2 === "function")
                 cb2.apply(this, arguments);
@@ -604,9 +604,9 @@ var require_graceful_fs = __commonJS({
           });
         }
       }
-      var fs$copyFile = fs6.copyFile;
+      var fs$copyFile = fs7.copyFile;
       if (fs$copyFile)
-        fs6.copyFile = copyFile;
+        fs7.copyFile = copyFile;
       function copyFile(src, dest, flags, cb) {
         if (typeof flags === "function") {
           cb = flags;
@@ -624,34 +624,34 @@ var require_graceful_fs = __commonJS({
           });
         }
       }
-      var fs$readdir = fs6.readdir;
-      fs6.readdir = readdir;
+      var fs$readdir = fs7.readdir;
+      fs7.readdir = readdir;
       var noReaddirOptionVersions = /^v[0-5]\./;
-      function readdir(path7, options, cb) {
+      function readdir(path8, options, cb) {
         if (typeof options === "function")
           cb = options, options = null;
-        var go$readdir = noReaddirOptionVersions.test(process.version) ? function go$readdir2(path8, options2, cb2, startTime) {
-          return fs$readdir(path8, fs$readdirCallback(
-            path8,
+        var go$readdir = noReaddirOptionVersions.test(process.version) ? function go$readdir2(path9, options2, cb2, startTime) {
+          return fs$readdir(path9, fs$readdirCallback(
+            path9,
             options2,
             cb2,
             startTime
           ));
-        } : function go$readdir2(path8, options2, cb2, startTime) {
-          return fs$readdir(path8, options2, fs$readdirCallback(
-            path8,
+        } : function go$readdir2(path9, options2, cb2, startTime) {
+          return fs$readdir(path9, options2, fs$readdirCallback(
+            path9,
             options2,
             cb2,
             startTime
           ));
         };
-        return go$readdir(path7, options, cb);
-        function fs$readdirCallback(path8, options2, cb2, startTime) {
+        return go$readdir(path8, options, cb);
+        function fs$readdirCallback(path9, options2, cb2, startTime) {
           return function(err, files) {
             if (err && (err.code === "EMFILE" || err.code === "ENFILE"))
               enqueue([
                 go$readdir,
-                [path8, options2, cb2],
+                [path9, options2, cb2],
                 err,
                 startTime || Date.now(),
                 Date.now()
@@ -666,21 +666,21 @@ var require_graceful_fs = __commonJS({
         }
       }
       if (process.version.substr(0, 4) === "v0.8") {
-        var legStreams = legacy(fs6);
+        var legStreams = legacy(fs7);
         ReadStream = legStreams.ReadStream;
         WriteStream = legStreams.WriteStream;
       }
-      var fs$ReadStream = fs6.ReadStream;
+      var fs$ReadStream = fs7.ReadStream;
       if (fs$ReadStream) {
         ReadStream.prototype = Object.create(fs$ReadStream.prototype);
         ReadStream.prototype.open = ReadStream$open;
       }
-      var fs$WriteStream = fs6.WriteStream;
+      var fs$WriteStream = fs7.WriteStream;
       if (fs$WriteStream) {
         WriteStream.prototype = Object.create(fs$WriteStream.prototype);
         WriteStream.prototype.open = WriteStream$open;
       }
-      Object.defineProperty(fs6, "ReadStream", {
+      Object.defineProperty(fs7, "ReadStream", {
         get: function() {
           return ReadStream;
         },
@@ -690,7 +690,7 @@ var require_graceful_fs = __commonJS({
         enumerable: true,
         configurable: true
       });
-      Object.defineProperty(fs6, "WriteStream", {
+      Object.defineProperty(fs7, "WriteStream", {
         get: function() {
           return WriteStream;
         },
@@ -701,7 +701,7 @@ var require_graceful_fs = __commonJS({
         configurable: true
       });
       var FileReadStream = ReadStream;
-      Object.defineProperty(fs6, "FileReadStream", {
+      Object.defineProperty(fs7, "FileReadStream", {
         get: function() {
           return FileReadStream;
         },
@@ -712,7 +712,7 @@ var require_graceful_fs = __commonJS({
         configurable: true
       });
       var FileWriteStream = WriteStream;
-      Object.defineProperty(fs6, "FileWriteStream", {
+      Object.defineProperty(fs7, "FileWriteStream", {
         get: function() {
           return FileWriteStream;
         },
@@ -722,7 +722,7 @@ var require_graceful_fs = __commonJS({
         enumerable: true,
         configurable: true
       });
-      function ReadStream(path7, options) {
+      function ReadStream(path8, options) {
         if (this instanceof ReadStream)
           return fs$ReadStream.apply(this, arguments), this;
         else
@@ -742,7 +742,7 @@ var require_graceful_fs = __commonJS({
           }
         });
       }
-      function WriteStream(path7, options) {
+      function WriteStream(path8, options) {
         if (this instanceof WriteStream)
           return fs$WriteStream.apply(this, arguments), this;
         else
@@ -760,22 +760,22 @@ var require_graceful_fs = __commonJS({
           }
         });
       }
-      function createReadStream(path7, options) {
-        return new fs6.ReadStream(path7, options);
+      function createReadStream(path8, options) {
+        return new fs7.ReadStream(path8, options);
       }
-      function createWriteStream(path7, options) {
-        return new fs6.WriteStream(path7, options);
+      function createWriteStream(path8, options) {
+        return new fs7.WriteStream(path8, options);
       }
-      var fs$open = fs6.open;
-      fs6.open = open2;
-      function open2(path7, flags, mode, cb) {
+      var fs$open = fs7.open;
+      fs7.open = open2;
+      function open2(path8, flags, mode, cb) {
         if (typeof mode === "function")
           cb = mode, mode = null;
-        return go$open(path7, flags, mode, cb);
-        function go$open(path8, flags2, mode2, cb2, startTime) {
-          return fs$open(path8, flags2, mode2, function(err, fd) {
+        return go$open(path8, flags, mode, cb);
+        function go$open(path9, flags2, mode2, cb2, startTime) {
+          return fs$open(path9, flags2, mode2, function(err, fd) {
             if (err && (err.code === "EMFILE" || err.code === "ENFILE"))
-              enqueue([go$open, [path8, flags2, mode2, cb2], err, startTime || Date.now(), Date.now()]);
+              enqueue([go$open, [path9, flags2, mode2, cb2], err, startTime || Date.now(), Date.now()]);
             else {
               if (typeof cb2 === "function")
                 cb2.apply(this, arguments);
@@ -783,20 +783,20 @@ var require_graceful_fs = __commonJS({
           });
         }
       }
-      return fs6;
+      return fs7;
     }
     function enqueue(elem) {
       debug("ENQUEUE", elem[0].name, elem[1]);
-      fs5[gracefulQueue].push(elem);
+      fs6[gracefulQueue].push(elem);
       retry();
     }
     var retryTimer;
     function resetQueue() {
       var now = Date.now();
-      for (var i = 0; i < fs5[gracefulQueue].length; ++i) {
-        if (fs5[gracefulQueue][i].length > 2) {
-          fs5[gracefulQueue][i][3] = now;
-          fs5[gracefulQueue][i][4] = now;
+      for (var i = 0; i < fs6[gracefulQueue].length; ++i) {
+        if (fs6[gracefulQueue][i].length > 2) {
+          fs6[gracefulQueue][i][3] = now;
+          fs6[gracefulQueue][i][4] = now;
         }
       }
       retry();
@@ -804,9 +804,9 @@ var require_graceful_fs = __commonJS({
     function retry() {
       clearTimeout(retryTimer);
       retryTimer = void 0;
-      if (fs5[gracefulQueue].length === 0)
+      if (fs6[gracefulQueue].length === 0)
         return;
-      var elem = fs5[gracefulQueue].shift();
+      var elem = fs6[gracefulQueue].shift();
       var fn = elem[0];
       var args = elem[1];
       var err = elem[2];
@@ -828,7 +828,7 @@ var require_graceful_fs = __commonJS({
           debug("RETRY", fn.name, args);
           fn.apply(null, args.concat([startTime]));
         } else {
-          fs5[gracefulQueue].push(elem);
+          fs6[gracefulQueue].push(elem);
         }
       }
       if (retryTimer === void 0) {
@@ -1263,10 +1263,10 @@ var require_mtime_precision = __commonJS({
   "chatgpt-devkit/node_modules/proper-lockfile/lib/mtime-precision.js"(exports2, module2) {
     "use strict";
     var cacheSymbol = /* @__PURE__ */ Symbol();
-    function probe(file, fs5, callback) {
-      const cachedPrecision = fs5[cacheSymbol];
+    function probe(file, fs6, callback) {
+      const cachedPrecision = fs6[cacheSymbol];
       if (cachedPrecision) {
-        return fs5.stat(file, (err, stat) => {
+        return fs6.stat(file, (err, stat) => {
           if (err) {
             return callback(err);
           }
@@ -1274,16 +1274,16 @@ var require_mtime_precision = __commonJS({
         });
       }
       const mtime = new Date(Math.ceil(Date.now() / 1e3) * 1e3 + 5);
-      fs5.utimes(file, mtime, mtime, (err) => {
+      fs6.utimes(file, mtime, mtime, (err) => {
         if (err) {
           return callback(err);
         }
-        fs5.stat(file, (err2, stat) => {
+        fs6.stat(file, (err2, stat) => {
           if (err2) {
             return callback(err2);
           }
           const precision = stat.mtime.getTime() % 1e3 === 0 ? "s" : "ms";
-          Object.defineProperty(fs5, cacheSymbol, { value: precision });
+          Object.defineProperty(fs6, cacheSymbol, { value: precision });
           callback(null, stat.mtime, precision);
         });
       });
@@ -1304,8 +1304,8 @@ var require_mtime_precision = __commonJS({
 var require_lockfile = __commonJS({
   "chatgpt-devkit/node_modules/proper-lockfile/lib/lockfile.js"(exports2, module2) {
     "use strict";
-    var path7 = require("path");
-    var fs5 = require_graceful_fs();
+    var path8 = require("path");
+    var fs6 = require_graceful_fs();
     var retry = require_retry2();
     var onExit = require_signal_exit();
     var mtimePrecision = require_mtime_precision();
@@ -1315,7 +1315,7 @@ var require_lockfile = __commonJS({
     }
     function resolveCanonicalPath(file, options, callback) {
       if (!options.realpath) {
-        return callback(null, path7.resolve(file));
+        return callback(null, path8.resolve(file));
       }
       options.fs.realpath(file, callback);
     }
@@ -1436,7 +1436,7 @@ var require_lockfile = __commonJS({
         update: null,
         realpath: true,
         retries: 0,
-        fs: fs5,
+        fs: fs6,
         onCompromised: (err) => {
           throw err;
         },
@@ -1480,7 +1480,7 @@ var require_lockfile = __commonJS({
     }
     function unlock(file, options, callback) {
       options = {
-        fs: fs5,
+        fs: fs6,
         realpath: true,
         ...options
       };
@@ -1502,7 +1502,7 @@ var require_lockfile = __commonJS({
       options = {
         stale: 1e4,
         realpath: true,
-        fs: fs5,
+        fs: fs6,
         ...options
       };
       options.stale = Math.max(options.stale || 0, 2e3);
@@ -1541,16 +1541,16 @@ var require_lockfile = __commonJS({
 var require_adapter = __commonJS({
   "chatgpt-devkit/node_modules/proper-lockfile/lib/adapter.js"(exports2, module2) {
     "use strict";
-    var fs5 = require_graceful_fs();
-    function createSyncFs(fs6) {
+    var fs6 = require_graceful_fs();
+    function createSyncFs(fs7) {
       const methods = ["mkdir", "realpath", "stat", "rmdir", "utimes"];
-      const newFs = { ...fs6 };
+      const newFs = { ...fs7 };
       methods.forEach((method) => {
         newFs[method] = (...args) => {
           const callback = args.pop();
           let ret;
           try {
-            ret = fs6[`${method}Sync`](...args);
+            ret = fs7[`${method}Sync`](...args);
           } catch (err) {
             return callback(err);
           }
@@ -1588,7 +1588,7 @@ var require_adapter = __commonJS({
     }
     function toSyncOptions(options) {
       options = { ...options };
-      options.fs = createSyncFs(options.fs || fs5);
+      options.fs = createSyncFs(options.fs || fs6);
       if (typeof options.retries === "number" && options.retries > 0 || options.retries && typeof options.retries.retries === "number" && options.retries.retries > 0) {
         throw Object.assign(new Error("Cannot use retries with the sync api"), { code: "ESYNC" });
       }
@@ -1640,17 +1640,73 @@ var require_proper_lockfile = __commonJS({
 
 // studio/server.mjs
 var import_node_http2 = __toESM(require("node:http"), 1);
+
+// studio/accounts.mjs
+var import_node_fs = __toESM(require("node:fs"), 1);
+var import_node_path = __toESM(require("node:path"), 1);
+var import_node_crypto = __toESM(require("node:crypto"), 1);
+var import_node_sqlite = require("node:sqlite");
+var import_node_util = require("node:util");
+var root = process.env.STUDIO_ACCOUNTS_DIR;
+var shared = (name) => import_node_path.default.join(root, "published", name);
+var scrypt = (0, import_node_util.promisify)(import_node_crypto.default.scrypt);
+var db;
+function database() {
+  if (db) return db;
+  import_node_fs.default.mkdirSync(root, { recursive: true, mode: 448 });
+  db = new import_node_sqlite.DatabaseSync(import_node_path.default.join(root, "accounts.sqlite"));
+  db.exec("PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;");
+  db.exec([
+    "CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, username TEXT UNIQUE COLLATE NOCASE, email TEXT UNIQUE COLLATE NOCASE, password TEXT, plan TEXT DEFAULT 'free', disabled INTEGER DEFAULT 0, daily INTEGER DEFAULT 100, verified INTEGER DEFAULT 0)",
+    "CREATE TABLE IF NOT EXISTS tokens(digest TEXT PRIMARY KEY, purpose TEXT, email TEXT COLLATE NOCASE, expires INTEGER, UNIQUE(purpose,email))",
+    "CREATE TABLE IF NOT EXISTS sessions(digest TEXT PRIMARY KEY, user TEXT REFERENCES users(id), expires INTEGER)",
+    "CREATE TABLE IF NOT EXISTS usage(user TEXT, day TEXT, kind TEXT, n INTEGER, PRIMARY KEY(user,day,kind))",
+    "CREATE TABLE IF NOT EXISTS submissions(id TEXT PRIMARY KEY, author TEXT, filename TEXT, content TEXT, status TEXT, UNIQUE(author,filename))"
+  ].join(";"));
+  return db;
+}
+function transaction(fn) {
+  database().exec("BEGIN IMMEDIATE");
+  try {
+    const result = fn();
+    db.exec("COMMIT");
+    return result;
+  } catch (e) {
+    db.exec("ROLLBACK");
+    throw e;
+  }
+}
+function requireValid(condition, message2) {
+  if (!condition) throw Object.assign(Error(message2), { public: true });
+}
+function day() {
+  return (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+}
+function charge(kind) {
+  const id = process.env.STUDIO_USER_ID;
+  if (!id) return;
+  transaction(() => {
+    const user = db.prepare("SELECT disabled,daily FROM users WHERE id=?").get(id);
+    requireValid(user && !user.disabled, "This account is unavailable.");
+    const today = day();
+    const used = db.prepare("SELECT SUM(n) AS n FROM usage WHERE user=? AND day=?").get(id, today).n || 0;
+    requireValid(user.daily === null || used < user.daily, "Daily AI request limit reached. It resets at midnight UTC.");
+    db.prepare("INSERT INTO usage VALUES(?,?,?,1) ON CONFLICT(user,day,kind) DO UPDATE SET n=n+1").run(id, today, kind);
+  });
+}
+
+// studio/server.mjs
 var import_node_net = __toESM(require("node:net"), 1);
-var import_node_path7 = __toESM(require("node:path"), 1);
-var import_node_fs5 = __toESM(require("node:fs"), 1);
-var import_node_crypto7 = __toESM(require("node:crypto"), 1);
+var import_node_path8 = __toESM(require("node:path"), 1);
+var import_node_fs6 = __toESM(require("node:fs"), 1);
+var import_node_crypto8 = __toESM(require("node:crypto"), 1);
 var import_node_zlib = require("node:zlib");
 var import_ws = require("ws");
 
 // chatgpt-devkit/packages/local/src/index.ts
-var import_node_crypto3 = require("node:crypto");
+var import_node_crypto4 = require("node:crypto");
 var import_node_os = require("node:os");
-var import_node_path2 = require("node:path");
+var import_node_path3 = require("node:path");
 
 // chatgpt-devkit/packages/local/src/errors.ts
 var ChatGPTError = class extends Error {
@@ -1832,7 +1888,7 @@ async function listModels(accessToken, signal) {
 }
 
 // chatgpt-devkit/packages/local/src/oauth.ts
-var import_node_crypto = require("node:crypto");
+var import_node_crypto2 = require("node:crypto");
 var import_node_http = require("node:http");
 var import_node_child_process = require("node:child_process");
 var import_promises = require("node:timers/promises");
@@ -2271,14 +2327,14 @@ function encodeCompactUnencodedPayload(payload) {
     throw new JWSInvalid("JWS Compact Serialization payload must use only ASCII characters");
   }
 }
-async function verifySignature(jws, shared, key, encodeUnencodedPayload, parsedProtected) {
+async function verifySignature(jws, shared2, key, encodeUnencodedPayload, parsedProtected) {
   const { protected: encodedProtected, header, payload: inputPayload } = jws, parsedProt = parsedProtected ?? parseProtectedHeader(encodedProtected);
   if (!isDisjoint(parsedProt, header))
     throw new JWSInvalid("JWS Protected and JWS Unprotected Header Parameter names must be disjoint");
-  const joseHeader = { ...parsedProt, ...header }, b64 = validateB64(parsedProt, validateCrit(JWSInvalid, JWS_RECOGNIZED, shared[1], parsedProt, joseHeader)), { alg } = joseHeader;
+  const joseHeader = { ...parsedProt, ...header }, b64 = validateB64(parsedProt, validateCrit(JWSInvalid, JWS_RECOGNIZED, shared2[1], parsedProt, joseHeader)), { alg } = joseHeader;
   if (typeof alg != "string" || !alg)
     throw new JWSInvalid('JWS "alg" (Algorithm) Header Parameter missing or invalid');
-  if (shared[0] && !shared[0].has(alg))
+  if (shared2[0] && !shared2[0].has(alg))
     throw new JOSEAlgNotAllowed('"alg" (Algorithm) Header Parameter value not allowed');
   if (b64) {
     if (typeof inputPayload != "string")
@@ -2288,7 +2344,7 @@ async function verifySignature(jws, shared, key, encodeUnencodedPayload, parsedP
   const signingPayload = b64 || typeof inputPayload != "string" ? inputPayload : encodeUnencodedPayload(inputPayload);
   let resolvedKey = false;
   typeof key == "function" && (key = await key(parsedProt, jws), resolvedKey = true);
-  const entry = jwsAlgorithm(alg), data2 = concat(encodedProtected !== void 0 ? encode(encodedProtected) : new Uint8Array(), encode("."), typeof signingPayload == "string" ? shared[2] ??= encodeBase64url(signingPayload, "payload", JWSInvalid) : signingPayload), signature = decodeBase64url(jws.signature, "signature", JWSInvalid), k = await prepareKey(entry, key, "verify"), cryptoKey = await rawKey(k, entry.subtle, "verify");
+  const entry = jwsAlgorithm(alg), data2 = concat(encodedProtected !== void 0 ? encode(encodedProtected) : new Uint8Array(), encode("."), typeof signingPayload == "string" ? shared2[2] ??= encodeBase64url(signingPayload, "payload", JWSInvalid) : signingPayload), signature = decodeBase64url(jws.signature, "signature", JWSInvalid), k = await prepareKey(entry, key, "verify"), cryptoKey = await rawKey(k, entry.subtle, "verify");
   entry.minRsaBits && checkModulusLength(entry.alg, cryptoKey);
   let verified = false;
   try {
@@ -2300,13 +2356,13 @@ async function verifySignature(jws, shared, key, encodeUnencodedPayload, parsedP
   const result = { payload: typeof signingPayload == "string" ? decodeBase64url(signingPayload, "payload", JWSInvalid) : signingPayload };
   return encodedProtected !== void 0 && (result.protectedHeader = parsedProt), header !== void 0 && (result.unprotectedHeader = header), resolvedKey ? [{ ...result, key: k }, b64] : [result, b64];
 }
-async function verifyCompact(jws, shared, key) {
+async function verifyCompact(jws, shared2, key) {
   if (jws instanceof Uint8Array && (jws = decoder.decode(jws)), typeof jws != "string")
     throw new JWSInvalid("Compact JWS must be a string or Uint8Array");
   const { 0: protectedHeader, 1: payload, 2: signature, length } = jws.split(".");
   if (length !== 3)
     throw new JWSInvalid("Invalid Compact JWS");
-  return verifySignature({ payload, protected: protectedHeader, signature }, shared, key, encodeCompactUnencodedPayload);
+  return verifySignature({ payload, protected: protectedHeader, signature }, shared2, key, encodeCompactUnencodedPayload);
 }
 
 // chatgpt-devkit/node_modules/jose/dist/webapi/lib/jwt_claims_set.js
@@ -2558,7 +2614,7 @@ var ISSUER = "https://auth.openai.com";
 var RESOURCE = "https://api.openai.com/v1";
 var SCOPES = "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct";
 var CALLBACK_PATH = "/auth/callback";
-var randomValue = () => (0, import_node_crypto.randomBytes)(32).toString("base64url");
+var randomValue = () => (0, import_node_crypto2.randomBytes)(32).toString("base64url");
 var discoveryPromise;
 var keySets = /* @__PURE__ */ new Map();
 async function discovery() {
@@ -2702,7 +2758,7 @@ async function listenForCallback(port2, state3, savedClientId, signal) {
     else complete(value);
   };
   const script = 'history.replaceState(null, "", "/auth/complete");';
-  const scriptHash = (0, import_node_crypto.createHash)("sha256").update(script).digest("base64");
+  const scriptHash = (0, import_node_crypto2.createHash)("sha256").update(script).digest("base64");
   const handler = (request, response) => {
     response.setHeader("Cache-Control", "no-store");
     response.setHeader("Referrer-Policy", "no-referrer");
@@ -2720,7 +2776,7 @@ async function listenForCallback(port2, state3, savedClientId, signal) {
     }
     const returnedState = Buffer.from(url.searchParams.get("state") ?? "");
     const expectedState = Buffer.from(state3);
-    if (url.searchParams.getAll("state").length !== 1 || returnedState.length !== expectedState.length || !(0, import_node_crypto.timingSafeEqual)(returnedState, expectedState)) {
+    if (url.searchParams.getAll("state").length !== 1 || returnedState.length !== expectedState.length || !(0, import_node_crypto2.timingSafeEqual)(returnedState, expectedState)) {
       response.writeHead(400).end("Invalid sign-in state. Return to the browser tab that started sign-in.");
       return;
     }
@@ -2792,7 +2848,7 @@ async function authorize(config, previous, hostId, signal, options = {}) {
       state: state3,
       nonce,
       code_challenge_method: "S256",
-      code_challenge: (0, import_node_crypto.createHash)("sha256").update(verifier).digest("base64url")
+      code_challenge: (0, import_node_crypto2.createHash)("sha256").update(verifier).digest("base64url")
     }).toString();
     if (config.sendHostId) authorization.searchParams.set("ext_agent_host_id", hostId);
     if (!previous?.clientId) authorization.searchParams.set("agent_name_hint", config.appName);
@@ -2913,13 +2969,13 @@ function __classPrivateFieldGet(receiver, state3, kind, f) {
 
 // chatgpt-devkit/node_modules/openai/internal/utils/uuid.mjs
 var uuid4 = function() {
-  const { crypto: crypto4 } = globalThis;
-  if (crypto4?.randomUUID) {
-    uuid4 = crypto4.randomUUID.bind(crypto4);
-    return crypto4.randomUUID();
+  const { crypto: crypto5 } = globalThis;
+  if (crypto5?.randomUUID) {
+    uuid4 = crypto5.randomUUID.bind(crypto5);
+    return crypto5.randomUUID();
   }
   const u8 = new Uint8Array(1);
-  const randomByte = crypto4 ? () => crypto4.getRandomValues(u8)[0] : () => Math.random() * 255 & 255;
+  const randomByte = crypto5 ? () => crypto5.getRandomValues(u8)[0] : () => Math.random() * 255 & 255;
   return "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (+c ^ randomByte() & 15 >> +c / 4).toString(16));
 };
 
@@ -3607,9 +3663,9 @@ var formatRequestDetails = (details) => {
     details.options = { ...details.options };
     delete details.options["headers"];
     if (details.options.path) {
-      const path7 = details.options.path;
-      const redacted = new URL(redactURL(new URL(path7, "https://redacted.invalid").href));
-      details.options.path = redacted.origin === "https://redacted.invalid" ? `${path7.startsWith("/") ? "/" : ""}${redacted.pathname.slice(1)}${redacted.search}` : redacted.href;
+      const path8 = details.options.path;
+      const redacted = new URL(redactURL(new URL(path8, "https://redacted.invalid").href));
+      details.options.path = redacted.origin === "https://redacted.invalid" ? `${path8.startsWith("/") ? "/" : ""}${redacted.pathname.slice(1)}${redacted.search}` : redacted.href;
     }
     if (details.options.query) {
       details.options.query = Object.fromEntries(Object.entries(details.options.query).map(([name, value]) => [
@@ -6360,8 +6416,8 @@ function getName(value, options) {
       return basename(url);
     }
   }
-  const path7 = "path" in value && value.path && String(value.path);
-  return path7 ? basename(path7) : void 0;
+  const path8 = "path" in value && value.path && String(value.path);
+  return path8 ? basename(path8) : void 0;
 }
 function basename(value) {
   return value.split(/[\\/]/).pop() || void 0;
@@ -6733,13 +6789,13 @@ function encodeURIPath(str) {
   return str.replace(/[^A-Za-z0-9\-._~!$&'()*+,;=:@]+/g, encodeURIComponent);
 }
 var EMPTY = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.create(null));
-var createPathTagFunction = (pathEncoder = encodeURIPath) => function path7(statics, ...params) {
+var createPathTagFunction = (pathEncoder = encodeURIPath) => function path8(statics, ...params) {
   if (statics.length === 1) {
     return statics[0];
   }
   let postPath = false;
   const invalidSegments = [];
-  let path8 = "";
+  let path9 = "";
   for (let index = 0; index < statics.length; index += 1) {
     if (index in statics) {
       const currentValue = statics[index];
@@ -6753,15 +6809,15 @@ var createPathTagFunction = (pathEncoder = encodeURIPath) => function path7(stat
       value.toString === Object.getPrototypeOf(Object.getPrototypeOf(value.hasOwnProperty ?? EMPTY) ?? EMPTY)?.toString)) {
         encoded = value + "";
         invalidSegments.push({
-          start: path8.length + currentValue.length,
+          start: path9.length + currentValue.length,
           length: encoded.length,
           error: `Value of type ${Object.prototype.toString.call(value).slice(8, -1)} is not a valid path parameter`
         });
       }
-      path8 += currentValue + (index === params.length ? "" : encoded);
+      path9 += currentValue + (index === params.length ? "" : encoded);
     }
   }
-  const pathOnly = path8.split(/[?#]/, 1)[0];
+  const pathOnly = path9.split(/[?#]/, 1)[0];
   const invalidSegmentPattern = /(?<=^|\/)(?:\.|%2e){1,2}(?=\/|$)/gi;
   let match;
   while ((match = invalidSegmentPattern.exec(pathOnly)) !== null) {
@@ -6783,12 +6839,12 @@ var createPathTagFunction = (pathEncoder = encodeURIPath) => function path7(stat
     }
     throw new OpenAIError(`Path parameters result in path with invalid segments:
 ${invalidSegments.map((e) => e.error).join("\n")}
-${path8}
+${path9}
 ${underline}`);
   }
-  return path8;
+  return path9;
 };
-var path = /* @__PURE__ */ createPathTagFunction(encodeURIPath);
+var path2 = /* @__PURE__ */ createPathTagFunction(encodeURIPath);
 
 // chatgpt-devkit/node_modules/openai/resources/chat/completions/messages.mjs
 function resolveResourceRequestOptions(options, buildOptions) {
@@ -6843,7 +6899,7 @@ var Messages = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path`/chat/completions/${completionID}/messages`, CursorPage, resolveResourceRequestOptions(options, (options2) => ({
+    return this._client.getAPIList(path2`/chat/completions/${completionID}/messages`, CursorPage, resolveResourceRequestOptions(options, (options2) => ({
       query,
       ...options2,
       __security: { bearerAuth: true }
@@ -7456,13 +7512,13 @@ function getInspectableEventKeys(current2, kind, availableBytes) {
     return !Number.isInteger(index) || index < 0 || index >= length || String(index) !== key;
   });
 }
-function visitInspectableEventProperties(current2, kind, depth, availableBytes, charge, visit) {
+function visitInspectableEventProperties(current2, kind, depth, availableBytes, charge2, visit) {
   const keys = getInspectableEventKeys(current2, kind, availableBytes());
   if (keys === void 0) {
     return false;
   }
   for (const key of keys) {
-    if (!charge(typeof key === "string" ? key.length * 2 + 8 : 8)) {
+    if (!charge2(typeof key === "string" ? key.length * 2 + 8 : 8)) {
       return false;
     }
     if (typeof key === "symbol") {
@@ -7482,7 +7538,7 @@ function visitInspectableEventProperties(current2, kind, depth, availableBytes, 
   }
   return true;
 }
-function visitRetainedEventPrototypes(current2, depth, isBlobInternalHandle, visited, availableBytes, charge, visit, retainPrototype) {
+function visitRetainedEventPrototypes(current2, depth, isBlobInternalHandle, visited, availableBytes, charge2, visit, retainPrototype) {
   let prototype = Object.getPrototypeOf(current2);
   for (let prototypeDepth = depth + 1; prototype !== null; prototypeDepth += 1) {
     if (prototypeDepth >= MAX_BUFFERED_EVENT_DEPTH) {
@@ -7498,12 +7554,12 @@ function visitRetainedEventPrototypes(current2, depth, isBlobInternalHandle, vis
     visited.add(prototype);
     const retainedPrototype = prototype;
     const retained = retainPrototype(retainedPrototype, () => {
-      if (!charge(16)) {
+      if (!charge2(16)) {
         return false;
       }
       const intrinsic = getTrustedForeignIntrinsic(retainedPrototype);
       if (!intrinsic) {
-        return visitInspectableEventProperties(retainedPrototype, void 0, prototypeDepth, availableBytes, charge, visit);
+        return visitInspectableEventProperties(retainedPrototype, void 0, prototypeDepth, availableBytes, charge2, visit);
       }
       for (const key of Reflect.ownKeys(retainedPrototype)) {
         const descriptor = Object.getOwnPropertyDescriptor(retainedPrototype, key);
@@ -7513,7 +7569,7 @@ function visitRetainedEventPrototypes(current2, depth, isBlobInternalHandle, vis
         if (isCanonicalIntrinsicDescriptor(descriptor, intrinsic.descriptors.get(key), intrinsic.functionPrototype)) {
           continue;
         }
-        if (!charge(typeof key === "string" ? key.length * 2 + 8 : 8) || !("value" in descriptor)) {
+        if (!charge2(typeof key === "string" ? key.length * 2 + 8 : 8) || !("value" in descriptor)) {
           return false;
         }
         if (typeof key === "symbol") {
@@ -7544,7 +7600,7 @@ function inspectBufferedEventGraph(value, remainingBytes) {
   const nodes = /* @__PURE__ */ new Map();
   let activeNode;
   const availableBytes = () => remainingBytes - bytes;
-  const charge = (amount) => {
+  const charge2 = (amount) => {
     if (!Number.isSafeInteger(amount) || amount < 0) {
       bytes = remainingBytes + 1;
       return false;
@@ -7579,7 +7635,7 @@ function inspectBufferedEventGraph(value, remainingBytes) {
   const visitSymbol = (current2) => {
     if (visitedSymbols.has(current2)) {
       addIdentity(current2);
-      charge(8);
+      charge2(8);
       return;
     }
     visitedSymbols.add(current2);
@@ -7588,7 +7644,7 @@ function inspectBufferedEventGraph(value, remainingBytes) {
         return false;
       }
       const description = Reflect.apply(symbolDescriptionGetter, current2, []);
-      return charge(8 + (description?.length ?? 0) * 2);
+      return charge2(8 + (description?.length ?? 0) * 2);
     })) {
       bytes = remainingBytes + 1;
     }
@@ -7598,7 +7654,7 @@ function inspectBufferedEventGraph(value, remainingBytes) {
       return;
     }
     if (typeof current2 === "string") {
-      charge(current2.length * 2);
+      charge2(current2.length * 2);
       return;
     }
     if (typeof current2 === "symbol") {
@@ -7610,7 +7666,7 @@ function inspectBufferedEventGraph(value, remainingBytes) {
       return;
     }
     if (current2 === null || typeof current2 !== "object") {
-      charge(8);
+      charge2(8);
       return;
     }
     if (nativeProxyDetector?.(current2)) {
@@ -7623,23 +7679,23 @@ function inspectBufferedEventGraph(value, remainingBytes) {
     }
     if (visited.has(current2)) {
       addIdentity(current2);
-      charge(8);
+      charge2(8);
       return;
     }
     visited.add(current2);
     if (!retainIdentity(current2, () => {
-      if (!charge(16)) {
+      if (!charge2(16)) {
         return false;
       }
       const retainedStorage = estimateRetainedBufferBytes(current2, visit, depth);
-      if (!visitRetainedEventPrototypes(current2, depth, isBlobInternalHandle, visited, availableBytes, charge, visit, retainIdentity)) {
+      if (!visitRetainedEventPrototypes(current2, depth, isBlobInternalHandle, visited, availableBytes, charge2, visit, retainIdentity)) {
         return false;
       }
-      if (retainedStorage !== void 0 && !charge(retainedStorage.bytes)) {
+      if (retainedStorage !== void 0 && !charge2(retainedStorage.bytes)) {
         return false;
       }
       if (!visitHiddenEventValues(current2, retainedStorage?.kind, (hiddenValue, overhead) => {
-        if (!charge(overhead)) {
+        if (!charge2(overhead)) {
           return false;
         }
         visit(hiddenValue, depth + 1);
@@ -7647,7 +7703,7 @@ function inspectBufferedEventGraph(value, remainingBytes) {
       })) {
         return false;
       }
-      return visitInspectableEventProperties(current2, retainedStorage?.kind, depth, availableBytes, charge, visit);
+      return visitInspectableEventProperties(current2, retainedStorage?.kind, depth, availableBytes, charge2, visit);
     })) {
       bytes = remainingBytes + 1;
     }
@@ -9490,7 +9546,7 @@ var OMITTED_SERIALIZED_PARSER_VALUE = /* @__PURE__ */ Symbol("omitted serialized
 var UNSAFE_SERIALIZED_PARSER_VALUE = /* @__PURE__ */ Symbol("unsafe serialized parser value");
 function canonicalSerializedParserSchema(value, budget) {
   const ancestors = /* @__PURE__ */ new WeakSet();
-  const charge = (bytes) => {
+  const charge2 = (bytes) => {
     if (!Number.isSafeInteger(bytes) || bytes < 0 || budget.bytes + bytes > MAX_SERIALIZED_PARSER_SCHEMA_BYTES) {
       return false;
     }
@@ -9510,10 +9566,10 @@ function canonicalSerializedParserSchema(value, budget) {
     }
     if (current2 === null || typeof current2 === "boolean" || typeof current2 === "number") {
       const serialized = stringifyParserSchemaValue(current2);
-      return typeof serialized === "string" && charge(serialized.length) ? serialized : UNSAFE_SERIALIZED_PARSER_VALUE;
+      return typeof serialized === "string" && charge2(serialized.length) ? serialized : UNSAFE_SERIALIZED_PARSER_VALUE;
     }
     if (typeof current2 === "string") {
-      if (!charge(current2.length * 6 + 2)) {
+      if (!charge2(current2.length * 6 + 2)) {
         return UNSAFE_SERIALIZED_PARSER_VALUE;
       }
       return stringifyParserSchemaValue(current2);
@@ -9538,7 +9594,7 @@ function canonicalSerializedParserSchema(value, budget) {
     }
     ancestors.add(current2);
     try {
-      if (!charge(2)) {
+      if (!charge2(2)) {
         return UNSAFE_SERIALIZED_PARSER_VALUE;
       }
       if (array) {
@@ -9556,7 +9612,7 @@ function canonicalSerializedParserSchema(value, budget) {
               return UNSAFE_SERIALIZED_PARSER_VALUE;
             }
             budget.nodes += 1;
-            if (!charge(4)) {
+            if (!charge2(4)) {
               return UNSAFE_SERIALIZED_PARSER_VALUE;
             }
             items.push("null");
@@ -9609,7 +9665,7 @@ function canonicalSerializedParserSchema(value, budget) {
         if (normalized === OMITTED_SERIALIZED_PARSER_VALUE) {
           continue;
         }
-        if (!charge(key.length * 6 + 3)) {
+        if (!charge2(key.length * 6 + 3)) {
           return UNSAFE_SERIALIZED_PARSER_VALUE;
         }
         fields.push(`${stringifyParserSchemaValue(key)}:${normalized}`);
@@ -9720,7 +9776,7 @@ function observeSerializedChatCompletionParserParams(body, initial, update) {
   if (initial.response_format) {
     rememberSerializedParserSchema(originalSchemaSignatures, initial.response_format, initial.response_format, "json_schema");
   }
-  let root;
+  let root2;
   let tools;
   let responseFormat;
   let responseFrame;
@@ -9730,8 +9786,8 @@ function observeSerializedChatCompletionParserParams(body, initial, update) {
   let functionFrames = /* @__PURE__ */ new WeakMap();
   return observeJSONRequestBody(body, {
     value(holder, key, value) {
-      if (!root && key === "" && typeof value === "object" && value !== null) {
-        root = value;
+      if (!root2 && key === "" && typeof value === "object" && value !== null) {
+        root2 = value;
         tools = void 0;
         responseFormat = void 0;
         responseFrame = void 0;
@@ -9741,7 +9797,7 @@ function observeSerializedChatCompletionParserParams(body, initial, update) {
         functionFrames = /* @__PURE__ */ new WeakMap();
         return;
       }
-      if (holder === root && key === "response_format") {
+      if (holder === root2 && key === "response_format") {
         if (typeof value === "object" && value !== null) {
           responseFormat = value;
           const owner = ownSerializedParserObject(holder, key);
@@ -9752,7 +9808,7 @@ function observeSerializedChatCompletionParserParams(body, initial, update) {
         }
         return;
       }
-      if (holder === root && key === "tools") {
+      if (holder === root2 && key === "tools") {
         if (Array.isArray(value)) {
           tools = new Proxy(value, {
             get(target, property) {
@@ -9814,7 +9870,7 @@ function observeSerializedChatCompletionParserParams(body, initial, update) {
       return void 0;
     },
     complete() {
-      if (!root) {
+      if (!root2) {
         return;
       }
       const snapshot = cloneParserConfigObject(initial);
@@ -9836,7 +9892,7 @@ function observeSerializedChatCompletionParserParams(body, initial, update) {
         delete snapshot.response_format;
       }
       update(snapshot);
-      root = void 0;
+      root2 = void 0;
       tools = void 0;
       responseFormat = void 0;
       responseFrame = void 0;
@@ -10814,7 +10870,7 @@ var Completions = class extends APIResource {
    * ```
    */
   retrieve(completionID, options) {
-    return this._client.get(path`/chat/completions/${completionID}`, resolveResourceRequestOptions2(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.get(path2`/chat/completions/${completionID}`, resolveResourceRequestOptions2(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   /**
    * Modify a stored chat completion. Only Chat Completions that have been created
@@ -10830,7 +10886,7 @@ var Completions = class extends APIResource {
    * ```
    */
   update(completionID, body, options) {
-    return this._client.post(path`/chat/completions/${completionID}`, resolveResourceRequestOptions2(options, (options2) => ({
+    return this._client.post(path2`/chat/completions/${completionID}`, resolveResourceRequestOptions2(options, (options2) => ({
       body,
       ...options2,
       __security: { bearerAuth: true }
@@ -10860,7 +10916,7 @@ var Completions = class extends APIResource {
    * ```
    */
   delete(completionID, options) {
-    return this._client.delete(path`/chat/completions/${completionID}`, resolveResourceRequestOptions2(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.delete(path2`/chat/completions/${completionID}`, resolveResourceRequestOptions2(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   parse(body, options) {
     validateInputTools(body.tools);
@@ -10969,7 +11025,7 @@ var AdminAPIKeys = class extends APIResource {
    * ```
    */
   retrieve(keyID, options) {
-    return this._client.get(path`/organization/admin_api_keys/${keyID}`, resolveResourceRequestOptions3(options, (options2) => ({
+    return this._client.get(path2`/organization/admin_api_keys/${keyID}`, resolveResourceRequestOptions3(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -10999,7 +11055,7 @@ var AdminAPIKeys = class extends APIResource {
    * ```
    */
   delete(keyID, options) {
-    return this._client.delete(path`/organization/admin_api_keys/${keyID}`, resolveResourceRequestOptions3(options, (options2) => ({
+    return this._client.delete(path2`/organization/admin_api_keys/${keyID}`, resolveResourceRequestOptions3(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -11152,7 +11208,7 @@ var Certificates = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.get(path`/organization/certificates/${certificateID}`, resolveResourceRequestOptions5(options, (options2) => ({
+    return this._client.get(path2`/organization/certificates/${certificateID}`, resolveResourceRequestOptions5(options, (options2) => ({
       query,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -11170,7 +11226,7 @@ var Certificates = class extends APIResource {
    * ```
    */
   update(certificateID, body, options) {
-    return this._client.post(path`/organization/certificates/${certificateID}`, resolveResourceRequestOptions5(options, (options2) => ({
+    return this._client.post(path2`/organization/certificates/${certificateID}`, resolveResourceRequestOptions5(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -11203,7 +11259,7 @@ var Certificates = class extends APIResource {
    * ```
    */
   delete(certificateID, options) {
-    return this._client.delete(path`/organization/certificates/${certificateID}`, resolveResourceRequestOptions5(options, (options2) => ({
+    return this._client.delete(path2`/organization/certificates/${certificateID}`, resolveResourceRequestOptions5(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -11377,7 +11433,7 @@ var ExternalStorage = class extends APIResource {
    * ```
    */
   retrieve(externalStorageID, options) {
-    return this._client.get(path`/organization/external_storage/${externalStorageID}`, resolveResourceRequestOptions7(options, (options2) => ({
+    return this._client.get(path2`/organization/external_storage/${externalStorageID}`, resolveResourceRequestOptions7(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -11410,7 +11466,7 @@ var ExternalStorage = class extends APIResource {
    * ```
    */
   delete(externalStorageID, options) {
-    return this._client.delete(path`/organization/external_storage/${externalStorageID}`, resolveResourceRequestOptions7(options, (options2) => ({
+    return this._client.delete(path2`/organization/external_storage/${externalStorageID}`, resolveResourceRequestOptions7(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -11427,7 +11483,7 @@ var ExternalStorage = class extends APIResource {
    * ```
    */
   validate(externalStorageID, options) {
-    return this._client.post(path`/organization/external_storage/${externalStorageID}/validate`, resolveResourceRequestOptions7(options, (options2) => ({
+    return this._client.post(path2`/organization/external_storage/${externalStorageID}/validate`, resolveResourceRequestOptions7(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -11512,7 +11568,7 @@ var Invites = class extends APIResource {
    * ```
    */
   retrieve(inviteID, options) {
-    return this._client.get(path`/organization/invites/${inviteID}`, resolveResourceRequestOptions8(options, (options2) => ({
+    return this._client.get(path2`/organization/invites/${inviteID}`, resolveResourceRequestOptions8(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -11542,7 +11598,7 @@ var Invites = class extends APIResource {
    * ```
    */
   delete(inviteID, options) {
-    return this._client.delete(path`/organization/invites/${inviteID}`, resolveResourceRequestOptions8(options, (options2) => ({
+    return this._client.delete(path2`/organization/invites/${inviteID}`, resolveResourceRequestOptions8(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -11624,7 +11680,7 @@ var Roles = class extends APIResource {
    * ```
    */
   retrieve(roleID, options) {
-    return this._client.get(path`/organization/roles/${roleID}`, resolveResourceRequestOptions9(options, (options2) => ({
+    return this._client.get(path2`/organization/roles/${roleID}`, resolveResourceRequestOptions9(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -11640,7 +11696,7 @@ var Roles = class extends APIResource {
    * ```
    */
   update(roleID, body, options) {
-    return this._client.post(path`/organization/roles/${roleID}`, resolveResourceRequestOptions9(options, (options2) => ({
+    return this._client.post(path2`/organization/roles/${roleID}`, resolveResourceRequestOptions9(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -11670,7 +11726,7 @@ var Roles = class extends APIResource {
    * ```
    */
   delete(roleID, options) {
-    return this._client.delete(path`/organization/roles/${roleID}`, resolveResourceRequestOptions9(options, (options2) => ({
+    return this._client.delete(path2`/organization/roles/${roleID}`, resolveResourceRequestOptions9(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -11759,7 +11815,7 @@ var SpendAlerts = class extends APIResource {
    * ```
    */
   retrieve(alertID, options) {
-    return this._client.get(path`/organization/spend_alerts/${alertID}`, resolveResourceRequestOptions10(options, (options2) => ({
+    return this._client.get(path2`/organization/spend_alerts/${alertID}`, resolveResourceRequestOptions10(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -11785,7 +11841,7 @@ var SpendAlerts = class extends APIResource {
    * ```
    */
   update(alertID, body, options) {
-    return this._client.post(path`/organization/spend_alerts/${alertID}`, resolveResourceRequestOptions10(options, (options2) => ({
+    return this._client.post(path2`/organization/spend_alerts/${alertID}`, resolveResourceRequestOptions10(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -11816,7 +11872,7 @@ var SpendAlerts = class extends APIResource {
    * ```
    */
   delete(alertID, options) {
-    return this._client.delete(path`/organization/spend_alerts/${alertID}`, resolveResourceRequestOptions10(options, (options2) => ({
+    return this._client.delete(path2`/organization/spend_alerts/${alertID}`, resolveResourceRequestOptions10(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -12144,7 +12200,7 @@ var Roles2 = class extends APIResource {
    * ```
    */
   create(groupID, body, options) {
-    return this._client.post(path`/organization/groups/${groupID}/roles`, resolveResourceRequestOptions13(options, (options2) => ({
+    return this._client.post(path2`/organization/groups/${groupID}/roles`, resolveResourceRequestOptions13(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -12164,7 +12220,7 @@ var Roles2 = class extends APIResource {
    */
   retrieve(roleID, params, options) {
     const { group_id } = params;
-    return this._client.get(path`/organization/groups/${group_id}/roles/${roleID}`, resolveResourceRequestOptions13(options, (options2) => ({
+    return this._client.get(path2`/organization/groups/${group_id}/roles/${roleID}`, resolveResourceRequestOptions13(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -12176,7 +12232,7 @@ var Roles2 = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path`/organization/groups/${groupID}/roles`, NextCursorPage, resolveResourceRequestOptions13(options, (options2) => ({
+    return this._client.getAPIList(path2`/organization/groups/${groupID}/roles`, NextCursorPage, resolveResourceRequestOptions13(options, (options2) => ({
       query,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -12196,7 +12252,7 @@ var Roles2 = class extends APIResource {
    */
   delete(roleID, params, options) {
     const { group_id } = params;
-    return this._client.delete(path`/organization/groups/${group_id}/roles/${roleID}`, resolveResourceRequestOptions13(options, (options2) => ({
+    return this._client.delete(path2`/organization/groups/${group_id}/roles/${roleID}`, resolveResourceRequestOptions13(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -12262,7 +12318,7 @@ var Users = class extends APIResource {
    * ```
    */
   create(groupID, body, options) {
-    return this._client.post(path`/organization/groups/${groupID}/users`, resolveResourceRequestOptions14(options, (options2) => ({
+    return this._client.post(path2`/organization/groups/${groupID}/users`, resolveResourceRequestOptions14(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -12282,7 +12338,7 @@ var Users = class extends APIResource {
    */
   retrieve(userID, params, options) {
     const { group_id } = params;
-    return this._client.get(path`/organization/groups/${group_id}/users/${userID}`, resolveResourceRequestOptions14(options, (options2) => ({
+    return this._client.get(path2`/organization/groups/${group_id}/users/${userID}`, resolveResourceRequestOptions14(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -12294,7 +12350,7 @@ var Users = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path`/organization/groups/${groupID}/users`, NextCursorPage, resolveResourceRequestOptions14(options, (options2) => ({
+    return this._client.getAPIList(path2`/organization/groups/${groupID}/users`, NextCursorPage, resolveResourceRequestOptions14(options, (options2) => ({
       query,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -12314,7 +12370,7 @@ var Users = class extends APIResource {
    */
   delete(userID, params, options) {
     const { group_id } = params;
-    return this._client.delete(path`/organization/groups/${group_id}/users/${userID}`, resolveResourceRequestOptions14(options, (options2) => ({
+    return this._client.delete(path2`/organization/groups/${group_id}/users/${userID}`, resolveResourceRequestOptions14(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -12401,7 +12457,7 @@ var Groups = class extends APIResource {
    * ```
    */
   retrieve(groupID, options) {
-    return this._client.get(path`/organization/groups/${groupID}`, resolveResourceRequestOptions15(options, (options2) => ({
+    return this._client.get(path2`/organization/groups/${groupID}`, resolveResourceRequestOptions15(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -12418,7 +12474,7 @@ var Groups = class extends APIResource {
    * ```
    */
   update(groupID, body, options) {
-    return this._client.post(path`/organization/groups/${groupID}`, resolveResourceRequestOptions15(options, (options2) => ({
+    return this._client.post(path2`/organization/groups/${groupID}`, resolveResourceRequestOptions15(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -12448,7 +12504,7 @@ var Groups = class extends APIResource {
    * ```
    */
   delete(groupID, options) {
-    return this._client.delete(path`/organization/groups/${groupID}`, resolveResourceRequestOptions15(options, (options2) => ({
+    return this._client.delete(path2`/organization/groups/${groupID}`, resolveResourceRequestOptions15(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -12517,7 +12573,7 @@ var APIKeys = class extends APIResource {
    */
   retrieve(apiKeyID, params, options) {
     const { project_id } = params;
-    return this._client.get(path`/organization/projects/${project_id}/api_keys/${apiKeyID}`, resolveResourceRequestOptions16(options, (options2) => ({
+    return this._client.get(path2`/organization/projects/${project_id}/api_keys/${apiKeyID}`, resolveResourceRequestOptions16(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -12529,7 +12585,7 @@ var APIKeys = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path`/organization/projects/${projectID}/api_keys`, ConversationCursorPage, resolveResourceRequestOptions16(options, (options2) => ({
+    return this._client.getAPIList(path2`/organization/projects/${projectID}/api_keys`, ConversationCursorPage, resolveResourceRequestOptions16(options, (options2) => ({
       query,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -12552,7 +12608,7 @@ var APIKeys = class extends APIResource {
    */
   delete(apiKeyID, params, options) {
     const { project_id } = params;
-    return this._client.delete(path`/organization/projects/${project_id}/api_keys/${apiKeyID}`, resolveResourceRequestOptions16(options, (options2) => ({
+    return this._client.delete(path2`/organization/projects/${project_id}/api_keys/${apiKeyID}`, resolveResourceRequestOptions16(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -12612,7 +12668,7 @@ var Certificates2 = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path`/organization/projects/${projectID}/certificates`, ConversationCursorPage, resolveResourceRequestOptions17(options, (options2) => ({
+    return this._client.getAPIList(path2`/organization/projects/${projectID}/certificates`, ConversationCursorPage, resolveResourceRequestOptions17(options, (options2) => ({
       query,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -12635,7 +12691,7 @@ var Certificates2 = class extends APIResource {
    * ```
    */
   activate(projectID, body, options) {
-    return this._client.getAPIList(path`/organization/projects/${projectID}/certificates/activate`, Page, resolveResourceRequestOptions17(options, (options2) => ({
+    return this._client.getAPIList(path2`/organization/projects/${projectID}/certificates/activate`, Page, resolveResourceRequestOptions17(options, (options2) => ({
       body,
       method: "post",
       ...options2,
@@ -12658,7 +12714,7 @@ var Certificates2 = class extends APIResource {
    * ```
    */
   deactivate(projectID, body, options) {
-    return this._client.getAPIList(path`/organization/projects/${projectID}/certificates/deactivate`, Page, resolveResourceRequestOptions17(options, (options2) => ({
+    return this._client.getAPIList(path2`/organization/projects/${projectID}/certificates/deactivate`, Page, resolveResourceRequestOptions17(options, (options2) => ({
       body,
       method: "post",
       ...options2,
@@ -12684,7 +12740,7 @@ var DataRetention2 = class extends APIResource {
    * ```
    */
   retrieve(projectID, options) {
-    return this._client.get(path`/organization/projects/${projectID}/data_retention`, resolveResourceRequestOptions18(options, (options2) => ({
+    return this._client.get(path2`/organization/projects/${projectID}/data_retention`, resolveResourceRequestOptions18(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -12702,7 +12758,7 @@ var DataRetention2 = class extends APIResource {
    * ```
    */
   update(projectID, body, options) {
-    return this._client.post(path`/organization/projects/${projectID}/data_retention`, resolveResourceRequestOptions18(options, (options2) => ({
+    return this._client.post(path2`/organization/projects/${projectID}/data_retention`, resolveResourceRequestOptions18(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -12727,7 +12783,7 @@ var HostedToolPermissions = class extends APIResource {
    * ```
    */
   retrieve(projectID, options) {
-    return this._client.get(path`/organization/projects/${projectID}/hosted_tool_permissions`, resolveResourceRequestOptions19(options, (options2) => ({
+    return this._client.get(path2`/organization/projects/${projectID}/hosted_tool_permissions`, resolveResourceRequestOptions19(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -12744,7 +12800,7 @@ var HostedToolPermissions = class extends APIResource {
    * ```
    */
   update(projectID, body, options) {
-    return this._client.post(path`/organization/projects/${projectID}/hosted_tool_permissions`, resolveResourceRequestOptions19(options, (options2) => ({
+    return this._client.post(path2`/organization/projects/${projectID}/hosted_tool_permissions`, resolveResourceRequestOptions19(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -12769,7 +12825,7 @@ var ModelPermissions = class extends APIResource {
    * ```
    */
   retrieve(projectID, options) {
-    return this._client.get(path`/organization/projects/${projectID}/model_permissions`, resolveResourceRequestOptions20(options, (options2) => ({
+    return this._client.get(path2`/organization/projects/${projectID}/model_permissions`, resolveResourceRequestOptions20(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -12787,7 +12843,7 @@ var ModelPermissions = class extends APIResource {
    * ```
    */
   update(projectID, body, options) {
-    return this._client.post(path`/organization/projects/${projectID}/model_permissions`, resolveResourceRequestOptions20(options, (options2) => ({
+    return this._client.post(path2`/organization/projects/${projectID}/model_permissions`, resolveResourceRequestOptions20(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -12805,7 +12861,7 @@ var ModelPermissions = class extends APIResource {
    * ```
    */
   delete(projectID, options) {
-    return this._client.delete(path`/organization/projects/${projectID}/model_permissions`, resolveResourceRequestOptions20(options, (options2) => ({
+    return this._client.delete(path2`/organization/projects/${projectID}/model_permissions`, resolveResourceRequestOptions20(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -12865,7 +12921,7 @@ var RateLimits = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path`/organization/projects/${projectID}/rate_limits`, ConversationCursorPage, resolveResourceRequestOptions21(options, (options2) => ({
+    return this._client.getAPIList(path2`/organization/projects/${projectID}/rate_limits`, ConversationCursorPage, resolveResourceRequestOptions21(options, (options2) => ({
       query,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -12885,7 +12941,7 @@ var RateLimits = class extends APIResource {
    */
   updateRateLimit(rateLimitID, params, options) {
     const { project_id, ...body } = params;
-    return this._client.post(path`/organization/projects/${project_id}/rate_limits/${rateLimitID}`, resolveResourceRequestOptions21(options, (options2) => ({
+    return this._client.post(path2`/organization/projects/${project_id}/rate_limits/${rateLimitID}`, resolveResourceRequestOptions21(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -12952,7 +13008,7 @@ var Roles3 = class extends APIResource {
    * ```
    */
   create(projectID, body, options) {
-    return this._client.post(path`/projects/${projectID}/roles`, resolveResourceRequestOptions22(options, (options2) => ({
+    return this._client.post(path2`/projects/${projectID}/roles`, resolveResourceRequestOptions22(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -12972,7 +13028,7 @@ var Roles3 = class extends APIResource {
    */
   retrieve(roleID, params, options) {
     const { project_id } = params;
-    return this._client.get(path`/projects/${project_id}/roles/${roleID}`, resolveResourceRequestOptions22(options, (options2) => ({
+    return this._client.get(path2`/projects/${project_id}/roles/${roleID}`, resolveResourceRequestOptions22(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -12991,7 +13047,7 @@ var Roles3 = class extends APIResource {
    */
   update(roleID, params, options) {
     const { project_id, ...body } = params;
-    return this._client.post(path`/projects/${project_id}/roles/${roleID}`, resolveResourceRequestOptions22(options, (options2) => ({
+    return this._client.post(path2`/projects/${project_id}/roles/${roleID}`, resolveResourceRequestOptions22(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13004,7 +13060,7 @@ var Roles3 = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path`/projects/${projectID}/roles`, NextCursorPage, resolveResourceRequestOptions22(options, (options2) => ({
+    return this._client.getAPIList(path2`/projects/${projectID}/roles`, NextCursorPage, resolveResourceRequestOptions22(options, (options2) => ({
       query,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13024,7 +13080,7 @@ var Roles3 = class extends APIResource {
    */
   delete(roleID, params, options) {
     const { project_id } = params;
-    return this._client.delete(path`/projects/${project_id}/roles/${roleID}`, resolveResourceRequestOptions22(options, (options2) => ({
+    return this._client.delete(path2`/projects/${project_id}/roles/${roleID}`, resolveResourceRequestOptions22(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -13098,7 +13154,7 @@ var SpendAlerts2 = class extends APIResource {
    * ```
    */
   create(projectID, body, options) {
-    return this._client.post(path`/organization/projects/${projectID}/spend_alerts`, resolveResourceRequestOptions23(options, (options2) => ({
+    return this._client.post(path2`/organization/projects/${projectID}/spend_alerts`, resolveResourceRequestOptions23(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13118,7 +13174,7 @@ var SpendAlerts2 = class extends APIResource {
    */
   retrieve(alertID, params, options) {
     const { project_id } = params;
-    return this._client.get(path`/organization/projects/${project_id}/spend_alerts/${alertID}`, resolveResourceRequestOptions23(options, (options2) => ({
+    return this._client.get(path2`/organization/projects/${project_id}/spend_alerts/${alertID}`, resolveResourceRequestOptions23(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -13146,7 +13202,7 @@ var SpendAlerts2 = class extends APIResource {
    */
   update(alertID, params, options) {
     const { project_id, ...body } = params;
-    return this._client.post(path`/organization/projects/${project_id}/spend_alerts/${alertID}`, resolveResourceRequestOptions23(options, (options2) => ({
+    return this._client.post(path2`/organization/projects/${project_id}/spend_alerts/${alertID}`, resolveResourceRequestOptions23(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13159,7 +13215,7 @@ var SpendAlerts2 = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path`/organization/projects/${projectID}/spend_alerts`, ConversationCursorPage, resolveResourceRequestOptions23(options, (options2) => ({
+    return this._client.getAPIList(path2`/organization/projects/${projectID}/spend_alerts`, ConversationCursorPage, resolveResourceRequestOptions23(options, (options2) => ({
       query,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13179,7 +13235,7 @@ var SpendAlerts2 = class extends APIResource {
    */
   delete(alertID, params, options) {
     const { project_id } = params;
-    return this._client.delete(path`/organization/projects/${project_id}/spend_alerts/${alertID}`, resolveResourceRequestOptions23(options, (options2) => ({
+    return this._client.delete(path2`/organization/projects/${project_id}/spend_alerts/${alertID}`, resolveResourceRequestOptions23(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -13203,7 +13259,7 @@ var SpendLimit2 = class extends APIResource {
    * ```
    */
   retrieve(projectID, options) {
-    return this._client.get(path`/organization/projects/${projectID}/spend_limit`, resolveResourceRequestOptions24(options, (options2) => ({
+    return this._client.get(path2`/organization/projects/${projectID}/spend_limit`, resolveResourceRequestOptions24(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -13225,7 +13281,7 @@ var SpendLimit2 = class extends APIResource {
    * ```
    */
   update(projectID, body, options) {
-    return this._client.post(path`/organization/projects/${projectID}/spend_limit`, resolveResourceRequestOptions24(options, (options2) => ({
+    return this._client.post(path2`/organization/projects/${projectID}/spend_limit`, resolveResourceRequestOptions24(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13243,7 +13299,7 @@ var SpendLimit2 = class extends APIResource {
    * ```
    */
   delete(projectID, options) {
-    return this._client.delete(path`/organization/projects/${projectID}/spend_limit`, resolveResourceRequestOptions24(options, (options2) => ({
+    return this._client.delete(path2`/organization/projects/${projectID}/spend_limit`, resolveResourceRequestOptions24(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -13269,7 +13325,7 @@ var Roles4 = class extends APIResource {
    */
   create(groupID, params, options) {
     const { project_id, ...body } = params;
-    return this._client.post(path`/projects/${project_id}/groups/${groupID}/roles`, resolveResourceRequestOptions25(options, (options2) => ({
+    return this._client.post(path2`/projects/${project_id}/groups/${groupID}/roles`, resolveResourceRequestOptions25(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13289,7 +13345,7 @@ var Roles4 = class extends APIResource {
    */
   retrieve(roleID, params, options) {
     const { project_id, group_id } = params;
-    return this._client.get(path`/projects/${project_id}/groups/${group_id}/roles/${roleID}`, resolveResourceRequestOptions25(options, (options2) => ({
+    return this._client.get(path2`/projects/${project_id}/groups/${group_id}/roles/${roleID}`, resolveResourceRequestOptions25(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -13310,7 +13366,7 @@ var Roles4 = class extends APIResource {
    */
   list(groupID, params, options) {
     const { project_id, ...query } = params;
-    return this._client.getAPIList(path`/projects/${project_id}/groups/${groupID}/roles`, NextCursorPage, resolveResourceRequestOptions25(options, (options2) => ({
+    return this._client.getAPIList(path2`/projects/${project_id}/groups/${groupID}/roles`, NextCursorPage, resolveResourceRequestOptions25(options, (options2) => ({
       query,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13330,7 +13386,7 @@ var Roles4 = class extends APIResource {
    */
   delete(roleID, params, options) {
     const { project_id, group_id } = params;
-    return this._client.delete(path`/projects/${project_id}/groups/${group_id}/roles/${roleID}`, resolveResourceRequestOptions25(options, (options2) => ({
+    return this._client.delete(path2`/projects/${project_id}/groups/${group_id}/roles/${roleID}`, resolveResourceRequestOptions25(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -13400,7 +13456,7 @@ var Groups2 = class extends APIResource {
    * ```
    */
   create(projectID, body, options) {
-    return this._client.post(path`/organization/projects/${projectID}/groups`, resolveResourceRequestOptions26(options, (options2) => ({
+    return this._client.post(path2`/organization/projects/${projectID}/groups`, resolveResourceRequestOptions26(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13420,7 +13476,7 @@ var Groups2 = class extends APIResource {
    */
   retrieve(groupID, params, options) {
     const { project_id, ...query } = params;
-    return this._client.get(path`/organization/projects/${project_id}/groups/${groupID}`, resolveResourceRequestOptions26(options, (options2) => ({
+    return this._client.get(path2`/organization/projects/${project_id}/groups/${groupID}`, resolveResourceRequestOptions26(options, (options2) => ({
       query,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13433,7 +13489,7 @@ var Groups2 = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path`/organization/projects/${projectID}/groups`, NextCursorPage, resolveResourceRequestOptions26(options, (options2) => ({
+    return this._client.getAPIList(path2`/organization/projects/${projectID}/groups`, NextCursorPage, resolveResourceRequestOptions26(options, (options2) => ({
       query,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13453,7 +13509,7 @@ var Groups2 = class extends APIResource {
    */
   delete(groupID, params, options) {
     const { project_id } = params;
-    return this._client.delete(path`/organization/projects/${project_id}/groups/${groupID}`, resolveResourceRequestOptions26(options, (options2) => ({
+    return this._client.delete(path2`/organization/projects/${project_id}/groups/${groupID}`, resolveResourceRequestOptions26(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -13480,7 +13536,7 @@ var APIKeys2 = class extends APIResource {
    */
   create(serviceAccountID, params, options) {
     const { project_id, ...body } = params;
-    return this._client.post(path`/organization/projects/${project_id}/service_accounts/${serviceAccountID}/api_keys`, resolveResourceRequestOptions27(options, (options2) => ({
+    return this._client.post(path2`/organization/projects/${project_id}/service_accounts/${serviceAccountID}/api_keys`, resolveResourceRequestOptions27(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13552,7 +13608,7 @@ var ServiceAccounts = class extends APIResource {
    * ```
    */
   create(projectID, body, options) {
-    return this._client.post(path`/organization/projects/${projectID}/service_accounts`, resolveResourceRequestOptions28(options, (options2) => ({
+    return this._client.post(path2`/organization/projects/${projectID}/service_accounts`, resolveResourceRequestOptions28(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13572,7 +13628,7 @@ var ServiceAccounts = class extends APIResource {
    */
   retrieve(serviceAccountID, params, options) {
     const { project_id } = params;
-    return this._client.get(path`/organization/projects/${project_id}/service_accounts/${serviceAccountID}`, resolveResourceRequestOptions28(options, (options2) => ({
+    return this._client.get(path2`/organization/projects/${project_id}/service_accounts/${serviceAccountID}`, resolveResourceRequestOptions28(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -13591,7 +13647,7 @@ var ServiceAccounts = class extends APIResource {
    */
   update(serviceAccountID, params, options) {
     const { project_id, ...body } = params;
-    return this._client.post(path`/organization/projects/${project_id}/service_accounts/${serviceAccountID}`, resolveResourceRequestOptions28(options, (options2) => ({
+    return this._client.post(path2`/organization/projects/${project_id}/service_accounts/${serviceAccountID}`, resolveResourceRequestOptions28(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13604,7 +13660,7 @@ var ServiceAccounts = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path`/organization/projects/${projectID}/service_accounts`, ConversationCursorPage, resolveResourceRequestOptions28(options, (options2) => ({
+    return this._client.getAPIList(path2`/organization/projects/${projectID}/service_accounts`, ConversationCursorPage, resolveResourceRequestOptions28(options, (options2) => ({
       query,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13627,7 +13683,7 @@ var ServiceAccounts = class extends APIResource {
    */
   delete(serviceAccountID, params, options) {
     const { project_id } = params;
-    return this._client.delete(path`/organization/projects/${project_id}/service_accounts/${serviceAccountID}`, resolveResourceRequestOptions28(options, (options2) => ({
+    return this._client.delete(path2`/organization/projects/${project_id}/service_accounts/${serviceAccountID}`, resolveResourceRequestOptions28(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -13654,7 +13710,7 @@ var Roles5 = class extends APIResource {
    */
   create(userID, params, options) {
     const { project_id, ...body } = params;
-    return this._client.post(path`/projects/${project_id}/users/${userID}/roles`, resolveResourceRequestOptions29(options, (options2) => ({
+    return this._client.post(path2`/projects/${project_id}/users/${userID}/roles`, resolveResourceRequestOptions29(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13674,7 +13730,7 @@ var Roles5 = class extends APIResource {
    */
   retrieve(roleID, params, options) {
     const { project_id, user_id } = params;
-    return this._client.get(path`/projects/${project_id}/users/${user_id}/roles/${roleID}`, resolveResourceRequestOptions29(options, (options2) => ({
+    return this._client.get(path2`/projects/${project_id}/users/${user_id}/roles/${roleID}`, resolveResourceRequestOptions29(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -13695,7 +13751,7 @@ var Roles5 = class extends APIResource {
    */
   list(userID, params, options) {
     const { project_id, ...query } = params;
-    return this._client.getAPIList(path`/projects/${project_id}/users/${userID}/roles`, NextCursorPage, resolveResourceRequestOptions29(options, (options2) => ({
+    return this._client.getAPIList(path2`/projects/${project_id}/users/${userID}/roles`, NextCursorPage, resolveResourceRequestOptions29(options, (options2) => ({
       query,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13715,7 +13771,7 @@ var Roles5 = class extends APIResource {
    */
   delete(roleID, params, options) {
     const { project_id, user_id } = params;
-    return this._client.delete(path`/projects/${project_id}/users/${user_id}/roles/${roleID}`, resolveResourceRequestOptions29(options, (options2) => ({
+    return this._client.delete(path2`/projects/${project_id}/users/${user_id}/roles/${roleID}`, resolveResourceRequestOptions29(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -13786,7 +13842,7 @@ var Users2 = class extends APIResource {
    * ```
    */
   create(projectID, body, options) {
-    return this._client.post(path`/organization/projects/${projectID}/users`, resolveResourceRequestOptions30(options, (options2) => ({
+    return this._client.post(path2`/organization/projects/${projectID}/users`, resolveResourceRequestOptions30(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13806,7 +13862,7 @@ var Users2 = class extends APIResource {
    */
   retrieve(userID, params, options) {
     const { project_id } = params;
-    return this._client.get(path`/organization/projects/${project_id}/users/${userID}`, resolveResourceRequestOptions30(options, (options2) => ({
+    return this._client.get(path2`/organization/projects/${project_id}/users/${userID}`, resolveResourceRequestOptions30(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -13825,7 +13881,7 @@ var Users2 = class extends APIResource {
    */
   update(userID, params, options) {
     const { project_id, ...body } = params;
-    return this._client.post(path`/organization/projects/${project_id}/users/${userID}`, resolveResourceRequestOptions30(options, (options2) => ({
+    return this._client.post(path2`/organization/projects/${project_id}/users/${userID}`, resolveResourceRequestOptions30(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13838,7 +13894,7 @@ var Users2 = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path`/organization/projects/${projectID}/users`, ConversationCursorPage, resolveResourceRequestOptions30(options, (options2) => ({
+    return this._client.getAPIList(path2`/organization/projects/${projectID}/users`, ConversationCursorPage, resolveResourceRequestOptions30(options, (options2) => ({
       query,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13861,7 +13917,7 @@ var Users2 = class extends APIResource {
    */
   delete(userID, params, options) {
     const { project_id } = params;
-    return this._client.delete(path`/organization/projects/${project_id}/users/${userID}`, resolveResourceRequestOptions30(options, (options2) => ({
+    return this._client.delete(path2`/organization/projects/${project_id}/users/${userID}`, resolveResourceRequestOptions30(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -13961,7 +14017,7 @@ var Projects = class extends APIResource {
    * ```
    */
   retrieve(projectID, options) {
-    return this._client.get(path`/organization/projects/${projectID}`, resolveResourceRequestOptions31(options, (options2) => ({
+    return this._client.get(path2`/organization/projects/${projectID}`, resolveResourceRequestOptions31(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -13978,7 +14034,7 @@ var Projects = class extends APIResource {
    * ```
    */
   update(projectID, body, options) {
-    return this._client.post(path`/organization/projects/${projectID}`, resolveResourceRequestOptions31(options, (options2) => ({
+    return this._client.post(path2`/organization/projects/${projectID}`, resolveResourceRequestOptions31(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -14010,7 +14066,7 @@ var Projects = class extends APIResource {
    * ```
    */
   archive(projectID, options) {
-    return this._client.post(path`/organization/projects/${projectID}/archive`, resolveResourceRequestOptions31(options, (options2) => ({
+    return this._client.post(path2`/organization/projects/${projectID}/archive`, resolveResourceRequestOptions31(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -14088,7 +14144,7 @@ var Roles6 = class extends APIResource {
    * ```
    */
   create(userID, body, options) {
-    return this._client.post(path`/organization/users/${userID}/roles`, resolveResourceRequestOptions32(options, (options2) => ({
+    return this._client.post(path2`/organization/users/${userID}/roles`, resolveResourceRequestOptions32(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -14108,7 +14164,7 @@ var Roles6 = class extends APIResource {
    */
   retrieve(roleID, params, options) {
     const { user_id } = params;
-    return this._client.get(path`/organization/users/${user_id}/roles/${roleID}`, resolveResourceRequestOptions32(options, (options2) => ({
+    return this._client.get(path2`/organization/users/${user_id}/roles/${roleID}`, resolveResourceRequestOptions32(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -14120,7 +14176,7 @@ var Roles6 = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path`/organization/users/${userID}/roles`, NextCursorPage, resolveResourceRequestOptions32(options, (options2) => ({
+    return this._client.getAPIList(path2`/organization/users/${userID}/roles`, NextCursorPage, resolveResourceRequestOptions32(options, (options2) => ({
       query,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -14140,7 +14196,7 @@ var Roles6 = class extends APIResource {
    */
   delete(roleID, params, options) {
     const { user_id } = params;
-    return this._client.delete(path`/organization/users/${user_id}/roles/${roleID}`, resolveResourceRequestOptions32(options, (options2) => ({
+    return this._client.delete(path2`/organization/users/${user_id}/roles/${roleID}`, resolveResourceRequestOptions32(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -14207,7 +14263,7 @@ var Users3 = class extends APIResource {
    * ```
    */
   retrieve(userID, options) {
-    return this._client.get(path`/organization/users/${userID}`, resolveResourceRequestOptions33(options, (options2) => ({
+    return this._client.get(path2`/organization/users/${userID}`, resolveResourceRequestOptions33(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -14222,7 +14278,7 @@ var Users3 = class extends APIResource {
    * ```
    */
   update(userID, body, options) {
-    return this._client.post(path`/organization/users/${userID}`, resolveResourceRequestOptions33(options, (options2) => ({
+    return this._client.post(path2`/organization/users/${userID}`, resolveResourceRequestOptions33(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -14252,7 +14308,7 @@ var Users3 = class extends APIResource {
    * ```
    */
   delete(userID, options) {
-    return this._client.delete(path`/organization/users/${userID}`, resolveResourceRequestOptions33(options, (options2) => ({
+    return this._client.delete(path2`/organization/users/${userID}`, resolveResourceRequestOptions33(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -14434,7 +14490,7 @@ var Batches = class extends APIResource {
    * Retrieves a batch.
    */
   retrieve(batchID, options) {
-    return this._client.get(path`/batches/${batchID}`, resolveResourceRequestOptions37(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.get(path2`/batches/${batchID}`, resolveResourceRequestOptions37(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   list(query = {}, options) {
     const normalizeRequestOptionsForQueryOptions = normalizeRequestOptionsForQuery24(query, ["after", "limit"], options);
@@ -14455,7 +14511,7 @@ var Batches = class extends APIResource {
    * (if any) available in the output file.
    */
   cancel(batchID, options) {
-    return this._client.post(path`/batches/${batchID}/cancel`, resolveResourceRequestOptions37(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.post(path2`/batches/${batchID}/cancel`, resolveResourceRequestOptions37(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
 };
 
@@ -14524,7 +14580,7 @@ var Assistants = class extends APIResource {
    * @deprecated
    */
   retrieve(assistantID, options) {
-    return this._client.get(path`/assistants/${assistantID}`, resolveResourceRequestOptions38(options, (options2) => ({
+    return this._client.get(path2`/assistants/${assistantID}`, resolveResourceRequestOptions38(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -14536,7 +14592,7 @@ var Assistants = class extends APIResource {
    * @deprecated
    */
   update(assistantID, body, options) {
-    return this._client.post(path`/assistants/${assistantID}`, resolveResourceRequestOptions38(options, (options2) => ({
+    return this._client.post(path2`/assistants/${assistantID}`, resolveResourceRequestOptions38(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
@@ -14563,7 +14619,7 @@ var Assistants = class extends APIResource {
    * @deprecated
    */
   delete(assistantID, options) {
-    return this._client.delete(path`/assistants/${assistantID}`, resolveResourceRequestOptions38(options, (options2) => ({
+    return this._client.delete(path2`/assistants/${assistantID}`, resolveResourceRequestOptions38(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -14660,7 +14716,7 @@ var Files = class extends APIResource {
    * ```
    */
   create(environmentID, body, options) {
-    return this._client.post(path`/agents/environments/${environmentID}/files`, resolveResourceRequestOptions39(options, (options2) => ({
+    return this._client.post(path2`/agents/environments/${environmentID}/files`, resolveResourceRequestOptions39(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
@@ -14683,7 +14739,7 @@ var Files = class extends APIResource {
    * ```
    */
   list(environmentID, query = {}, options) {
-    return this._client.getAPIList(path`/agents/environments/${environmentID}/files`, TokenPage, resolveResourceRequestOptions39(options, (options2) => ({
+    return this._client.getAPIList(path2`/agents/environments/${environmentID}/files`, TokenPage, resolveResourceRequestOptions39(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
@@ -14771,7 +14827,7 @@ var Templates = class extends APIResource {
    * ```
    */
   retrieve(environmentTemplateID, options) {
-    return this._client.get(path`/agents/environments/templates/${environmentTemplateID}`, resolveResourceRequestOptions40(options, (options2) => ({
+    return this._client.get(path2`/agents/environments/templates/${environmentTemplateID}`, resolveResourceRequestOptions40(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -14791,7 +14847,7 @@ var Templates = class extends APIResource {
    * ```
    */
   update(environmentTemplateID, body = {}, options) {
-    return this._client.post(path`/agents/environments/templates/${environmentTemplateID}`, resolveResourceRequestOptions40(options, (options2) => ({
+    return this._client.post(path2`/agents/environments/templates/${environmentTemplateID}`, resolveResourceRequestOptions40(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
@@ -14826,7 +14882,7 @@ var Templates = class extends APIResource {
    * ```
    */
   delete(environmentTemplateID, options) {
-    return this._client.delete(path`/agents/environments/templates/${environmentTemplateID}`, resolveResourceRequestOptions40(options, (options2) => ({
+    return this._client.delete(path2`/agents/environments/templates/${environmentTemplateID}`, resolveResourceRequestOptions40(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -14858,7 +14914,7 @@ var Environments = class extends APIResource {
    * ```
    */
   retrieve(environmentID, options) {
-    return this._client.get(path`/agents/environments/${environmentID}`, resolveResourceRequestOptions41(options, (options2) => ({
+    return this._client.get(path2`/agents/environments/${environmentID}`, resolveResourceRequestOptions41(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -15221,7 +15277,7 @@ var Artifacts = class extends APIResource {
    */
   retrieve(artifactID, params, options) {
     const { session_id } = params;
-    return this._client.get(path`/agents/sessions/${session_id}/artifacts/${artifactID}`, resolveResourceRequestOptions42(options, (options2) => ({
+    return this._client.get(path2`/agents/sessions/${session_id}/artifacts/${artifactID}`, resolveResourceRequestOptions42(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -15234,7 +15290,7 @@ var Artifacts = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path`/agents/sessions/${sessionID}/artifacts`, CursorPage, resolveResourceRequestOptions42(options, (options2) => ({
+    return this._client.getAPIList(path2`/agents/sessions/${sessionID}/artifacts`, CursorPage, resolveResourceRequestOptions42(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
@@ -15257,7 +15313,7 @@ var Artifacts = class extends APIResource {
    */
   delete(artifactID, params, options) {
     const { session_id } = params;
-    return this._client.delete(path`/agents/sessions/${session_id}/artifacts/${artifactID}`, resolveResourceRequestOptions42(options, (options2) => ({
+    return this._client.delete(path2`/agents/sessions/${session_id}/artifacts/${artifactID}`, resolveResourceRequestOptions42(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -15282,7 +15338,7 @@ var Artifacts = class extends APIResource {
    */
   content(artifactID, params, options) {
     const { session_id } = params;
-    return this._client.get(path`/agents/sessions/${session_id}/artifacts/${artifactID}/content`, resolveResourceRequestOptions42(options, (options2) => ({
+    return this._client.get(path2`/agents/sessions/${session_id}/artifacts/${artifactID}/content`, resolveResourceRequestOptions42(options, (options2) => ({
       ...options2,
       headers: buildHeaders([
         { "OpenAI-Beta": "agents=v1", Accept: "application/octet-stream" },
@@ -15329,7 +15385,7 @@ var Events = class extends APIResource {
    */
   create(sessionID, params, options) {
     const { "Idempotency-Key": idempotencyKey, ...body } = params;
-    return this._client.post(path`/agents/sessions/${sessionID}/events`, resolveResourceRequestOptions43(options, (options2) => ({
+    return this._client.post(path2`/agents/sessions/${sessionID}/events`, resolveResourceRequestOptions43(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([
@@ -15356,7 +15412,7 @@ var Events = class extends APIResource {
    * ```
    */
   stream(sessionID, options) {
-    return this._client.get(path`/agents/sessions/${sessionID}/events`, resolveResourceRequestOptions43(options, (options2) => ({
+    return this._client.get(path2`/agents/sessions/${sessionID}/events`, resolveResourceRequestOptions43(options, (options2) => ({
       ...options2,
       headers: buildHeaders([
         { "OpenAI-Beta": "agents=v1", Accept: "text/event-stream" },
@@ -15421,7 +15477,7 @@ var Items = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path`/agents/sessions/${sessionID}/items`, CursorPage, resolveResourceRequestOptions44(options, (options2) => ({
+    return this._client.getAPIList(path2`/agents/sessions/${sessionID}/items`, CursorPage, resolveResourceRequestOptions44(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
@@ -15492,7 +15548,7 @@ var Turns = class extends APIResource {
    */
   retrieve(turnID, params, options) {
     const { session_id } = params;
-    return this._client.get(path`/agents/sessions/${session_id}/turns/${turnID}`, resolveResourceRequestOptions45(options, (options2) => ({
+    return this._client.get(path2`/agents/sessions/${session_id}/turns/${turnID}`, resolveResourceRequestOptions45(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -15505,7 +15561,7 @@ var Turns = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path`/agents/sessions/${sessionID}/turns`, CursorPage, resolveResourceRequestOptions45(options, (options2) => ({
+    return this._client.getAPIList(path2`/agents/sessions/${sessionID}/turns`, CursorPage, resolveResourceRequestOptions45(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
@@ -15536,7 +15592,7 @@ var Items2 = class extends APIResource {
    */
   list(subagentID, params, options) {
     const { session_id, ...query } = params;
-    return this._client.getAPIList(path`/agents/sessions/${session_id}/subagents/${subagentID}/items`, CursorPage, resolveResourceRequestOptions46(options, (options2) => ({
+    return this._client.getAPIList(path2`/agents/sessions/${session_id}/subagents/${subagentID}/items`, CursorPage, resolveResourceRequestOptions46(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
@@ -15567,7 +15623,7 @@ var Items3 = class extends APIResource {
    */
   list(turnID, params, options) {
     const { session_id, subagent_id, ...query } = params;
-    return this._client.getAPIList(path`/agents/sessions/${session_id}/subagents/${subagent_id}/turns/${turnID}/items`, CursorPage, resolveResourceRequestOptions47(options, (options2) => ({
+    return this._client.getAPIList(path2`/agents/sessions/${session_id}/subagents/${subagent_id}/turns/${turnID}/items`, CursorPage, resolveResourceRequestOptions47(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
@@ -15603,7 +15659,7 @@ var Turns2 = class extends APIResource {
    */
   retrieve(turnID, params, options) {
     const { session_id, subagent_id } = params;
-    return this._client.get(path`/agents/sessions/${session_id}/subagents/${subagent_id}/turns/${turnID}`, resolveResourceRequestOptions48(options, (options2) => ({
+    return this._client.get(path2`/agents/sessions/${session_id}/subagents/${subagent_id}/turns/${turnID}`, resolveResourceRequestOptions48(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -15626,7 +15682,7 @@ var Turns2 = class extends APIResource {
    */
   list(subagentID, params, options) {
     const { session_id, ...query } = params;
-    return this._client.getAPIList(path`/agents/sessions/${session_id}/subagents/${subagentID}/turns`, CursorPage, resolveResourceRequestOptions48(options, (options2) => ({
+    return this._client.getAPIList(path2`/agents/sessions/${session_id}/subagents/${subagentID}/turns`, CursorPage, resolveResourceRequestOptions48(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
@@ -15702,7 +15758,7 @@ var Subagents = class extends APIResource {
    */
   retrieve(subagentID, params, options) {
     const { session_id } = params;
-    return this._client.get(path`/agents/sessions/${session_id}/subagents/${subagentID}`, resolveResourceRequestOptions49(options, (options2) => ({
+    return this._client.get(path2`/agents/sessions/${session_id}/subagents/${subagentID}`, resolveResourceRequestOptions49(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -15715,7 +15771,7 @@ var Subagents = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path`/agents/sessions/${sessionID}/subagents`, CursorPage, resolveResourceRequestOptions49(options, (options2) => ({
+    return this._client.getAPIList(path2`/agents/sessions/${sessionID}/subagents`, CursorPage, resolveResourceRequestOptions49(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
@@ -15804,7 +15860,7 @@ var Sessions2 = class extends APIResource {
    * ```
    */
   retrieve(sessionID, options) {
-    return this._client.get(path`/agents/sessions/${sessionID}`, resolveResourceRequestOptions50(options, (options2) => ({
+    return this._client.get(path2`/agents/sessions/${sessionID}`, resolveResourceRequestOptions50(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -15822,7 +15878,7 @@ var Sessions2 = class extends APIResource {
    * ```
    */
   update(sessionID, body = {}, options) {
-    return this._client.post(path`/agents/sessions/${sessionID}`, resolveResourceRequestOptions50(options, (options2) => ({
+    return this._client.post(path2`/agents/sessions/${sessionID}`, resolveResourceRequestOptions50(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
@@ -15857,7 +15913,7 @@ var Sessions2 = class extends APIResource {
    * ```
    */
   delete(sessionID, options) {
-    return this._client.delete(path`/agents/sessions/${sessionID}`, resolveResourceRequestOptions50(options, (options2) => ({
+    return this._client.delete(path2`/agents/sessions/${sessionID}`, resolveResourceRequestOptions50(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -15938,7 +15994,7 @@ var Credentials = class extends APIResource {
    * ```
    */
   create(vaultID, body, options) {
-    return this._client.post(path`/vaults/${vaultID}/credentials`, resolveResourceRequestOptions51(options, (options2) => ({
+    return this._client.post(path2`/vaults/${vaultID}/credentials`, resolveResourceRequestOptions51(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
@@ -15960,7 +16016,7 @@ var Credentials = class extends APIResource {
    */
   retrieve(credentialID, params, options) {
     const { vault_id } = params;
-    return this._client.get(path`/vaults/${vault_id}/credentials/${credentialID}`, resolveResourceRequestOptions51(options, (options2) => ({
+    return this._client.get(path2`/vaults/${vault_id}/credentials/${credentialID}`, resolveResourceRequestOptions51(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -15985,7 +16041,7 @@ var Credentials = class extends APIResource {
    */
   update(credentialID, params, options) {
     const { vault_id, ...body } = params;
-    return this._client.post(path`/vaults/${vault_id}/credentials/${credentialID}`, resolveResourceRequestOptions51(options, (options2) => ({
+    return this._client.post(path2`/vaults/${vault_id}/credentials/${credentialID}`, resolveResourceRequestOptions51(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
@@ -15999,7 +16055,7 @@ var Credentials = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path`/vaults/${vaultID}/credentials`, CursorPage, resolveResourceRequestOptions51(options, (options2) => ({
+    return this._client.getAPIList(path2`/vaults/${vaultID}/credentials`, CursorPage, resolveResourceRequestOptions51(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
@@ -16021,7 +16077,7 @@ var Credentials = class extends APIResource {
    */
   delete(credentialID, params, options) {
     const { vault_id } = params;
-    return this._client.delete(path`/vaults/${vault_id}/credentials/${credentialID}`, resolveResourceRequestOptions51(options, (options2) => ({
+    return this._client.delete(path2`/vaults/${vault_id}/credentials/${credentialID}`, resolveResourceRequestOptions51(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -16108,7 +16164,7 @@ var Vaults = class extends APIResource {
    * ```
    */
   retrieve(vaultID, options) {
-    return this._client.get(path`/vaults/${vaultID}`, resolveResourceRequestOptions52(options, (options2) => ({
+    return this._client.get(path2`/vaults/${vaultID}`, resolveResourceRequestOptions52(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -16140,7 +16196,7 @@ var Vaults = class extends APIResource {
    * ```
    */
   delete(vaultID, options) {
-    return this._client.delete(path`/vaults/${vaultID}`, resolveResourceRequestOptions52(options, (options2) => ({
+    return this._client.delete(path2`/vaults/${vaultID}`, resolveResourceRequestOptions52(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -16230,7 +16286,7 @@ var Agents = class extends APIResource {
    * ```
    */
   retrieve(agentID, options) {
-    return this._client.get(path`/agents/${agentID}`, resolveResourceRequestOptions53(options, (options2) => ({
+    return this._client.get(path2`/agents/${agentID}`, resolveResourceRequestOptions53(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -16246,7 +16302,7 @@ var Agents = class extends APIResource {
    * ```
    */
   update(agentID, body = {}, options) {
-    return this._client.post(path`/agents/${agentID}`, resolveResourceRequestOptions53(options, (options2) => ({
+    return this._client.post(path2`/agents/${agentID}`, resolveResourceRequestOptions53(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
@@ -16279,7 +16335,7 @@ var Agents = class extends APIResource {
    * ```
    */
   delete(agentID, options) {
-    return this._client.delete(path`/agents/${agentID}`, resolveResourceRequestOptions53(options, (options2) => ({
+    return this._client.delete(path2`/agents/${agentID}`, resolveResourceRequestOptions53(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -16327,7 +16383,7 @@ var Sessions3 = class extends APIResource {
    * ```
    */
   cancel(sessionID, options) {
-    return this._client.post(path`/chatkit/sessions/${sessionID}/cancel`, resolveResourceRequestOptions54(options, (options2) => ({
+    return this._client.post(path2`/chatkit/sessions/${sessionID}/cancel`, resolveResourceRequestOptions54(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "chatkit_beta=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -16391,7 +16447,7 @@ var Threads = class extends APIResource {
    * ```
    */
   retrieve(threadID, options) {
-    return this._client.get(path`/chatkit/threads/${threadID}`, resolveResourceRequestOptions55(options, (options2) => ({
+    return this._client.get(path2`/chatkit/threads/${threadID}`, resolveResourceRequestOptions55(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "chatkit_beta=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -16422,7 +16478,7 @@ var Threads = class extends APIResource {
    * ```
    */
   delete(threadID, options) {
-    return this._client.delete(path`/chatkit/threads/${threadID}`, resolveResourceRequestOptions55(options, (options2) => ({
+    return this._client.delete(path2`/chatkit/threads/${threadID}`, resolveResourceRequestOptions55(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "chatkit_beta=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -16435,7 +16491,7 @@ var Threads = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path`/chatkit/threads/${threadID}/items`, ConversationCursorPage, resolveResourceRequestOptions55(options, (options2) => ({
+    return this._client.getAPIList(path2`/chatkit/threads/${threadID}/items`, ConversationCursorPage, resolveResourceRequestOptions55(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "chatkit_beta=v1" }, options2?.headers]),
@@ -16509,7 +16565,7 @@ var InputItems = class extends APIResource {
     }
     params = params;
     const { betas, ...query } = params ?? {};
-    return this._client.getAPIList(path`/responses/${responseID}/input_items?beta=true`, CursorPage, resolveResourceRequestOptions56(options, (options2) => ({
+    return this._client.getAPIList(path2`/responses/${responseID}/input_items?beta=true`, CursorPage, resolveResourceRequestOptions56(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([
@@ -16624,7 +16680,7 @@ var Responses = class extends APIResource {
     }
     params = params;
     const { betas, ...query } = params ?? {};
-    return this._client.get(path`/responses/${responseID}?beta=true`, resolveResourceRequestOptions58(options, (options2) => ({
+    return this._client.get(path2`/responses/${responseID}?beta=true`, resolveResourceRequestOptions58(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([
@@ -16647,7 +16703,7 @@ var Responses = class extends APIResource {
    */
   delete(responseID, params = {}, options) {
     const { betas } = params ?? {};
-    return this._client.delete(path`/responses/${responseID}?beta=true`, resolveResourceRequestOptions58(options, (options2) => ({
+    return this._client.delete(path2`/responses/${responseID}?beta=true`, resolveResourceRequestOptions58(options, (options2) => ({
       ...options2,
       headers: buildHeaders([
         {
@@ -16673,7 +16729,7 @@ var Responses = class extends APIResource {
    */
   cancel(responseID, params = {}, options) {
     const { betas } = params ?? {};
-    return this._client.post(path`/responses/${responseID}/cancel?beta=true`, resolveResourceRequestOptions58(options, (options2) => ({
+    return this._client.post(path2`/responses/${responseID}/cancel?beta=true`, resolveResourceRequestOptions58(options, (options2) => ({
       ...options2,
       headers: buildHeaders([
         { ...betas?.toString() != null ? { "openai-beta": betas?.toString() } : void 0 },
@@ -16766,7 +16822,7 @@ var Messages2 = class extends APIResource {
    * @deprecated The Assistants API is deprecated in favor of the Responses API
    */
   create(threadID, body, options) {
-    return this._client.post(path`/threads/${threadID}/messages`, resolveResourceRequestOptions59(options, (options2) => ({
+    return this._client.post(path2`/threads/${threadID}/messages`, resolveResourceRequestOptions59(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
@@ -16780,7 +16836,7 @@ var Messages2 = class extends APIResource {
    */
   retrieve(messageID, params, options) {
     const { thread_id } = params;
-    return this._client.get(path`/threads/${thread_id}/messages/${messageID}`, resolveResourceRequestOptions59(options, (options2) => ({
+    return this._client.get(path2`/threads/${thread_id}/messages/${messageID}`, resolveResourceRequestOptions59(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -16793,7 +16849,7 @@ var Messages2 = class extends APIResource {
    */
   update(messageID, params, options) {
     const { thread_id, ...body } = params;
-    return this._client.post(path`/threads/${thread_id}/messages/${messageID}`, resolveResourceRequestOptions59(options, (options2) => ({
+    return this._client.post(path2`/threads/${thread_id}/messages/${messageID}`, resolveResourceRequestOptions59(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
@@ -16807,7 +16863,7 @@ var Messages2 = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path`/threads/${threadID}/messages`, CursorPage, resolveResourceRequestOptions59(options, (options2) => ({
+    return this._client.getAPIList(path2`/threads/${threadID}/messages`, CursorPage, resolveResourceRequestOptions59(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
@@ -16821,7 +16877,7 @@ var Messages2 = class extends APIResource {
    */
   delete(messageID, params, options) {
     const { thread_id } = params;
-    return this._client.delete(path`/threads/${thread_id}/messages/${messageID}`, resolveResourceRequestOptions59(options, (options2) => ({
+    return this._client.delete(path2`/threads/${thread_id}/messages/${messageID}`, resolveResourceRequestOptions59(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -16841,7 +16897,7 @@ var Steps = class extends APIResource {
    */
   retrieve(stepID, params, options) {
     const { thread_id, run_id, ...query } = params;
-    return this._client.get(path`/threads/${thread_id}/runs/${run_id}/steps/${stepID}`, resolveResourceRequestOptions60(options, (options2) => ({
+    return this._client.get(path2`/threads/${thread_id}/runs/${run_id}/steps/${stepID}`, resolveResourceRequestOptions60(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
@@ -16855,7 +16911,7 @@ var Steps = class extends APIResource {
    */
   list(runID, params, options) {
     const { thread_id, ...query } = params;
-    return this._client.getAPIList(path`/threads/${thread_id}/runs/${runID}/steps`, CursorPage, resolveResourceRequestOptions60(options, (options2) => ({
+    return this._client.getAPIList(path2`/threads/${thread_id}/runs/${runID}/steps`, CursorPage, resolveResourceRequestOptions60(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
@@ -18055,7 +18111,7 @@ var Runs = class extends APIResource {
   }
   create(threadID, params, options) {
     const { include, ...body } = params;
-    return this._client.post(path`/threads/${threadID}/runs`, resolveResourceRequestOptions61(options, (options2) => ({
+    return this._client.post(path2`/threads/${threadID}/runs`, resolveResourceRequestOptions61(options, (options2) => ({
       query: { include },
       body,
       ...options2,
@@ -18072,7 +18128,7 @@ var Runs = class extends APIResource {
    */
   retrieve(runID, params, options) {
     const { thread_id } = params;
-    return this._client.get(path`/threads/${thread_id}/runs/${runID}`, resolveResourceRequestOptions61(options, (options2) => ({
+    return this._client.get(path2`/threads/${thread_id}/runs/${runID}`, resolveResourceRequestOptions61(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -18085,7 +18141,7 @@ var Runs = class extends APIResource {
    */
   update(runID, params, options) {
     const { thread_id, ...body } = params;
-    return this._client.post(path`/threads/${thread_id}/runs/${runID}`, resolveResourceRequestOptions61(options, (options2) => ({
+    return this._client.post(path2`/threads/${thread_id}/runs/${runID}`, resolveResourceRequestOptions61(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
@@ -18099,7 +18155,7 @@ var Runs = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path`/threads/${threadID}/runs`, CursorPage, resolveResourceRequestOptions61(options, (options2) => ({
+    return this._client.getAPIList(path2`/threads/${threadID}/runs`, CursorPage, resolveResourceRequestOptions61(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
@@ -18113,7 +18169,7 @@ var Runs = class extends APIResource {
    */
   cancel(runID, params, options) {
     const { thread_id } = params;
-    return this._client.post(path`/threads/${thread_id}/runs/${runID}/cancel`, resolveResourceRequestOptions61(options, (options2) => ({
+    return this._client.post(path2`/threads/${thread_id}/runs/${runID}/cancel`, resolveResourceRequestOptions61(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -18152,7 +18208,7 @@ var Runs = class extends APIResource {
   }
   submitToolOutputs(runID, params, options) {
     const { thread_id, ...body } = params;
-    return this._client.post(path`/threads/${thread_id}/runs/${runID}/submit_tool_outputs`, resolveResourceRequestOptions61(options, (options2) => ({
+    return this._client.post(path2`/threads/${thread_id}/runs/${runID}/submit_tool_outputs`, resolveResourceRequestOptions61(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
@@ -18210,7 +18266,7 @@ var Threads2 = class extends APIResource {
    * @deprecated The Assistants API is deprecated in favor of the Responses API
    */
   retrieve(threadID, options) {
-    return this._client.get(path`/threads/${threadID}`, resolveResourceRequestOptions62(options, (options2) => ({
+    return this._client.get(path2`/threads/${threadID}`, resolveResourceRequestOptions62(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -18222,7 +18278,7 @@ var Threads2 = class extends APIResource {
    * @deprecated The Assistants API is deprecated in favor of the Responses API
    */
   update(threadID, body, options) {
-    return this._client.post(path`/threads/${threadID}`, resolveResourceRequestOptions62(options, (options2) => ({
+    return this._client.post(path2`/threads/${threadID}`, resolveResourceRequestOptions62(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
@@ -18235,7 +18291,7 @@ var Threads2 = class extends APIResource {
    * @deprecated The Assistants API is deprecated in favor of the Responses API
    */
   delete(threadID, options) {
-    return this._client.delete(path`/threads/${threadID}`, resolveResourceRequestOptions62(options, (options2) => ({
+    return this._client.delete(path2`/threads/${threadID}`, resolveResourceRequestOptions62(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -18314,7 +18370,7 @@ var Content = class extends APIResource {
    */
   retrieve(fileID, params, options) {
     const { container_id } = params;
-    return this._client.get(path`/containers/${container_id}/files/${fileID}/content`, resolveResourceRequestOptions64(options, (options2) => ({
+    return this._client.get(path2`/containers/${container_id}/files/${fileID}/content`, resolveResourceRequestOptions64(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ Accept: "application/binary" }, options2?.headers]),
       __security: { bearerAuth: true },
@@ -18380,14 +18436,14 @@ var Files2 = class extends APIResource {
    * a JSON request with a file ID.
    */
   create(containerID, body, options) {
-    return this._client.post(path`/containers/${containerID}/files`, resolveResourceRequestOptions65(options, (options2) => maybeMultipartFormRequestOptions({ body, ...options2, __security: { bearerAuth: true } }, this._client)));
+    return this._client.post(path2`/containers/${containerID}/files`, resolveResourceRequestOptions65(options, (options2) => maybeMultipartFormRequestOptions({ body, ...options2, __security: { bearerAuth: true } }, this._client)));
   }
   /**
    * Retrieve Container File
    */
   retrieve(fileID, params, options) {
     const { container_id } = params;
-    return this._client.get(path`/containers/${container_id}/files/${fileID}`, resolveResourceRequestOptions65(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.get(path2`/containers/${container_id}/files/${fileID}`, resolveResourceRequestOptions65(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   list(containerID, query = {}, options) {
     const normalizeRequestOptionsForQueryOptions = normalizeRequestOptionsForQuery40(query, ["after", "limit", "order"], options);
@@ -18396,7 +18452,7 @@ var Files2 = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path`/containers/${containerID}/files`, CursorPage, resolveResourceRequestOptions65(options, (options2) => ({
+    return this._client.getAPIList(path2`/containers/${containerID}/files`, CursorPage, resolveResourceRequestOptions65(options, (options2) => ({
       query,
       ...options2,
       __security: { bearerAuth: true }
@@ -18407,7 +18463,7 @@ var Files2 = class extends APIResource {
    */
   delete(fileID, params, options) {
     const { container_id } = params;
-    return this._client.delete(path`/containers/${container_id}/files/${fileID}`, resolveResourceRequestOptions65(options, (options2) => ({
+    return this._client.delete(path2`/containers/${container_id}/files/${fileID}`, resolveResourceRequestOptions65(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ Accept: "*/*" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -18480,7 +18536,7 @@ var Containers = class extends APIResource {
    * Retrieve Container
    */
   retrieve(containerID, options) {
-    return this._client.get(path`/containers/${containerID}`, resolveResourceRequestOptions66(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.get(path2`/containers/${containerID}`, resolveResourceRequestOptions66(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   list(query = {}, options) {
     const normalizeRequestOptionsForQueryOptions = normalizeRequestOptionsForQuery41(query, ["after", "limit", "name", "order"], options);
@@ -18499,7 +18555,7 @@ var Containers = class extends APIResource {
    * Delete Container
    */
   delete(containerID, options) {
-    return this._client.delete(path`/containers/${containerID}`, resolveResourceRequestOptions66(options, (options2) => ({
+    return this._client.delete(path2`/containers/${containerID}`, resolveResourceRequestOptions66(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ Accept: "*/*" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -18580,7 +18636,7 @@ var Items4 = class extends APIResource {
    */
   create(conversationID, params, options) {
     const { include, ...body } = params;
-    return this._client.post(path`/conversations/${conversationID}/items`, resolveResourceRequestOptions68(options, (options2) => ({
+    return this._client.post(path2`/conversations/${conversationID}/items`, resolveResourceRequestOptions68(options, (options2) => ({
       query: { include },
       body,
       ...options2,
@@ -18592,7 +18648,7 @@ var Items4 = class extends APIResource {
    */
   retrieve(itemID, params, options) {
     const { conversation_id, ...query } = params;
-    return this._client.get(path`/conversations/${conversation_id}/items/${itemID}`, resolveResourceRequestOptions68(options, (options2) => ({
+    return this._client.get(path2`/conversations/${conversation_id}/items/${itemID}`, resolveResourceRequestOptions68(options, (options2) => ({
       query,
       ...options2,
       __security: { bearerAuth: true }
@@ -18605,7 +18661,7 @@ var Items4 = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path`/conversations/${conversationID}/items`, ConversationCursorPage, resolveResourceRequestOptions68(options, (options2) => ({
+    return this._client.getAPIList(path2`/conversations/${conversationID}/items`, ConversationCursorPage, resolveResourceRequestOptions68(options, (options2) => ({
       query,
       ...options2,
       __security: { bearerAuth: true }
@@ -18616,7 +18672,7 @@ var Items4 = class extends APIResource {
    */
   delete(itemID, params, options) {
     const { conversation_id } = params;
-    return this._client.delete(path`/conversations/${conversation_id}/items/${itemID}`, resolveResourceRequestOptions68(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.delete(path2`/conversations/${conversation_id}/items/${itemID}`, resolveResourceRequestOptions68(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
 };
 
@@ -18643,13 +18699,13 @@ var Conversations = class extends APIResource {
    * Get a conversation
    */
   retrieve(conversationID, options) {
-    return this._client.get(path`/conversations/${conversationID}`, resolveResourceRequestOptions69(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.get(path2`/conversations/${conversationID}`, resolveResourceRequestOptions69(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   /**
    * Update a conversation
    */
   update(conversationID, body, options) {
-    return this._client.post(path`/conversations/${conversationID}`, resolveResourceRequestOptions69(options, (options2) => ({
+    return this._client.post(path2`/conversations/${conversationID}`, resolveResourceRequestOptions69(options, (options2) => ({
       body,
       ...options2,
       __security: { bearerAuth: true }
@@ -18659,7 +18715,7 @@ var Conversations = class extends APIResource {
    * Delete a conversation. Items in the conversation will not be deleted.
    */
   delete(conversationID, options) {
-    return this._client.delete(path`/conversations/${conversationID}`, resolveResourceRequestOptions69(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.delete(path2`/conversations/${conversationID}`, resolveResourceRequestOptions69(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
 };
 Conversations.Items = Items4;
@@ -18721,14 +18777,14 @@ var OutputItems = class extends APIResource {
    */
   retrieve(outputItemID, params, options) {
     const { eval_id, run_id } = params;
-    return this._client.get(path`/evals/${eval_id}/runs/${run_id}/output_items/${outputItemID}`, resolveResourceRequestOptions70(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.get(path2`/evals/${eval_id}/runs/${run_id}/output_items/${outputItemID}`, resolveResourceRequestOptions70(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   /**
    * Get a list of output items for an evaluation run.
    */
   list(runID, params, options) {
     const { eval_id, ...query } = params;
-    return this._client.getAPIList(path`/evals/${eval_id}/runs/${runID}/output_items`, CursorPage, resolveResourceRequestOptions70(options, (options2) => ({
+    return this._client.getAPIList(path2`/evals/${eval_id}/runs/${runID}/output_items`, CursorPage, resolveResourceRequestOptions70(options, (options2) => ({
       query,
       ...options2,
       __security: { bearerAuth: true }
@@ -18792,7 +18848,7 @@ var Runs2 = class extends APIResource {
    * schema specified in the config of the evaluation.
    */
   create(evalID, body, options) {
-    return this._client.post(path`/evals/${evalID}/runs`, resolveResourceRequestOptions71(options, (options2) => ({
+    return this._client.post(path2`/evals/${evalID}/runs`, resolveResourceRequestOptions71(options, (options2) => ({
       body,
       ...options2,
       __security: { bearerAuth: true }
@@ -18803,7 +18859,7 @@ var Runs2 = class extends APIResource {
    */
   retrieve(runID, params, options) {
     const { eval_id } = params;
-    return this._client.get(path`/evals/${eval_id}/runs/${runID}`, resolveResourceRequestOptions71(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.get(path2`/evals/${eval_id}/runs/${runID}`, resolveResourceRequestOptions71(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   list(evalID, query = {}, options) {
     const normalizeRequestOptionsForQueryOptions = normalizeRequestOptionsForQuery43(query, ["after", "limit", "order", "status"], options);
@@ -18812,7 +18868,7 @@ var Runs2 = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path`/evals/${evalID}/runs`, CursorPage, resolveResourceRequestOptions71(options, (options2) => ({
+    return this._client.getAPIList(path2`/evals/${evalID}/runs`, CursorPage, resolveResourceRequestOptions71(options, (options2) => ({
       query,
       ...options2,
       __security: { bearerAuth: true }
@@ -18823,14 +18879,14 @@ var Runs2 = class extends APIResource {
    */
   delete(runID, params, options) {
     const { eval_id } = params;
-    return this._client.delete(path`/evals/${eval_id}/runs/${runID}`, resolveResourceRequestOptions71(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.delete(path2`/evals/${eval_id}/runs/${runID}`, resolveResourceRequestOptions71(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   /**
    * Cancel an ongoing evaluation run.
    */
   cancel(runID, params, options) {
     const { eval_id } = params;
-    return this._client.post(path`/evals/${eval_id}/runs/${runID}`, resolveResourceRequestOptions71(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.post(path2`/evals/${eval_id}/runs/${runID}`, resolveResourceRequestOptions71(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
 };
 Runs2.OutputItems = OutputItems;
@@ -18904,13 +18960,13 @@ var Evals = class extends APIResource {
    * Get an evaluation by ID.
    */
   retrieve(evalID, options) {
-    return this._client.get(path`/evals/${evalID}`, resolveResourceRequestOptions72(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.get(path2`/evals/${evalID}`, resolveResourceRequestOptions72(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   /**
    * Update certain properties of an evaluation.
    */
   update(evalID, body, options) {
-    return this._client.post(path`/evals/${evalID}`, resolveResourceRequestOptions72(options, (options2) => ({
+    return this._client.post(path2`/evals/${evalID}`, resolveResourceRequestOptions72(options, (options2) => ({
       body,
       ...options2,
       __security: { bearerAuth: true }
@@ -18933,7 +18989,7 @@ var Evals = class extends APIResource {
    * Delete an evaluation.
    */
   delete(evalID, options) {
-    return this._client.delete(path`/evals/${evalID}`, resolveResourceRequestOptions72(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.delete(path2`/evals/${evalID}`, resolveResourceRequestOptions72(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
 };
 Evals.Runs = Runs2;
@@ -19037,7 +19093,7 @@ var Files3 = class extends APIResource {
    * Returns information about a specific file.
    */
   retrieve(fileID, options) {
-    return this._client.get(path`/files/${fileID}`, resolveResourceRequestOptions73(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.get(path2`/files/${fileID}`, resolveResourceRequestOptions73(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   list(query = {}, options) {
     const normalizeRequestOptionsForQueryOptions = normalizeRequestOptionsForQuery45(query, ["after", "limit", "order", "purpose"], options);
@@ -19056,13 +19112,13 @@ var Files3 = class extends APIResource {
    * Delete a file and remove it from all vector stores.
    */
   delete(fileID, options) {
-    return this._client.delete(path`/files/${fileID}`, resolveResourceRequestOptions73(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.delete(path2`/files/${fileID}`, resolveResourceRequestOptions73(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   /**
    * Returns a response containing the contents of the specified file.
    */
   content(fileID, options) {
-    return this._client.get(path`/files/${fileID}/content`, resolveResourceRequestOptions73(options, (options2) => ({
+    return this._client.get(path2`/files/${fileID}/content`, resolveResourceRequestOptions73(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ Accept: "application/binary" }, options2?.headers]),
       __security: { bearerAuth: true },
@@ -19210,7 +19266,7 @@ var Permissions = class extends APIResource {
    * ```
    */
   create(fineTunedModelCheckpoint, body, options) {
-    return this._client.getAPIList(path`/fine_tuning/checkpoints/${fineTunedModelCheckpoint}/permissions`, Page, resolveResourceRequestOptions75(options, (options2) => ({
+    return this._client.getAPIList(path2`/fine_tuning/checkpoints/${fineTunedModelCheckpoint}/permissions`, Page, resolveResourceRequestOptions75(options, (options2) => ({
       body,
       method: "post",
       ...options2,
@@ -19224,7 +19280,7 @@ var Permissions = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.get(path`/fine_tuning/checkpoints/${fineTunedModelCheckpoint}/permissions`, resolveResourceRequestOptions75(options, (options2) => ({
+    return this._client.get(path2`/fine_tuning/checkpoints/${fineTunedModelCheckpoint}/permissions`, resolveResourceRequestOptions75(options, (options2) => ({
       query,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -19237,7 +19293,7 @@ var Permissions = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path`/fine_tuning/checkpoints/${fineTunedModelCheckpoint}/permissions`, ConversationCursorPage, resolveResourceRequestOptions75(options, (options2) => ({
+    return this._client.getAPIList(path2`/fine_tuning/checkpoints/${fineTunedModelCheckpoint}/permissions`, ConversationCursorPage, resolveResourceRequestOptions75(options, (options2) => ({
       query,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -19264,7 +19320,7 @@ var Permissions = class extends APIResource {
    */
   delete(permissionID, params, options) {
     const { fine_tuned_model_checkpoint } = params;
-    return this._client.delete(path`/fine_tuning/checkpoints/${fine_tuned_model_checkpoint}/permissions/${permissionID}`, resolveResourceRequestOptions75(options, (options2) => ({
+    return this._client.delete(path2`/fine_tuning/checkpoints/${fine_tuned_model_checkpoint}/permissions/${permissionID}`, resolveResourceRequestOptions75(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -19333,7 +19389,7 @@ var Checkpoints2 = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path`/fine_tuning/jobs/${fineTuningJobID}/checkpoints`, CursorPage, resolveResourceRequestOptions76(options, (options2) => ({
+    return this._client.getAPIList(path2`/fine_tuning/jobs/${fineTuningJobID}/checkpoints`, CursorPage, resolveResourceRequestOptions76(options, (options2) => ({
       query,
       ...options2,
       __security: { bearerAuth: true }
@@ -19428,7 +19484,7 @@ var Jobs = class extends APIResource {
    * ```
    */
   retrieve(fineTuningJobID, options) {
-    return this._client.get(path`/fine_tuning/jobs/${fineTuningJobID}`, resolveResourceRequestOptions77(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.get(path2`/fine_tuning/jobs/${fineTuningJobID}`, resolveResourceRequestOptions77(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   list(query = {}, options) {
     const normalizeRequestOptionsForQueryOptions = normalizeRequestOptionsForQuery48(query, ["after", "limit", "metadata"], options);
@@ -19454,7 +19510,7 @@ var Jobs = class extends APIResource {
    * ```
    */
   cancel(fineTuningJobID, options) {
-    return this._client.post(path`/fine_tuning/jobs/${fineTuningJobID}/cancel`, resolveResourceRequestOptions77(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.post(path2`/fine_tuning/jobs/${fineTuningJobID}/cancel`, resolveResourceRequestOptions77(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   listEvents(fineTuningJobID, query = {}, options) {
     const normalizeRequestOptionsForQueryOptions = normalizeRequestOptionsForQuery48(query, ["after", "limit"], options);
@@ -19463,7 +19519,7 @@ var Jobs = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path`/fine_tuning/jobs/${fineTuningJobID}/events`, CursorPage, resolveResourceRequestOptions77(options, (options2) => ({
+    return this._client.getAPIList(path2`/fine_tuning/jobs/${fineTuningJobID}/events`, CursorPage, resolveResourceRequestOptions77(options, (options2) => ({
       query,
       ...options2,
       __security: { bearerAuth: true }
@@ -19480,7 +19536,7 @@ var Jobs = class extends APIResource {
    * ```
    */
   pause(fineTuningJobID, options) {
-    return this._client.post(path`/fine_tuning/jobs/${fineTuningJobID}/pause`, resolveResourceRequestOptions77(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.post(path2`/fine_tuning/jobs/${fineTuningJobID}/pause`, resolveResourceRequestOptions77(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   /**
    * Resume a fine-tune job.
@@ -19493,7 +19549,7 @@ var Jobs = class extends APIResource {
    * ```
    */
   resume(fineTuningJobID, options) {
-    return this._client.post(path`/fine_tuning/jobs/${fineTuningJobID}/resume`, resolveResourceRequestOptions77(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.post(path2`/fine_tuning/jobs/${fineTuningJobID}/resume`, resolveResourceRequestOptions77(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
 };
 Jobs.Checkpoints = Checkpoints2;
@@ -19583,7 +19639,7 @@ var Sessions4 = class extends APIResource {
    * ```
    */
   accept(sessionID, body, options) {
-    return this._client.post(path`/live/sessions/${sessionID}/accept`, resolveResourceRequestOptions79(options, (options2) => ({
+    return this._client.post(path2`/live/sessions/${sessionID}/accept`, resolveResourceRequestOptions79(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ Accept: "*/*" }, options2?.headers]),
@@ -19603,7 +19659,7 @@ var Sessions4 = class extends APIResource {
    * ```
    */
   downloadRecording(sessionID, options) {
-    return this._client.get(path`/live/sessions/${sessionID}/content`, resolveResourceRequestOptions79(options, (options2) => ({
+    return this._client.get(path2`/live/sessions/${sessionID}/content`, resolveResourceRequestOptions79(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ Accept: "application/binary" }, options2?.headers]),
       __security: { bearerAuth: true },
@@ -19622,7 +19678,7 @@ var Sessions4 = class extends APIResource {
    * ```
    */
   fork(sessionID, body, options) {
-    return this._client.post(path`/live/sessions/${sessionID}/fork`, resolveResourceRequestOptions79(options, (options2) => ({
+    return this._client.post(path2`/live/sessions/${sessionID}/fork`, resolveResourceRequestOptions79(options, (options2) => ({
       body,
       ...options2,
       __security: { bearerAuth: true }
@@ -19637,7 +19693,7 @@ var Sessions4 = class extends APIResource {
    * ```
    */
   hangup(sessionID, options) {
-    return this._client.post(path`/live/sessions/${sessionID}/hangup`, resolveResourceRequestOptions79(options, (options2) => ({
+    return this._client.post(path2`/live/sessions/${sessionID}/hangup`, resolveResourceRequestOptions79(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ Accept: "*/*" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -19655,7 +19711,7 @@ var Sessions4 = class extends APIResource {
    * ```
    */
   refer(sessionID, body, options) {
-    return this._client.post(path`/live/sessions/${sessionID}/refer`, resolveResourceRequestOptions79(options, (options2) => ({
+    return this._client.post(path2`/live/sessions/${sessionID}/refer`, resolveResourceRequestOptions79(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ Accept: "*/*" }, options2?.headers]),
@@ -19674,7 +19730,7 @@ var Sessions4 = class extends APIResource {
    * ```
    */
   reject(sessionID, body, options) {
-    return this._client.post(path`/live/sessions/${sessionID}/reject`, resolveResourceRequestOptions79(options, (options2) => ({
+    return this._client.post(path2`/live/sessions/${sessionID}/reject`, resolveResourceRequestOptions79(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ Accept: "*/*" }, options2?.headers]),
@@ -19736,7 +19792,7 @@ var Models = class extends APIResource {
    * the owner and permissioning.
    */
   retrieve(model, options) {
-    return this._client.get(path`/models/${model}`, resolveResourceRequestOptions81(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.get(path2`/models/${model}`, resolveResourceRequestOptions81(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   /**
    * Lists the currently available models, and provides basic information about each
@@ -19750,7 +19806,7 @@ var Models = class extends APIResource {
    * delete a model.
    */
   delete(model, options) {
-    return this._client.delete(path`/models/${model}`, resolveResourceRequestOptions81(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.delete(path2`/models/${model}`, resolveResourceRequestOptions81(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
 };
 
@@ -19855,7 +19911,7 @@ var Calls = class extends APIResource {
    * ```
    */
   accept(callID, body, options) {
-    return this._client.post(path`/realtime/calls/${callID}/accept`, resolveResourceRequestOptions83(options, (options2) => ({
+    return this._client.post(path2`/realtime/calls/${callID}/accept`, resolveResourceRequestOptions83(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ Accept: "*/*" }, options2?.headers]),
@@ -19871,7 +19927,7 @@ var Calls = class extends APIResource {
    * ```
    */
   hangup(callID, options) {
-    return this._client.post(path`/realtime/calls/${callID}/hangup`, resolveResourceRequestOptions83(options, (options2) => ({
+    return this._client.post(path2`/realtime/calls/${callID}/hangup`, resolveResourceRequestOptions83(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ Accept: "*/*" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -19888,7 +19944,7 @@ var Calls = class extends APIResource {
    * ```
    */
   refer(callID, body, options) {
-    return this._client.post(path`/realtime/calls/${callID}/refer`, resolveResourceRequestOptions83(options, (options2) => ({
+    return this._client.post(path2`/realtime/calls/${callID}/refer`, resolveResourceRequestOptions83(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ Accept: "*/*" }, options2?.headers]),
@@ -19904,7 +19960,7 @@ var Calls = class extends APIResource {
    * ```
    */
   reject(callID, body = {}, options) {
-    return this._client.post(path`/realtime/calls/${callID}/reject`, resolveResourceRequestOptions83(options, (options2) => ({
+    return this._client.post(path2`/realtime/calls/${callID}/reject`, resolveResourceRequestOptions83(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ Accept: "*/*" }, options2?.headers]),
@@ -21392,7 +21448,7 @@ var InputItems2 = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path`/responses/${responseID}/input_items`, CursorPage, resolveResourceRequestOptions85(options, (options2) => ({
+    return this._client.getAPIList(path2`/responses/${responseID}/input_items`, CursorPage, resolveResourceRequestOptions85(options, (options2) => ({
       query,
       ...options2,
       __security: { bearerAuth: true }
@@ -21496,7 +21552,7 @@ var Responses2 = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.get(path`/responses/${responseID}`, resolveResourceRequestOptions87(options, (options2) => ({
+    return this._client.get(path2`/responses/${responseID}`, resolveResourceRequestOptions87(options, (options2) => ({
       query,
       ...options2,
       stream: query?.stream ?? false,
@@ -21519,7 +21575,7 @@ var Responses2 = class extends APIResource {
    * ```
    */
   delete(responseID, options) {
-    return this._client.delete(path`/responses/${responseID}`, resolveResourceRequestOptions87(options, (options2) => ({
+    return this._client.delete(path2`/responses/${responseID}`, resolveResourceRequestOptions87(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ Accept: "*/*" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -21547,7 +21603,7 @@ var Responses2 = class extends APIResource {
    * ```
    */
   cancel(responseID, options) {
-    return this._client.post(path`/responses/${responseID}/cancel`, resolveResourceRequestOptions87(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.post(path2`/responses/${responseID}/cancel`, resolveResourceRequestOptions87(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   /**
    * Compact a conversation. Returns a compacted response object.
@@ -21584,7 +21640,7 @@ var Alerts = class extends APIResource {
    * Get a safety alert belonging to the authenticated API project.
    */
   retrieve(id, options) {
-    return this._client.get(path`/safety/alerts/${id}`, resolveResourceRequestOptions88(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.get(path2`/safety/alerts/${id}`, resolveResourceRequestOptions88(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
 };
 
@@ -21597,7 +21653,7 @@ var Cases = class extends APIResource {
    * Get a safety case by ID.
    */
   retrieve(id, options) {
-    return this._client.get(path`/safety/cases/${id}`, resolveResourceRequestOptions89(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.get(path2`/safety/cases/${id}`, resolveResourceRequestOptions89(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
 };
 
@@ -21621,7 +21677,7 @@ var Content2 = class extends APIResource {
    * Download a skill zip bundle by its ID.
    */
   retrieve(skillID, options) {
-    return this._client.get(path`/skills/${skillID}/content`, resolveResourceRequestOptions90(options, (options2) => ({
+    return this._client.get(path2`/skills/${skillID}/content`, resolveResourceRequestOptions90(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ Accept: "application/binary" }, options2?.headers]),
       __security: { bearerAuth: true },
@@ -21640,7 +21696,7 @@ var Content3 = class extends APIResource {
    */
   retrieve(version, params, options) {
     const { skill_id } = params;
-    return this._client.get(path`/skills/${skill_id}/versions/${version}/content`, resolveResourceRequestOptions91(options, (options2) => ({
+    return this._client.get(path2`/skills/${skill_id}/versions/${version}/content`, resolveResourceRequestOptions91(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ Accept: "application/binary" }, options2?.headers]),
       __security: { bearerAuth: true },
@@ -21703,7 +21759,7 @@ var Versions = class extends APIResource {
    * Create a new immutable skill version.
    */
   create(skillID, body = {}, options) {
-    return this._client.post(path`/skills/${skillID}/versions`, maybeMultipartFormRequestOptions({ body, ...options, __security: { bearerAuth: true } }, this._client, {
+    return this._client.post(path2`/skills/${skillID}/versions`, maybeMultipartFormRequestOptions({ body, ...options, __security: { bearerAuth: true } }, this._client, {
       stripFilenames: false
     }));
   }
@@ -21712,7 +21768,7 @@ var Versions = class extends APIResource {
    */
   retrieve(version, params, options) {
     const { skill_id } = params;
-    return this._client.get(path`/skills/${skill_id}/versions/${version}`, resolveResourceRequestOptions92(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.get(path2`/skills/${skill_id}/versions/${version}`, resolveResourceRequestOptions92(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   list(skillID, query = {}, options) {
     const normalizeRequestOptionsForQueryOptions = normalizeRequestOptionsForQuery51(query, ["after", "limit", "order"], options);
@@ -21721,7 +21777,7 @@ var Versions = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path`/skills/${skillID}/versions`, CursorPage, resolveResourceRequestOptions92(options, (options2) => ({
+    return this._client.getAPIList(path2`/skills/${skillID}/versions`, CursorPage, resolveResourceRequestOptions92(options, (options2) => ({
       query,
       ...options2,
       __security: { bearerAuth: true }
@@ -21732,7 +21788,7 @@ var Versions = class extends APIResource {
    */
   delete(version, params, options) {
     const { skill_id } = params;
-    return this._client.delete(path`/skills/${skill_id}/versions/${version}`, resolveResourceRequestOptions92(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.delete(path2`/skills/${skill_id}/versions/${version}`, resolveResourceRequestOptions92(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
 };
 Versions.Content = Content3;
@@ -21800,13 +21856,13 @@ var Skills = class extends APIResource {
    * Get a skill by its ID.
    */
   retrieve(skillID, options) {
-    return this._client.get(path`/skills/${skillID}`, resolveResourceRequestOptions93(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.get(path2`/skills/${skillID}`, resolveResourceRequestOptions93(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   /**
    * Update the default version pointer for a skill.
    */
   update(skillID, body, options) {
-    return this._client.post(path`/skills/${skillID}`, resolveResourceRequestOptions93(options, (options2) => ({
+    return this._client.post(path2`/skills/${skillID}`, resolveResourceRequestOptions93(options, (options2) => ({
       body,
       ...options2,
       __security: { bearerAuth: true }
@@ -21829,7 +21885,7 @@ var Skills = class extends APIResource {
    * Delete a skill by its ID.
    */
   delete(skillID, options) {
-    return this._client.delete(path`/skills/${skillID}`, resolveResourceRequestOptions93(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.delete(path2`/skills/${skillID}`, resolveResourceRequestOptions93(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
 };
 Skills.Content = Content2;
@@ -21855,7 +21911,7 @@ var Parts = class extends APIResource {
    * [complete the Upload](https://developers.openai.com/api/reference/resources/uploads/methods/complete).
    */
   create(uploadID, body, options) {
-    return this._client.post(path`/uploads/${uploadID}/parts`, resolveResourceRequestOptions94(options, (options2) => multipartFormRequestOptions({ body, ...options2, __security: { bearerAuth: true } }, this._client)));
+    return this._client.post(path2`/uploads/${uploadID}/parts`, resolveResourceRequestOptions94(options, (options2) => multipartFormRequestOptions({ body, ...options2, __security: { bearerAuth: true } }, this._client)));
   }
 };
 
@@ -21904,7 +21960,7 @@ var Uploads = class extends APIResource {
    * Returns the Upload object with status `cancelled`.
    */
   cancel(uploadID, options) {
-    return this._client.post(path`/uploads/${uploadID}/cancel`, resolveResourceRequestOptions95(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.post(path2`/uploads/${uploadID}/cancel`, resolveResourceRequestOptions95(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   /**
    * Completes the
@@ -21924,7 +21980,7 @@ var Uploads = class extends APIResource {
    * object.
    */
   complete(uploadID, body, options) {
-    return this._client.post(path`/uploads/${uploadID}/complete`, resolveResourceRequestOptions95(options, (options2) => ({
+    return this._client.post(path2`/uploads/${uploadID}/complete`, resolveResourceRequestOptions95(options, (options2) => ({
       body,
       ...options2,
       __security: { bearerAuth: true }
@@ -21997,7 +22053,7 @@ var FileBatches = class extends APIResource {
    * Create a vector store file batch.
    */
   create(vectorStoreID, body, options) {
-    return this._client.post(path`/vector_stores/${vectorStoreID}/file_batches`, resolveResourceRequestOptions96(options, (options2) => ({
+    return this._client.post(path2`/vector_stores/${vectorStoreID}/file_batches`, resolveResourceRequestOptions96(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
@@ -22009,7 +22065,7 @@ var FileBatches = class extends APIResource {
    */
   retrieve(batchID, params, options) {
     const { vector_store_id } = params;
-    return this._client.get(path`/vector_stores/${vector_store_id}/file_batches/${batchID}`, resolveResourceRequestOptions96(options, (options2) => ({
+    return this._client.get(path2`/vector_stores/${vector_store_id}/file_batches/${batchID}`, resolveResourceRequestOptions96(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -22021,7 +22077,7 @@ var FileBatches = class extends APIResource {
    */
   cancel(batchID, params, options) {
     const { vector_store_id } = params;
-    return this._client.post(path`/vector_stores/${vector_store_id}/file_batches/${batchID}/cancel`, resolveResourceRequestOptions96(options, (options2) => ({
+    return this._client.post(path2`/vector_stores/${vector_store_id}/file_batches/${batchID}/cancel`, resolveResourceRequestOptions96(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -22039,7 +22095,7 @@ var FileBatches = class extends APIResource {
    */
   listFiles(batchID, params, options) {
     const { vector_store_id, ...query } = params;
-    return this._client.getAPIList(path`/vector_stores/${vector_store_id}/file_batches/${batchID}/files`, CursorPage, resolveResourceRequestOptions96(options, (options2) => ({
+    return this._client.getAPIList(path2`/vector_stores/${vector_store_id}/file_batches/${batchID}/files`, CursorPage, resolveResourceRequestOptions96(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
@@ -22117,7 +22173,7 @@ var Files4 = class extends APIResource {
    * [vector store](https://developers.openai.com/api/reference/resources/vector_stores).
    */
   create(vectorStoreID, body, options) {
-    return this._client.post(path`/vector_stores/${vectorStoreID}/files`, resolveResourceRequestOptions97(options, (options2) => ({
+    return this._client.post(path2`/vector_stores/${vectorStoreID}/files`, resolveResourceRequestOptions97(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
@@ -22129,7 +22185,7 @@ var Files4 = class extends APIResource {
    */
   retrieve(fileID, params, options) {
     const { vector_store_id } = params;
-    return this._client.get(path`/vector_stores/${vector_store_id}/files/${fileID}`, resolveResourceRequestOptions97(options, (options2) => ({
+    return this._client.get(path2`/vector_stores/${vector_store_id}/files/${fileID}`, resolveResourceRequestOptions97(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -22140,7 +22196,7 @@ var Files4 = class extends APIResource {
    */
   update(fileID, params, options) {
     const { vector_store_id, ...body } = params;
-    return this._client.post(path`/vector_stores/${vector_store_id}/files/${fileID}`, resolveResourceRequestOptions97(options, (options2) => ({
+    return this._client.post(path2`/vector_stores/${vector_store_id}/files/${fileID}`, resolveResourceRequestOptions97(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
@@ -22154,7 +22210,7 @@ var Files4 = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path`/vector_stores/${vectorStoreID}/files`, CursorPage, resolveResourceRequestOptions97(options, (options2) => ({
+    return this._client.getAPIList(path2`/vector_stores/${vectorStoreID}/files`, CursorPage, resolveResourceRequestOptions97(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
@@ -22169,7 +22225,7 @@ var Files4 = class extends APIResource {
    */
   delete(fileID, params, options) {
     const { vector_store_id } = params;
-    return this._client.delete(path`/vector_stores/${vector_store_id}/files/${fileID}`, resolveResourceRequestOptions97(options, (options2) => ({
+    return this._client.delete(path2`/vector_stores/${vector_store_id}/files/${fileID}`, resolveResourceRequestOptions97(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -22213,7 +22269,7 @@ var Files4 = class extends APIResource {
    */
   content(fileID, params, options) {
     const { vector_store_id } = params;
-    return this._client.getAPIList(path`/vector_stores/${vector_store_id}/files/${fileID}/content`, Page, resolveResourceRequestOptions97(options, (options2) => ({
+    return this._client.getAPIList(path2`/vector_stores/${vector_store_id}/files/${fileID}/content`, Page, resolveResourceRequestOptions97(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -22287,7 +22343,7 @@ var VectorStores = class extends APIResource {
    * Retrieves a vector store.
    */
   retrieve(vectorStoreID, options) {
-    return this._client.get(path`/vector_stores/${vectorStoreID}`, resolveResourceRequestOptions98(options, (options2) => ({
+    return this._client.get(path2`/vector_stores/${vectorStoreID}`, resolveResourceRequestOptions98(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -22297,7 +22353,7 @@ var VectorStores = class extends APIResource {
    * Modifies a vector store.
    */
   update(vectorStoreID, body, options) {
-    return this._client.post(path`/vector_stores/${vectorStoreID}`, resolveResourceRequestOptions98(options, (options2) => ({
+    return this._client.post(path2`/vector_stores/${vectorStoreID}`, resolveResourceRequestOptions98(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
@@ -22322,7 +22378,7 @@ var VectorStores = class extends APIResource {
    * Delete a vector store.
    */
   delete(vectorStoreID, options) {
-    return this._client.delete(path`/vector_stores/${vectorStoreID}`, resolveResourceRequestOptions98(options, (options2) => ({
+    return this._client.delete(path2`/vector_stores/${vectorStoreID}`, resolveResourceRequestOptions98(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -22333,7 +22389,7 @@ var VectorStores = class extends APIResource {
    * filter.
    */
   search(vectorStoreID, body, options) {
-    return this._client.getAPIList(path`/vector_stores/${vectorStoreID}/search`, Page, resolveResourceRequestOptions98(options, (options2) => ({
+    return this._client.getAPIList(path2`/vector_stores/${vectorStoreID}/search`, Page, resolveResourceRequestOptions98(options, (options2) => ({
       body,
       method: "post",
       ...options2,
@@ -22405,7 +22461,7 @@ var Videos = class extends APIResource {
    * @deprecated The Sora API is scheduled to permanently shut down on September 24, 2026.
    */
   retrieve(videoID, options) {
-    return this._client.get(path`/videos/${videoID}`, resolveResourceRequestOptions99(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.get(path2`/videos/${videoID}`, resolveResourceRequestOptions99(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   list(query = {}, options) {
     const normalizeRequestOptionsForQueryOptions = normalizeRequestOptionsForQuery55(query, ["after", "limit", "order"], options);
@@ -22426,7 +22482,7 @@ var Videos = class extends APIResource {
    * @deprecated The Sora API is scheduled to permanently shut down on September 24, 2026.
    */
   delete(videoID, options) {
-    return this._client.delete(path`/videos/${videoID}`, resolveResourceRequestOptions99(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.delete(path2`/videos/${videoID}`, resolveResourceRequestOptions99(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   /**
    * Create a character from an uploaded video.
@@ -22443,7 +22499,7 @@ var Videos = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.get(path`/videos/${videoID}/content`, resolveResourceRequestOptions99(options, (options2) => ({
+    return this._client.get(path2`/videos/${videoID}/content`, resolveResourceRequestOptions99(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([{ Accept: "application/binary" }, options2?.headers]),
@@ -22474,7 +22530,7 @@ var Videos = class extends APIResource {
    * @deprecated The Sora API is scheduled to permanently shut down on September 24, 2026.
    */
   getCharacter(characterID, options) {
-    return this._client.get(path`/videos/characters/${characterID}`, resolveResourceRequestOptions99(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.get(path2`/videos/characters/${characterID}`, resolveResourceRequestOptions99(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   /**
    * Create a remix of a completed video using a refreshed prompt.
@@ -22482,7 +22538,7 @@ var Videos = class extends APIResource {
    * @deprecated The Sora API is scheduled to permanently shut down on September 24, 2026.
    */
   remix(videoID, body, options) {
-    return this._client.post(path`/videos/${videoID}/remix`, resolveResourceRequestOptions99(options, (options2) => maybeMultipartFormRequestOptions({ body, ...options2, __security: { bearerAuth: true } }, this._client)));
+    return this._client.post(path2`/videos/${videoID}/remix`, resolveResourceRequestOptions99(options, (options2) => maybeMultipartFormRequestOptions({ body, ...options2, __security: { bearerAuth: true } }, this._client)));
   }
 };
 
@@ -22687,7 +22743,7 @@ var Webhooks = class extends APIResource {
    * ```
    */
   retrieve(webhookEndpointID, options) {
-    return this._client.get(path`/webhook_endpoints/${webhookEndpointID}`, resolveResourceRequestOptions101(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.get(path2`/webhook_endpoints/${webhookEndpointID}`, resolveResourceRequestOptions101(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   /**
    * Updates a webhook endpoint for the authenticated project.
@@ -22698,7 +22754,7 @@ var Webhooks = class extends APIResource {
    * ```
    */
   update(webhookEndpointID, body = {}, options) {
-    return this._client.post(path`/webhook_endpoints/${webhookEndpointID}`, resolveResourceRequestOptions101(options, (options2) => ({
+    return this._client.post(path2`/webhook_endpoints/${webhookEndpointID}`, resolveResourceRequestOptions101(options, (options2) => ({
       body,
       ...options2,
       __security: { bearerAuth: true }
@@ -22728,7 +22784,7 @@ var Webhooks = class extends APIResource {
    * ```
    */
   delete(webhookEndpointID, options) {
-    return this._client.delete(path`/webhook_endpoints/${webhookEndpointID}`, resolveResourceRequestOptions101(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.delete(path2`/webhook_endpoints/${webhookEndpointID}`, resolveResourceRequestOptions101(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   /**
    * Rotates the signing secret for a webhook endpoint in the authenticated project.
@@ -22740,7 +22796,7 @@ var Webhooks = class extends APIResource {
    * ```
    */
   rotateSecret(webhookEndpointID, body = {}, options) {
-    return this._client.post(path`/webhook_endpoints/${webhookEndpointID}/rotate_secret`, resolveResourceRequestOptions101(options, (options2) => ({
+    return this._client.post(path2`/webhook_endpoints/${webhookEndpointID}/rotate_secret`, resolveResourceRequestOptions101(options, (options2) => ({
       body,
       ...options2,
       __security: { bearerAuth: true }
@@ -22758,7 +22814,7 @@ var Webhooks = class extends APIResource {
    * ```
    */
   test(webhookEndpointID, body, options) {
-    return this._client.post(path`/webhook_endpoints/${webhookEndpointID}/test`, resolveResourceRequestOptions101(options, (options2) => ({
+    return this._client.post(path2`/webhook_endpoints/${webhookEndpointID}/test`, resolveResourceRequestOptions101(options, (options2) => ({
       body,
       ...options2,
       __security: { bearerAuth: true }
@@ -23189,9 +23245,9 @@ var OpenAI = class {
     capture?.(this.apiKey);
     return true;
   }
-  buildURL(path7, query, defaultBaseURL) {
+  buildURL(path8, query, defaultBaseURL) {
     const baseURL = !__classPrivateFieldGet(this, _OpenAI_instances, "m", _OpenAI_baseURLOverridden).call(this) && defaultBaseURL || this.baseURL;
-    const url = isAbsoluteURL(path7) ? new URL(path7) : new URL(baseURL + (baseURL.endsWith("/") && path7.startsWith("/") ? path7.slice(1) : path7));
+    const url = isAbsoluteURL(path8) ? new URL(path8) : new URL(baseURL + (baseURL.endsWith("/") && path8.startsWith("/") ? path8.slice(1) : path8));
     const defaultQuery = this.defaultQuery();
     const pathQuery = Object.fromEntries(url.searchParams);
     if (!isEmptyObj(defaultQuery) || !isEmptyObj(pathQuery)) {
@@ -23218,24 +23274,24 @@ var OpenAI = class {
    */
   async prepareRequest(request, { url, options }) {
   }
-  get(path7, opts) {
-    return this.methodRequest("get", path7, opts);
+  get(path8, opts) {
+    return this.methodRequest("get", path8, opts);
   }
-  post(path7, opts) {
-    return this.methodRequest("post", path7, opts);
+  post(path8, opts) {
+    return this.methodRequest("post", path8, opts);
   }
-  patch(path7, opts) {
-    return this.methodRequest("patch", path7, opts);
+  patch(path8, opts) {
+    return this.methodRequest("patch", path8, opts);
   }
-  put(path7, opts) {
-    return this.methodRequest("put", path7, opts);
+  put(path8, opts) {
+    return this.methodRequest("put", path8, opts);
   }
-  delete(path7, opts) {
-    return this.methodRequest("delete", path7, opts);
+  delete(path8, opts) {
+    return this.methodRequest("delete", path8, opts);
   }
-  methodRequest(method, path7, opts) {
+  methodRequest(method, path8, opts) {
     return this.request(Promise.resolve(opts).then((opts2) => {
-      return { method, path: path7, ...opts2 };
+      return { method, path: path8, ...opts2 };
     }));
   }
   request(options, remainingRetries = null) {
@@ -23591,8 +23647,8 @@ var OpenAI = class {
       startTime
     };
   }
-  getAPIList(path7, Page2, opts) {
-    return this.requestAPIList(Page2, opts && "then" in opts ? opts.then((opts2) => ({ method: "get", path: path7, ...opts2 })) : { method: "get", path: path7, ...opts });
+  getAPIList(path8, Page2, opts) {
+    return this.requestAPIList(Page2, opts && "then" in opts ? opts.then((opts2) => ({ method: "get", path: path8, ...opts2 })) : { method: "get", path: path8, ...opts });
   }
   requestAPIList(Page2, options) {
     const authentication = __classPrivateFieldGet(this, _OpenAI_x509Authentication, "f") ?? this._workloadIdentityAuth;
@@ -23747,8 +23803,8 @@ var OpenAI = class {
     }
     const x509ClientFetchOptions = x509Authentication ? snapshotX509RequestOptions(this.fetchOptions) : void 0;
     const x509RequestFetchOptions = x509Authentication ? snapshotX509RequestOptions(options.fetchOptions) : void 0;
-    const { method, path: path7, query, defaultBaseURL } = options;
-    const url = this.buildURL(path7, query, defaultBaseURL);
+    const { method, path: path8, query, defaultBaseURL } = options;
+    const url = this.buildURL(path8, query, defaultBaseURL);
     x509Authentication?.snapshotAPIURL(url);
     const explicitTimeout = "timeout" in options;
     if (explicitTimeout)
@@ -24312,10 +24368,10 @@ async function streamResponse(accessToken, options, signal) {
 }
 
 // chatgpt-devkit/packages/local/src/storage.ts
-var import_node_fs = require("node:fs");
+var import_node_fs2 = require("node:fs");
 var import_promises2 = require("node:fs/promises");
-var import_node_path = require("node:path");
-var import_node_crypto2 = require("node:crypto");
+var import_node_path2 = require("node:path");
+var import_node_crypto3 = require("node:crypto");
 var import_promises3 = require("node:timers/promises");
 var import_proper_lockfile = __toESM(require_proper_lockfile(), 1);
 var import_node_async_hooks = require("node:async_hooks");
@@ -24376,9 +24432,9 @@ var ConnectionStore = class {
     }
     this.directory = directory;
     this.#encryption = encryption;
-    this.#filename = (0, import_node_path.join)(directory, "chatgpt-auth.json");
-    this.#lock = (0, import_node_path.join)(directory, ".chatgpt-auth.lock");
-    this.#hostFilename = (0, import_node_path.join)(directory, "chatgpt-host.json");
+    this.#filename = (0, import_node_path2.join)(directory, "chatgpt-auth.json");
+    this.#lock = (0, import_node_path2.join)(directory, ".chatgpt-auth.lock");
+    this.#hostFilename = (0, import_node_path2.join)(directory, "chatgpt-host.json");
   }
   async #prepare() {
     await (0, import_promises2.mkdir)(this.directory, { recursive: true, mode: 448 });
@@ -24451,8 +24507,8 @@ var ConnectionStore = class {
   async #readFile(filename) {
     this.#assertLocked();
     try {
-      const noFollow = process.platform === "win32" ? 0 : import_node_fs.constants.O_NOFOLLOW;
-      const file = await (0, import_promises2.open)(filename, import_node_fs.constants.O_RDONLY | noFollow);
+      const noFollow = process.platform === "win32" ? 0 : import_node_fs2.constants.O_NOFOLLOW;
+      const file = await (0, import_promises2.open)(filename, import_node_fs2.constants.O_RDONLY | noFollow);
       try {
         const info = await file.stat();
         if (!info.isFile() || info.size > MAX_FILE_BYTES || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) {
@@ -24490,7 +24546,7 @@ var ConnectionStore = class {
     }
     if (isObject(value) && value.version === 1) {
       const connection = validateRecord(value);
-      const id = (0, import_node_crypto2.randomUUID)();
+      const id = (0, import_node_crypto3.randomUUID)();
       const migrated2 = {
         version: 2,
         activeProfileId: id,
@@ -24521,7 +24577,7 @@ var ConnectionStore = class {
       throw error;
     }
     if (value === void 0) {
-      const id = `urn:uuid:${(0, import_node_crypto2.randomUUID)()}`;
+      const id = `urn:uuid:${(0, import_node_crypto3.randomUUID)()}`;
       await this.#writeFile(this.#hostFilename, { version: 1, id });
       return id;
     }
@@ -24549,7 +24605,7 @@ var ConnectionStore = class {
     if (Buffer.byteLength(serialized, "utf8") > MAX_FILE_BYTES) {
       throw new ChatGPTError("storage_too_large", "The encrypted credential file exceeds the supported size. Saved credentials have been preserved.");
     }
-    const temporary = (0, import_node_path.join)(this.directory, `.chatgpt-auth.${(0, import_node_crypto2.randomUUID)()}.tmp`);
+    const temporary = (0, import_node_path2.join)(this.directory, `.chatgpt-auth.${(0, import_node_crypto3.randomUUID)()}.tmp`);
     try {
       const file = await (0, import_promises2.open)(temporary, "wx", 384);
       try {
@@ -24625,9 +24681,9 @@ function createChatGPT(config) {
   if (!config.appName.trim() || config.appName.length > 120 || /[\u0000-\u001f]/.test(config.appName)) throw new ChatGPTError("invalid_config", "Provide a short, human-readable app name.");
   if (!/^[a-z0-9][a-z0-9._-]{0,99}$/.test(config.appId)) throw new ChatGPTError("invalid_config", "Use a stable app ID containing lowercase letters, digits, dots, underscores, or hyphens.");
   if (!Number.isInteger(config.redirectPort) || config.redirectPort < 0 || config.redirectPort > 65535) throw new ChatGPTError("invalid_config", "Provide a valid loopback redirect port, or 0 to select an available port.");
-  if (config.storageDir && !(0, import_node_path2.isAbsolute)(config.storageDir)) throw new ChatGPTError("invalid_config", "ChatGPT storageDir must be an absolute path.");
+  if (config.storageDir && !(0, import_node_path3.isAbsolute)(config.storageDir)) throw new ChatGPTError("invalid_config", "ChatGPT storageDir must be an absolute path.");
   if (config.sendHostId !== void 0 && typeof config.sendHostId !== "boolean") throw new ChatGPTError("invalid_config", "sendHostId must be a boolean enabled only for a compatible authorization deployment.");
-  const store = new ConnectionStore(config.storageDir ?? (0, import_node_path2.join)((0, import_node_os.homedir)(), ".config", config.appId), config.credentialEncryption);
+  const store = new ConnectionStore(config.storageDir ?? (0, import_node_path3.join)((0, import_node_os.homedir)(), ".config", config.appId), config.credentialEncryption);
   const subscribers = /* @__PURE__ */ new Set();
   const requests = /* @__PURE__ */ new Set();
   let state3 = { status: "disconnected", sharing: false };
@@ -24737,7 +24793,7 @@ function createChatGPT(config) {
       try {
         const prepared = await store.withLock(async () => {
           const saved2 = await store.read() ?? emptyState();
-          const id = (!options.newProfile ? options.profileId ?? saved2.activeProfileId : void 0) ?? (0, import_node_crypto3.randomUUID)();
+          const id = (!options.newProfile ? options.profileId ?? saved2.activeProfileId : void 0) ?? (0, import_node_crypto4.randomUUID)();
           const profile = saved2.profiles.find((entry) => entry.id === id);
           const pending = saved2.pendingRegistrations.find((entry) => entry.id === id);
           if (options.profileId && !profile && !pending) throw new ChatGPTError("profile_not_found", "The saved ChatGPT profile could not be found.");
@@ -24892,9 +24948,9 @@ function createChatGPT(config) {
 }
 
 // studio/core.mjs
-var import_node_fs2 = __toESM(require("node:fs"), 1);
-var import_node_path3 = __toESM(require("node:path"), 1);
-var import_node_crypto4 = require("node:crypto");
+var import_node_fs3 = __toESM(require("node:fs"), 1);
+var import_node_path4 = __toESM(require("node:path"), 1);
+var import_node_crypto5 = require("node:crypto");
 var normal = (s) => String(s || "").replace(/\s+/g, " ").trim();
 var canon = (s) => normal(s).replace(/[’‘`]/g, "'").replace(/[“”]/g, '"').replace(/[‑–—]/g, "-").replace(/[*_#]/g, "").toLowerCase();
 var INTERRUPT_NOTE = "[interrupted; any partial sentence omitted]";
@@ -25093,7 +25149,7 @@ function extractMarkdownImages(text) {
   const seen = /* @__PURE__ */ new Set();
   for (const m of String(text || "").matchAll(/!\[([^\]]*)\]\(([^)\s]+)\)/g)) {
     const rawPath = m[2].trim();
-    const base = import_node_path3.default.basename(rawPath);
+    const base = import_node_path4.default.basename(rawPath);
     if (!base || !/^[a-zA-Z0-9._-]+\.(?:png|jpe?g|webp|gif)$/i.test(base) || seen.has(base)) continue;
     seen.add(base);
     out.push({ alt: (m[1] || "Clinical image").trim(), file: base });
@@ -25260,19 +25316,19 @@ function buildCaseMarkdown(data2) {
 }
 function loadBank(dir, customDir = null) {
   const entries = [];
-  if (dir && import_node_fs2.default.existsSync(dir)) {
-    for (const file of import_node_fs2.default.readdirSync(dir).filter((n) => n.endsWith(".md")).sort()) {
+  if (dir && import_node_fs3.default.existsSync(dir)) {
+    for (const file of import_node_fs3.default.readdirSync(dir).filter((n) => n.endsWith(".md")).sort()) {
       entries.push({ dir, file, custom: false });
     }
   }
-  if (customDir && import_node_fs2.default.existsSync(customDir)) {
+  if (customDir && import_node_fs3.default.existsSync(customDir)) {
     const existing = new Set(entries.map((e) => e.file.toLowerCase()));
-    for (const file of import_node_fs2.default.readdirSync(customDir).filter((n) => n.endsWith(".md")).sort()) {
+    for (const file of import_node_fs3.default.readdirSync(customDir).filter((n) => n.endsWith(".md")).sort()) {
       if (!existing.has(file.toLowerCase())) entries.push({ dir: customDir, file, custom: true });
     }
   }
   return entries.map(({ dir: folder, file, custom }, index) => {
-    const source = import_node_fs2.default.readFileSync(import_node_path3.default.join(folder, file), "utf8");
+    const source = import_node_fs3.default.readFileSync(import_node_path4.default.join(folder, file), "utf8");
     return parseCaseMarkdown(source, file, index + 1, custom);
   });
 }
@@ -25282,7 +25338,7 @@ function newStation(bank2, history, replay, excludeFile = null, options = {}) {
   if (pickFile) {
     const picked = bank2.find((c2) => c2.file === pickFile && c2.playable);
     if (!picked) throw Error("Selected station is unavailable.");
-    return { id: (0, import_node_crypto4.randomUUID)(), file: picked.file, number: picked.number, modality: picked.modality, created: Date.now(), stage: "brief", deadline: 0, turns: [], latencies: [], turnTimings: [], report: null, pending: null };
+    return { id: (0, import_node_crypto5.randomUUID)(), file: picked.file, number: picked.number, modality: picked.modality, created: Date.now(), stage: "brief", deadline: 0, turns: [], latencies: [], turnTimings: [], report: null, pending: null };
   }
   const used = new Set(history.map((h) => h.file));
   const mockSet = options?.excludeMockFiles instanceof Set ? options.excludeMockFiles : new Set(options?.excludeMockFiles || []);
@@ -25294,9 +25350,9 @@ function newStation(bank2, history, replay, excludeFile = null, options = {}) {
   const filtered = excludeFile && baseChoices.length > 1 ? baseChoices.filter((c2) => c2.file !== excludeFile) : baseChoices;
   const choices = filtered.length ? filtered : baseChoices;
   if (!choices.length) throw Error("No stations found.");
-  const c = replay ? bank2.find((c2) => c2.file === replay && (c2.playable || c2.telephone)) : choices[(0, import_node_crypto4.randomInt)(choices.length)];
+  const c = replay ? bank2.find((c2) => c2.file === replay && (c2.playable || c2.telephone)) : choices[(0, import_node_crypto5.randomInt)(choices.length)];
   if (!c) throw Error("The original case is unavailable.");
-  return { id: (0, import_node_crypto4.randomUUID)(), file: c.file, number: c.number, modality: c.modality || (c.telephone ? "telephone" : "video"), created: Date.now(), stage: "brief", deadline: 0, turns: [], latencies: [], turnTimings: [], report: null, pending: null };
+  return { id: (0, import_node_crypto5.randomUUID)(), file: c.file, number: c.number, modality: c.modality || (c.telephone ? "telephone" : "video"), created: Date.now(), stage: "brief", deadline: 0, turns: [], latencies: [], turnTimings: [], report: null, pending: null };
 }
 var patientRules = `You are the caller in a fictional UK remote (telephone or video) GP consultation. Play only the person speaking, including when someone calls about a relative or resident. Use LOCKED ACTOR for what you know, what you believe and what would change your mind. LOCKED RECORD supplies background. An actor's belief or request may be mistaken. A condition in the actor's instructions becomes relevant only when it actually happens in the conversation.`;
 function performerBrief(actor) {
@@ -25724,9 +25780,38 @@ function evidenceError(code, evidence) {
   const shape = evidence === null ? "null" : Array.isArray(evidence) ? "array-" + evidence.length : typeof evidence === "string" ? "string-" + evidence.length + (/\.{3}|…/.test(evidence) ? "-ellipsis" : "") : typeof evidence;
   return Object.assign(Error("The patient reply did not pass the case check."), { code, shape });
 }
+var correctedHypertensionAttempt = "46736ec3-0b6f-4549-b73b-994034ddbe9c";
+var withdrawnEpisode = "upg-472-e94437";
+var hypertensionTeachingNote = "The brief records a normal urine dip and U&Es. It provides no urine albumin:creatinine ratio (ACR) result. Check whether an ACR is already documented and agree a practical collection plan if it is needed.";
+function studyReport(session) {
+  const report = session?.report;
+  if (session?.id !== correctedHypertensionAttempt || !report?.drill?.includes("urine ACR/dip")) return report;
+  const example = "The hospital urine dip and kidney blood tests were reassuring. I\u2019ll check whether the separate urine protein test was done. If it wasn\u2019t, let\u2019s work out an easy way for you to get the sample to us.";
+  return {
+    ...report,
+    correction: hypertensionTeachingNote,
+    opportunity: "At turn 60, distinguish the recorded urine dip from the separate urine ACR. Agree a sample plan around the patient\u2019s housing and access barriers if the ACR is outstanding.",
+    example,
+    drill: "Before discussing tests, name each completed test and its result, then name what remains unconfirmed. At the close, check the patient can explain how and where to provide any outstanding sample.",
+    missedPreReadItems: (report.missedPreReadItems || []).filter((item) => !item.toLowerCase().includes("urine dipstick")),
+    rewrites: (report.rewrites || []).map((row) => row.turn === 60 ? {
+      ...row,
+      better: example,
+      why: "Keeps the recent results in view while checking whether the separate urine ACR was done."
+    } : row),
+    domains: {
+      ...report.domains,
+      d2: {
+        ...report.domains.d2,
+        missing: ["The discussion did not distinguish the documented dipstick from the urine ACR or confirm whether an ACR result was available."],
+        improve: [hypertensionTeachingNote]
+      }
+    }
+  };
+}
 var CASE_SPECIFIC_RELATING_CRITERIA = {
   "025_Duty_of_Candour_Amanda_Coleman_caller.md": [
-    "Acknowledges the caller’s fear of losing her job and finds out what support she needs to report the error promptly.",
+    "Acknowledges the caller\u2019s fear of losing her job and finds out what support she needs to report the error promptly.",
     "Agrees who will escalate the incident and speak openly with the affected patient, checking that the caller can describe her next step."
   ],
   "006_Insulin_Management_in_Type_2_Diabetes_Amir_Khan.md": [
@@ -25734,15 +25819,15 @@ var CASE_SPECIFIC_RELATING_CRITERIA = {
     "Explains the options and trade-offs in plain language and checks which next step the patient can realistically follow around work."
   ],
   "016_Rectal_Bleeding_in_Adult_with_Learning_Disability_Philip_Gorman.md": [
-    "Acknowledges the caller’s experience of burdensome cancer treatment and seeks Philip’s own wishes using communication that works for him.",
+    "Acknowledges the caller\u2019s experience of burdensome cancer treatment and seeks Philip\u2019s own wishes using communication that works for him.",
     "Explains what assessment could and could not commit Philip to, and checks how the caller can support his involvement."
   ],
   "093_Unwell_Patient_On_Lithium_Karen_Miller.md": [
-    "Acknowledges the fear of Parkinson’s prompted by family experience, then explains why the combination of symptoms and lithium needs prompt assessment.",
+    "Acknowledges the fear of Parkinson\u2019s prompted by family experience, then explains why the combination of symptoms and lithium needs prompt assessment.",
     "Checks how the patient can reach the assessment safely and asks her to confirm the immediate next step."
   ],
   "019_Type_2_Diabetes_in_a_Gypsy_Traveller_Shawn_OLeary.md": [
-    "Explores how a friend’s amputation shapes the patient’s reaction to the results, addressing his own risk without minimising the fear.",
+    "Explores how a friend\u2019s amputation shapes the patient\u2019s reaction to the results, addressing his own risk without minimising the fear.",
     "Agrees how diabetes follow-up can work with his travel and contact arrangements, checking which option he can use."
   ],
   "190_Abnormal_Thyroid_function_in_Patient_Taking_Carbimazole_Ann_Green.md": [
@@ -25759,46 +25844,46 @@ var CASE_SPECIFIC_RELATING_CRITERIA = {
   ],
   "010_Depression_And_Firearms_Barry_Martins.md": [
     "Explores how work and the licence application affect the request to stop medication and responds without judgement.",
-    "Explains the limits of confidentiality and the clinician’s role in the process, then checks the patient’s understanding of the agreed plan."
+    "Explains the limits of confidentiality and the clinician\u2019s role in the process, then checks the patient\u2019s understanding of the agreed plan."
   ],
   "244_Suspected_Drug_Reaction_in_a_Patient_with_Gout_Richard_Brentwood.md": [
-    "Acknowledges that itching is disrupting sleep and responds directly to the patient’s suspicion about his new medicine.",
+    "Acknowledges that itching is disrupting sleep and responds directly to the patient\u2019s suspicion about his new medicine.",
     "Explains why the rash needs the proposed assessment, checks for access barriers and asks what the patient will do if symptoms worsen."
   ],
   "198_Unvaccinated_Child_with_Suspected_Whooping_Cough_David_Webster.md": [
-    "Explores the parent’s vaccine concern without blame and distinguishes today’s cough advice from a future vaccination discussion.",
+    "Explores the parent\u2019s vaccine concern without blame and distinguishes today\u2019s cough advice from a future vaccination discussion.",
     "Explains what the parent can do now to protect their child and contacts, then checks their understanding of the next step."
   ],
   "049_Accidental_Overdose_in_Patient_with_Memory_Concerns_Fred_Callaway.md": [
-    "Acknowledges the patient’s fear that a medication mistake could mean dementia and discusses the incident without blame.",
-    "Checks the patient’s preferences for practical support with medicines and agrees who will help, seeking consent before involving others."
+    "Acknowledges the patient\u2019s fear that a medication mistake could mean dementia and discusses the incident without blame.",
+    "Checks the patient\u2019s preferences for practical support with medicines and agrees who will help, seeking consent before involving others."
   ],
   "004_Back_Pain_With_Abnormal_Blood_Test_Thomas_Hansford.md": [
     "Checks what the patient expects from the results and acknowledges the impact of unexplained weight loss and fatigue.",
-    "Shares the concern and uncertainty in plain language, pauses for the patient’s response and checks understanding of the proposed investigation."
+    "Shares the concern and uncertainty in plain language, pauses for the patient\u2019s response and checks understanding of the proposed investigation."
   ],
   "220_Parental_Anxiety_Following_Safeguarding_Referral_Toni_Beckham.md": [
-    "Names and explores the parent’s fear of losing their child without making promises about the safeguarding outcome.",
+    "Names and explores the parent\u2019s fear of losing their child without making promises about the safeguarding outcome.",
     "Explains the purpose and next steps of the referral and addresses the request about the records, checking what the parent has understood."
   ],
   "197_UTI_in_a_Patient_with_Poorly_Controlled_Type_2_Diabetes_Elizabeth_Scott.md": [
-    "Responds to the patient’s uncertainty about a first urinary infection and explains the assessment in the context of her diabetes.",
+    "Responds to the patient\u2019s uncertainty about a first urinary infection and explains the assessment in the context of her diabetes.",
     "Checks whether she can follow the proposed plan and confirms what she would do if symptoms worsen."
   ],
   "161_Crushing_Tablets_for_Elderly_Relative_Mrs_Karen_Camberwell.md": [
-    "Acknowledges the carer’s concern about having crushed the medicines without blame and explores the patient’s own reasons for refusing.",
-    "Agrees a feasible way to review the medicines, seeks the patient’s involvement where possible and checks what the carer will do meanwhile."
+    "Acknowledges the carer\u2019s concern about having crushed the medicines without blame and explores the patient\u2019s own reasons for refusing.",
+    "Agrees a feasible way to review the medicines, seeks the patient\u2019s involvement where possible and checks what the carer will do meanwhile."
   ],
   "026_Mental_Health_Concerns_in_Military_Veteran_Joel_Plymouth.md": [
-    "Responds sensitively to the patient’s distress and the effects on work and relationships, allowing the patient to choose how much to share.",
+    "Responds sensitively to the patient\u2019s distress and the effects on work and relationships, allowing the patient to choose how much to share.",
     "Checks preferences and barriers to support, agrees how the patient will access it and checks who he can contact if things worsen."
   ],
   "127_Microcytic_Anaemia_In_A_Patient_On_Dual_Antiplatelet_Patrick_OSullivan.md": [
-    "Addresses the patient’s concern that antiplatelets caused his fatigue and acknowledges why it was easy to attribute it to cardiac recovery.",
+    "Addresses the patient\u2019s concern that antiplatelets caused his fatigue and acknowledges why it was easy to attribute it to cardiac recovery.",
     "Explains in plain language why further assessment and supervised medicine decisions matter, then checks what the patient will do next."
   ],
   "015_Hyponatraemia_in_Older_Male_Nigel_Kent.md": [
-    "Acknowledges the stroke fear in light of the patient’s family history and checks what he thinks the sodium and BP results mean.",
+    "Acknowledges the stroke fear in light of the patient\u2019s family history and checks what he thinks the sodium and BP results mean.",
     "Explains the monitoring plan in plain language and checks when he expects action and who he can contact if it is delayed."
   ],
   "001_Bleeding_In_Pregnancy_Aimee_Drayton.md": [
@@ -25806,11 +25891,11 @@ var CASE_SPECIFIC_RELATING_CRITERIA = {
     "Explains the reason for further assessment in plain language and checks that the patient knows how to access it and when to seek urgent help."
   ],
   "222_Mental_Capacity_Assessment_in_a_Patient_with_Schizophrenia_Jeffrey_Sweeney.md": [
-    "Acknowledges the patient’s wish for independence and work, eliciting the practical change he wants rather than assuming what support he needs.",
+    "Acknowledges the patient\u2019s wish for independence and work, eliciting the practical change he wants rather than assuming what support he needs.",
     "Explains in plain language what a decision-specific assessment can address and agrees how he wants to be involved in the next step."
   ],
   "011_Hypercalcaemia_in_Older_Female_with_Cancer_History_Margaret_English.md": [
-    "Explores how fatigue affects the patient’s daily life and what she understands about her results before discussing further assessment.",
+    "Explores how fatigue affects the patient\u2019s daily life and what she understands about her results before discussing further assessment.",
     "Shares the concern and uncertainty in plain language, checks her response and agrees a practical route to the next step."
   ]
 };
@@ -25866,7 +25951,7 @@ function markingSchedule(c) {
   if (criteria.some((k) => k.domain === 1) && criteria.some((k) => k.domain === 2) && !criteria.some((k) => k.domain === 3)) {
     const tailored = Object.hasOwn(CASE_SPECIFIC_RELATING_CRITERIA, c.file) ? CASE_SPECIFIC_RELATING_CRITERIA[c.file] : null;
     const prompts = tailored || [
-      "Elicits and responds sensitively to the patient’s ideas, concerns, expectations, and emotional cues.",
+      "Elicits and responds sensitively to the patient\u2019s ideas, concerns, expectations, and emotional cues.",
       "Explains clinical reasoning and options in plain language and agrees a shared management plan."
     ];
     for (const text of prompts) {
@@ -25996,7 +26081,7 @@ Official RCGP SCA Marking Standards ("Climbing the Ladder" \u2014 award marks fo
   - clear_fail = Clear Fail (CF, clearly below standard)
 - Global Case Judgement (1 per case \u2014 use EXACTLY these 4 keys in globalJudgement):
   - pass | bare_pass | bare_fail | fail (official RCGP borderline-regression global judgement). Never invent numeric scores or percentages.
-- Domain 1 (Data Gathering & Diagnosis): Systematic, targeted enquiry passing the Question Utility Test (will this change diagnosis, urgency, prescribing, or management \u2014 penalise scattergun checklists); effective use of pre-read notes/records (penalise ignoring recent notes, meds, or results already in the brief); targeted remote/virtual examination or observation requests where relevant; exploring functional, occupational, and social support context ("what is this stopping you doing?", "who is important in your life?"); uncovering psychosocial context & natural contextual ICE (never formulaic "ideas, concerns, expectations" trios); explicitly stating your working differential + ruling out serious differentials in plain English ("Weather Analogy": likely diagnosis + why dangerous alternatives are unlikely) before moving to management. On results or breaking-bad-news stations, judge whether disclosure was timely and responsive to the patient’s request, emotional cues and clinical urgency. Timing examples are coaching aids.
+- Domain 1 (Data Gathering & Diagnosis): Systematic, targeted enquiry passing the Question Utility Test (will this change diagnosis, urgency, prescribing, or management \u2014 penalise scattergun checklists); effective use of pre-read notes/records (penalise ignoring recent notes, meds, or results already in the brief); targeted remote/virtual examination or observation requests where relevant; exploring functional, occupational, and social support context ("what is this stopping you doing?", "who is important in your life?"); uncovering psychosocial context & natural contextual ICE (never formulaic "ideas, concerns, expectations" trios); explicitly stating your working differential + ruling out serious differentials in plain English ("Weather Analogy": likely diagnosis + why dangerous alternatives are unlikely) before moving to management. On results or breaking-bad-news stations, judge whether disclosure was timely and responsive to the patient\u2019s request, emotional cues and clinical urgency. Timing examples are coaching aids.
 - Domain 2 (Clinical Management & Medical Complexity, weighted more heavily in the SCA): Judge safe, evidence-informed UK management, including urgency, explanation, immediate action while awaiting assessment, ownership and follow-up. Credit appropriate same-day in-person assessment, home visits and urgent escalation when the case supports them. Consider comorbidity, medicines, uncertainty and practical barriers. Judge whether the close and safety-net are proportionate to the case.
 - Domain 3 (Relating to Others): Ethical/safeguarding awareness; person-centred communication; active listening & "East-and-Back" cue response (explore emotion/cue, acknowledge, return cleanly to track; penalise formulaic/canned ICE); genuine shared decision-making & ownership (penalise BOTH abdication like "What would you like to do?" / unexplained "Sweet Shop" option lists AND dictatorial commands like "I am going to..." without consent \u2014 expect calibrated recommendations like "My recommendation would be X because of Y, how does that sound?"); tailored plain-English language; on third-party/carer/colleague calls, check patient awareness/consent ("Does X know you're talking to me?"), listen actively even if consent is withheld, check Double-ICE (both caller and patient), and avoid the Carer Over-Management Trap (acknowledge + signpost carer stress briefly, then refocus on the patient's clinical need); flag Examiner Hate List traps ("Bless you" patronising phrasing, bluffing instead of promising to check Guidance and call back, performative jargon like naming blood bottles); pacing that leaves enough time to agree the plan and safety-net.
 - Official 26 RCGP Feedback Statement Codes (use ONLY these exact codes in domains.{d1,d2,d3}.rcgpStatementIds whenever a concern is present; leave [] if no concern):
@@ -26251,7 +26336,7 @@ function streamedPlainFirstChunk(prefix) {
   return null;
 }
 function offerReply(s, text) {
-  s.pending = { id: (0, import_node_crypto4.randomUUID)(), chunks: replyChunks(text), count: 0 };
+  s.pending = { id: (0, import_node_crypto5.randomUUID)(), chunks: replyChunks(text), count: 0 };
   return { id: s.pending.id, chunks: s.pending.chunks };
 }
 function deliver(s, id, count, interrupted = false) {
@@ -26323,7 +26408,7 @@ function finish(s, at = Date.now()) {
 // studio/worker.mjs
 var import_node_child_process2 = require("node:child_process");
 var import_node_readline = require("node:readline");
-var import_node_path4 = __toESM(require("node:path"), 1);
+var import_node_path5 = __toESM(require("node:path"), 1);
 var import_node_os2 = require("node:os");
 var SpeechWorker = class {
   constructor(mode, script) {
@@ -26335,7 +26420,7 @@ var SpeechWorker = class {
     this.rl = null;
   }
   start() {
-    const python = process.env.STUDIO_PYTHON || import_node_path4.default.resolve(import_node_path4.default.dirname(this.script), "../Speech/Python/python.exe");
+    const python = process.env.STUDIO_PYTHON || import_node_path5.default.resolve(import_node_path5.default.dirname(this.script), "../Speech/Python/python.exe");
     const child = (0, import_node_child_process2.spawn)(python, ["-B", "-u", this.script, this.mode], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true, env: { ...process.env, PYTHONIOENCODING: "utf-8", PYTHONDONTWRITEBYTECODE: "1" } });
     this.child = child;
     if (this.mode === "caption" && child.pid) {
@@ -26426,10 +26511,10 @@ var SpeechWorker = class {
 };
 
 // studio/recordings.mjs
-var import_node_fs3 = __toESM(require("node:fs"), 1);
-var import_node_path5 = __toESM(require("node:path"), 1);
+var import_node_fs4 = __toESM(require("node:fs"), 1);
+var import_node_path6 = __toESM(require("node:path"), 1);
 var import_node_child_process3 = require("node:child_process");
-var import_node_crypto5 = require("node:crypto");
+var import_node_crypto6 = require("node:crypto");
 var ConsultRecordings = class {
   constructor(folder, appPath) {
     this.folder = folder;
@@ -26439,13 +26524,13 @@ var ConsultRecordings = class {
   }
   directory(s) {
     if (!/^[\w-]+$/.test(s.id)) throw Error("Invalid station identifier.");
-    return import_node_path5.default.join(this.folder, s.id);
+    return import_node_path6.default.join(this.folder, s.id);
   }
   start(s) {
     const directory = this.directory(s);
-    import_node_fs3.default.mkdirSync(directory, { recursive: true });
-    const key = (0, import_node_crypto5.randomUUID)();
-    const file = import_node_path5.default.join(directory, Date.now() + "-" + key + ".webm");
+    import_node_fs4.default.mkdirSync(directory, { recursive: true });
+    const key = (0, import_node_crypto6.randomUUID)();
+    const file = import_node_path6.default.join(directory, Date.now() + "-" + key + ".webm");
     this.open.set(key, { station: s.id, file, lastChunkAt: Date.now() });
     return key;
   }
@@ -26454,7 +26539,7 @@ var ConsultRecordings = class {
     if (!part || !(bytes instanceof Uint8Array) || !bytes.length || bytes.length > 16e6)
       throw Error("Consultation recording segment unavailable.");
     part.lastChunkAt = Date.now();
-    import_node_fs3.default.appendFileSync(part.file, bytes);
+    import_node_fs4.default.appendFileSync(part.file, bytes);
   }
   pruneStale(maxIdleMs = 6e4) {
     const cutoff = Date.now() - maxIdleMs;
@@ -26469,14 +26554,14 @@ var ConsultRecordings = class {
   }
   parts(s) {
     const directory = this.directory(s);
-    return import_node_fs3.default.existsSync(directory) ? import_node_fs3.default.readdirSync(directory).filter((f) => f.endsWith(".webm")).sort().map((f) => import_node_path5.default.join(directory, f)) : [];
+    return import_node_fs4.default.existsSync(directory) ? import_node_fs4.default.readdirSync(directory).filter((f) => f.endsWith(".webm")).sort().map((f) => import_node_path6.default.join(directory, f)) : [];
   }
   output(s, replay) {
-    return import_node_path5.default.join(this.directory(s), "Station " + String(s.number).padStart(3, "0") + (replay ? " - transcript replay.mp3" : " - consultation.mp3"));
+    return import_node_path6.default.join(this.directory(s), "Station " + String(s.number).padStart(3, "0") + (replay ? " - transcript replay.mp3" : " - consultation.mp3"));
   }
   status(s) {
     for (const replay of [false, true]) {
-      if (import_node_fs3.default.existsSync(this.output(s, replay))) return replay ? "replay" : "recorded";
+      if (import_node_fs4.default.existsSync(this.output(s, replay))) return replay ? "replay" : "recorded";
     }
     return this.parts(s).length ? "pending" : "transcript";
   }
@@ -26491,10 +26576,10 @@ var ConsultRecordings = class {
     if (!segments.length && !turns.length) throw Error("The consultation has no saved audio or dialogue.");
     const output = this.output(s, !segments.length);
     const runEncoder = (segs, outPath) => new Promise((resolve, reject) => {
-      const python = process.env.STUDIO_PYTHON || import_node_path5.default.resolve(this.appPath, "../Speech/Python/python.exe");
+      const python = process.env.STUDIO_PYTHON || import_node_path6.default.resolve(this.appPath, "../Speech/Python/python.exe");
       const child = (0, import_node_child_process3.spawn)(
         python,
-        ["-B", "-X", "utf8", import_node_path5.default.join(this.appPath, "consult_mp3.py"), outPath],
+        ["-B", "-X", "utf8", import_node_path6.default.join(this.appPath, "consult_mp3.py"), outPath],
         { windowsHide: true, stdio: ["pipe", "ignore", "pipe"] }
       );
       let detail = "";
@@ -26507,7 +26592,7 @@ var ConsultRecordings = class {
         if (code !== 0) return reject(Error("MP3 export failed. " + detail.trim().split("\n").at(-1)));
         for (const file of segs) {
           try {
-            import_node_fs3.default.unlinkSync(file);
+            import_node_fs4.default.unlinkSync(file);
           } catch {
           }
         }
@@ -26519,7 +26604,7 @@ var ConsultRecordings = class {
       if (segments.length && /No consultation audio was available|InvalidDataError|EOFError/i.test(err.message)) {
         for (const file of segments) {
           try {
-            import_node_fs3.default.unlinkSync(file);
+            import_node_fs4.default.unlinkSync(file);
           } catch {
           }
         }
@@ -27714,9 +27799,9 @@ function matchStudyPlan(file) {
 }
 
 // studio/episodes.mjs
-var import_node_fs4 = __toESM(require("node:fs"), 1);
-var import_node_path6 = __toESM(require("node:path"), 1);
-var import_node_crypto6 = __toESM(require("node:crypto"), 1);
+var import_node_fs5 = __toESM(require("node:fs"), 1);
+var import_node_path7 = __toESM(require("node:path"), 1);
+var import_node_crypto7 = __toESM(require("node:crypto"), 1);
 var import_node_child_process4 = require("node:child_process");
 var SAMPLE_RATE = 24e3;
 var BYTES_PER_MS = SAMPLE_RATE * 2 / 1e3;
@@ -28875,7 +28960,7 @@ async function synthesizeGeminiBlock(turns, engine, getAuthHeaders, signal, log,
 }
 async function cachedClipPcm({ turns, engine, cacheDir, getAuthHeaders, signal, log, ffmpegBin, stats }) {
   if (signal?.aborted) throw new GenerationCancelled();
-  import_node_fs4.default.mkdirSync(cacheDir, { recursive: true });
+  import_node_fs5.default.mkdirSync(cacheDir, { recursive: true });
   const isGemini = engine.startsWith("gemini");
   const voicesObj = {};
   for (const [s] of turns) voicesObj[s] = VOICE_CAST[s];
@@ -28888,9 +28973,9 @@ async function cachedClipPcm({ turns, engine, cacheDir, getAuthHeaders, signal, 
     style: [PODCAST_SINGLE_PROMPT, PODCAST_STYLE_PROMPT, DOCTOR_SINGLE_PROMPT, PATIENT_SINGLE_F_PROMPT, PATIENT_SINGLE_M_PROMPT, ROLEPLAY_STYLE_PROMPT],
     targetDbfs: TARGET_DBFS
   };
-  const digest = import_node_crypto6.default.createHash("sha256").update(JSON.stringify(identity)).digest("hex");
-  const wavPath = import_node_path6.default.join(cacheDir, `${digest}.wav`);
-  const splitMarker = import_node_path6.default.join(cacheDir, `${digest}.split`);
+  const digest = import_node_crypto7.default.createHash("sha256").update(JSON.stringify(identity)).digest("hex");
+  const wavPath = import_node_path7.default.join(cacheDir, `${digest}.wav`);
+  const splitMarker = import_node_path7.default.join(cacheDir, `${digest}.split`);
   const splitClip = async () => {
     const mid = Math.floor(turns.length / 2);
     const left = await cachedClipPcm({ turns: turns.slice(0, mid), engine, cacheDir, getAuthHeaders, signal, log, ffmpegBin, stats });
@@ -28900,12 +28985,12 @@ async function cachedClipPcm({ turns, engine, cacheDir, getAuthHeaders, signal, 
     const gap = getTransitionPauseMs(leftSpk, leftTxt, rightSpk);
     return Buffer.concat([left, Buffer.alloc(Math.round(gap * BYTES_PER_MS)), right]);
   };
-  if (isGemini && turns.length > 1 && import_node_fs4.default.existsSync(splitMarker)) {
+  if (isGemini && turns.length > 1 && import_node_fs5.default.existsSync(splitMarker)) {
     return splitClip();
   }
-  if (import_node_fs4.default.existsSync(wavPath)) {
+  if (import_node_fs5.default.existsSync(wavPath)) {
     try {
-      const pcm2 = wavToPcm24k(import_node_fs4.default.readFileSync(wavPath), ffmpegBin);
+      const pcm2 = wavToPcm24k(import_node_fs5.default.readFileSync(wavPath), ffmpegBin);
       const { rmsDbfs } = pcmStats(pcm2);
       if (pcm2.length && Number.isFinite(rmsDbfs)) {
         stats.cachedBlocks++;
@@ -28921,7 +29006,7 @@ async function cachedClipPcm({ turns, engine, cacheDir, getAuthHeaders, signal, 
     } catch (err) {
       if (err instanceof SplitNeeded && turns.length > 1) {
         log?.(`Splitting ${turns.length}-turn block into halves (${err.message})`);
-        import_node_fs4.default.writeFileSync(splitMarker, "1");
+        import_node_fs5.default.writeFileSync(splitMarker, "1");
         return splitClip();
       }
       throw err;
@@ -28929,13 +29014,13 @@ async function cachedClipPcm({ turns, engine, cacheDir, getAuthHeaders, signal, 
   } else {
     pcm = await synthesizeChirpLine(turns[0][0], turns[0][1], getAuthHeaders, signal, log, ffmpegBin);
   }
-  const tmp = import_node_path6.default.join(cacheDir, `.partial-${digest}-${Date.now()}.wav`);
+  const tmp = import_node_path7.default.join(cacheDir, `.partial-${digest}-${Date.now()}.wav`);
   try {
-    import_node_fs4.default.writeFileSync(tmp, pcmToWav(pcm));
-    import_node_fs4.default.renameSync(tmp, wavPath);
+    import_node_fs5.default.writeFileSync(tmp, pcmToWav(pcm));
+    import_node_fs5.default.renameSync(tmp, wavPath);
   } finally {
     try {
-      if (import_node_fs4.default.existsSync(tmp)) import_node_fs4.default.unlinkSync(tmp);
+      if (import_node_fs5.default.existsSync(tmp)) import_node_fs5.default.unlinkSync(tmp);
     } catch {
     }
   }
@@ -28963,11 +29048,11 @@ async function exportAudiobook({ pcm, outPath, fmt, title, chapters, ffmpegBin, 
   for (const ch of chapters) {
     lines.push("", "[CHAPTER]", "TIMEBASE=1/1000", `START=${Math.round(ch.startMs)}`, `END=${Math.round(ch.endMs)}`, `title=${ffmetadataEscape(ch.title)}`);
   }
-  const dir = import_node_path6.default.dirname(outPath);
-  import_node_fs4.default.mkdirSync(dir, { recursive: true });
-  const metaPath = import_node_path6.default.join(dir, `.meta-${import_node_crypto6.default.randomUUID()}.txt`);
-  const tmpOut = import_node_path6.default.join(dir, `.partial-${import_node_crypto6.default.randomUUID()}.${fmt}`);
-  import_node_fs4.default.writeFileSync(metaPath, lines.join("\n") + "\n", "utf8");
+  const dir = import_node_path7.default.dirname(outPath);
+  import_node_fs5.default.mkdirSync(dir, { recursive: true });
+  const metaPath = import_node_path7.default.join(dir, `.meta-${import_node_crypto7.default.randomUUID()}.txt`);
+  const tmpOut = import_node_path7.default.join(dir, `.partial-${import_node_crypto7.default.randomUUID()}.${fmt}`);
+  import_node_fs5.default.writeFileSync(metaPath, lines.join("\n") + "\n", "utf8");
   const codecArgs = fmt === "m4b" ? ["-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart", "-brand", "M4B ", "-f", "ipod"] : ["-c:a", "libmp3lame", "-b:a", "96k", "-id3v2_version", "3", "-f", "mp3"];
   try {
     await new Promise((resolve, reject) => {
@@ -29011,14 +29096,14 @@ async function exportAudiobook({ pcm, outPath, fmt, title, chapters, ffmpegBin, 
       });
       child.stdin.end(pcm);
     });
-    import_node_fs4.default.renameSync(tmpOut, outPath);
+    import_node_fs5.default.renameSync(tmpOut, outPath);
   } finally {
     try {
-      if (import_node_fs4.default.existsSync(metaPath)) import_node_fs4.default.unlinkSync(metaPath);
+      if (import_node_fs5.default.existsSync(metaPath)) import_node_fs5.default.unlinkSync(metaPath);
     } catch {
     }
     try {
-      if (import_node_fs4.default.existsSync(tmpOut)) import_node_fs4.default.unlinkSync(tmpOut);
+      if (import_node_fs5.default.existsSync(tmpOut)) import_node_fs5.default.unlinkSync(tmpOut);
     } catch {
     }
   }
@@ -29115,7 +29200,7 @@ async function renderEpisodeAudio({
   onProgress?.({ phase: "encoding", doneBlocks, totalBlocks, cachedBlocks: stats.cachedBlocks, pct: 93, message: `Encoding ${reqFormats.map((f) => f.toUpperCase()).join(" + ")} with ${chapters.length} chapters\u2026` });
   const files = {};
   for (const fmt of reqFormats) {
-    const outPath = import_node_path6.default.join(outDir, `episode.${fmt}`);
+    const outPath = import_node_path7.default.join(outDir, `episode.${fmt}`);
     await exportAudiobook({
       pcm: fullPcm,
       outPath,
@@ -29127,7 +29212,7 @@ async function renderEpisodeAudio({
     });
     files[fmt] = {
       name: `episode.${fmt}`,
-      size: import_node_fs4.default.statSync(outPath).size
+      size: import_node_fs5.default.statSync(outPath).size
     };
   }
   try {
@@ -29145,15 +29230,15 @@ async function renderEpisodeAudio({
   };
 }
 function pruneEpisodeCache(cacheDir, { maxBytes = 300 * 1024 * 1024, maxAgeMs = 60 * 24 * 3600 * 1e3 } = {}) {
-  if (!cacheDir || !import_node_fs4.default.existsSync(cacheDir)) return { removed: 0, freedBytes: 0 };
+  if (!cacheDir || !import_node_fs5.default.existsSync(cacheDir)) return { removed: 0, freedBytes: 0 };
   const now = Date.now();
   const entries = [];
   let total = 0;
-  for (const name of import_node_fs4.default.readdirSync(cacheDir)) {
+  for (const name of import_node_fs5.default.readdirSync(cacheDir)) {
     if (!name.endsWith(".wav") && !name.endsWith(".split")) continue;
-    const p = import_node_path6.default.join(cacheDir, name);
+    const p = import_node_path7.default.join(cacheDir, name);
     try {
-      const st = import_node_fs4.default.statSync(p);
+      const st = import_node_fs5.default.statSync(p);
       if (!st.isFile()) continue;
       entries.push({ p, size: st.size, mtimeMs: st.mtimeMs });
       total += st.size;
@@ -29166,7 +29251,7 @@ function pruneEpisodeCache(cacheDir, { maxBytes = 300 * 1024 * 1024, maxAgeMs = 
     const expired = now - e.mtimeMs > maxAgeMs;
     if (!expired && total <= maxBytes) break;
     try {
-      import_node_fs4.default.unlinkSync(e.p);
+      import_node_fs5.default.unlinkSync(e.p);
       total -= e.size;
       freedBytes += e.size;
       removed++;
@@ -29177,39 +29262,41 @@ function pruneEpisodeCache(cacheDir, { maxBytes = 300 * 1024 * 1024, maxAgeMs = 
 }
 
 // studio/server.mjs
-var here = import_node_path7.default.resolve(process.env.STUDIO_APP_DIR || __dirname);
-var data = import_node_path7.default.resolve(process.env.STUDIO_DATA_DIR || import_node_path7.default.join(here, "data"));
-var casesDir = import_node_path7.default.resolve(process.env.STUDIO_CASES_DIR || import_node_path7.default.join(here, "cases"));
+var here = import_node_path8.default.resolve(process.env.STUDIO_APP_DIR || __dirname);
+var userId = process.env.STUDIO_USER_ID;
+var member = Boolean(userId && userId !== "owner");
+var data = import_node_path8.default.resolve(process.env.STUDIO_DATA_DIR || import_node_path8.default.join(here, "data"));
+var casesDir = import_node_path8.default.resolve(process.env.STUDIO_CASES_DIR || import_node_path8.default.join(here, "cases"));
 var port = Number(process.env.STUDIO_PORT || 3e3);
 var host = process.env.STUDIO_HOST || "0.0.0.0";
 var oauthPort = Number(process.env.STUDIO_OAUTH_PORT || 1455);
 var oauthRelayPort = Number(process.env.STUDIO_OAUTH_RELAY_PORT || 1456);
 var appVersion = (() => {
   try {
-    return JSON.parse(import_node_fs5.default.readFileSync(import_node_path7.default.join(here, "package.json"), "utf8")).version || "0.5.1";
+    return JSON.parse(import_node_fs6.default.readFileSync(import_node_path8.default.join(here, "package.json"), "utf8")).version || "0.5.1";
   } catch {
     return "0.5.1";
   }
 })();
 var buildInfo = (() => {
   try {
-    return JSON.parse(import_node_fs5.default.readFileSync(import_node_path7.default.join(here, "build-info.json"), "utf8"));
+    return JSON.parse(import_node_fs6.default.readFileSync(import_node_path8.default.join(here, "build-info.json"), "utf8"));
   } catch {
     return { version: appVersion, revision: "dev", builtAt: null };
   }
 })();
-var journal = import_node_path7.default.join(data, "practice.json");
-var customCasesDir = import_node_path7.default.join(data, "custom-cases");
-var cribSheetsDir = import_node_path7.default.join(data, "crib-sheets");
-var personaDir = import_node_path7.default.join(data, "persona-overlays");
-var episodesDir = import_node_path7.default.join(data, "episodes");
-var episodeItemsDir = import_node_path7.default.join(episodesDir, "items");
-var episodeCacheDir = import_node_path7.default.join(episodesDir, "cache");
-var episodeQueuePath = import_node_path7.default.join(episodesDir, "queue.json");
-var connDir = import_node_path7.default.join(data, "connection");
-var keysEncPath = import_node_path7.default.join(connDir, "api-keys.enc");
-var recordings = new ConsultRecordings(import_node_path7.default.join(data, "Consultations"), here);
-var speech = Object.fromEntries(["listen", "speak", "caption"].map((m) => [m, new SpeechWorker(m, import_node_path7.default.join(here, "speech.py"))]));
+var journal = import_node_path8.default.join(data, "practice.json");
+var customCasesDir = import_node_path8.default.join(data, "custom-cases");
+var cribSheetsDir = import_node_path8.default.join(data, "crib-sheets");
+var personaDir = import_node_path8.default.join(data, "persona-overlays");
+var episodesDir = import_node_path8.default.join(data, "episodes");
+var episodeItemsDir = import_node_path8.default.join(episodesDir, "items");
+var episodeCacheDir = import_node_path8.default.join(episodesDir, "cache");
+var episodeQueuePath = import_node_path8.default.join(episodesDir, "queue.json");
+var connDir = import_node_path8.default.join(data, "connection");
+var keysEncPath = import_node_path8.default.join(connDir, "api-keys.enc");
+var recordings = new ConsultRecordings(import_node_path8.default.join(data, "Consultations"), here);
+var speech = Object.fromEntries(["listen", "speak", "caption"].map((m) => [m, new SpeechWorker(m, import_node_path8.default.join(here, "speech.py"))]));
 var bank;
 var protocol;
 var client = null;
@@ -29236,8 +29323,8 @@ var firstVoice = null;
 var pendingAuth = null;
 var sseClients = /* @__PURE__ */ new Set();
 var liveGeminiSockets = /* @__PURE__ */ new Set();
-var db = { sessions: [], current: null, model: "", creditCheck: false };
-var current = () => db.sessions.find((s) => s.id === db.current);
+var db2 = { sessions: [], current: null, model: "", creditCheck: false };
+var current = () => db2.sessions.find((s) => s.id === db2.current);
 function broadcast(event, payload) {
   const msg = `event: ${event}
 data: ${JSON.stringify(payload ?? {})}
@@ -29252,19 +29339,19 @@ data: ${JSON.stringify(payload ?? {})}
   }
 }
 function makeKeyfileEncryption(dir) {
-  const keyPath = import_node_path7.default.join(dir, ".studio-key");
+  const keyPath = import_node_path8.default.join(dir, ".studio-key");
   const getKey = () => {
-    import_node_fs5.default.mkdirSync(dir, { recursive: true, mode: 448 });
-    if (!import_node_fs5.default.existsSync(keyPath)) {
-      const k2 = import_node_crypto7.default.randomBytes(32);
-      import_node_fs5.default.writeFileSync(keyPath, k2, { mode: 384 });
+    import_node_fs6.default.mkdirSync(dir, { recursive: true, mode: 448 });
+    if (!import_node_fs6.default.existsSync(keyPath)) {
+      const k2 = import_node_crypto8.default.randomBytes(32);
+      import_node_fs6.default.writeFileSync(keyPath, k2, { mode: 384 });
       try {
-        import_node_fs5.default.chmodSync(keyPath, 384);
+        import_node_fs6.default.chmodSync(keyPath, 384);
       } catch {
       }
       return k2;
     }
-    const k = import_node_fs5.default.readFileSync(keyPath);
+    const k = import_node_fs6.default.readFileSync(keyPath);
     if (k.length !== 32) throw Error("Invalid encryption key length.");
     return k;
   };
@@ -29273,8 +29360,8 @@ function makeKeyfileEncryption(dir) {
     isAvailable: () => true,
     encrypt: (plain) => {
       const key = getKey();
-      const iv = import_node_crypto7.default.randomBytes(12);
-      const cipher = import_node_crypto7.default.createCipheriv("aes-256-gcm", key, iv);
+      const iv = import_node_crypto8.default.randomBytes(12);
+      const cipher = import_node_crypto8.default.createCipheriv("aes-256-gcm", key, iv);
       const enc = Buffer.concat([cipher.update(String(plain), "utf8"), cipher.final()]);
       const tag2 = cipher.getAuthTag();
       return Buffer.concat([iv, tag2, enc]);
@@ -29286,7 +29373,7 @@ function makeKeyfileEncryption(dir) {
       const iv = raw.subarray(0, 12);
       const tag2 = raw.subarray(12, 28);
       const enc = raw.subarray(28);
-      const decipher = import_node_crypto7.default.createDecipheriv("aes-256-gcm", key, iv);
+      const decipher = import_node_crypto8.default.createDecipheriv("aes-256-gcm", key, iv);
       decipher.setAuthTag(tag2);
       return Buffer.concat([decipher.update(enc), decipher.final()]).toString("utf8");
     }
@@ -29297,11 +29384,11 @@ var cachedStoredKeys = null;
 function loadStoredKeys() {
   if (cachedStoredKeys !== null) return cachedStoredKeys;
   try {
-    if (!import_node_fs5.default.existsSync(keysEncPath)) {
+    if (!import_node_fs6.default.existsSync(keysEncPath)) {
       cachedStoredKeys = {};
       return cachedStoredKeys;
     }
-    const parsed = JSON.parse(keyCrypto.decrypt(import_node_fs5.default.readFileSync(keysEncPath)));
+    const parsed = JSON.parse(keyCrypto.decrypt(import_node_fs6.default.readFileSync(keysEncPath)));
     cachedStoredKeys = parsed && typeof parsed === "object" ? parsed : {};
     return cachedStoredKeys;
   } catch (e) {
@@ -29310,11 +29397,11 @@ function loadStoredKeys() {
   }
 }
 function saveStoredKeys(obj) {
-  import_node_fs5.default.mkdirSync(connDir, { recursive: true, mode: 448 });
+  import_node_fs6.default.mkdirSync(connDir, { recursive: true, mode: 448 });
   const enc = keyCrypto.encrypt(JSON.stringify(obj));
   const tmp = keysEncPath + ".tmp";
-  import_node_fs5.default.writeFileSync(tmp, enc, { mode: 384 });
-  import_node_fs5.default.renameSync(tmp, keysEncPath);
+  import_node_fs6.default.writeFileSync(tmp, enc, { mode: 384 });
+  import_node_fs6.default.renameSync(tmp, keysEncPath);
   cachedStoredKeys = { ...obj };
 }
 var cachedVertexToken = null;
@@ -29357,7 +29444,7 @@ async function getVertexAccessToken(sa, forceRefresh = false) {
     iat,
     exp: iat + 3600
   }));
-  const signer = import_node_crypto7.default.createSign("RSA-SHA256");
+  const signer = import_node_crypto8.default.createSign("RSA-SHA256");
   signer.update(`${header}.${claim}`);
   const sig2 = b64u(signer.sign(sa.private_key));
   const assertion = `${header}.${claim}.${sig2}`;
@@ -29375,7 +29462,15 @@ async function getVertexAccessToken(sa, forceRefresh = false) {
   return cachedVertexToken.token;
 }
 function getApiKeys() {
-  const stored = loadStoredKeys();
+  let stored;
+  if (member) {
+    stored = {};
+    const dir = import_node_path8.default.join(root, "connection");
+    const file = import_node_path8.default.join(dir, "api-keys.enc");
+    if (import_node_fs6.default.existsSync(file) && import_node_fs6.default.existsSync(import_node_path8.default.join(dir, ".studio-key"))) {
+      stored.vertexServiceAccount = JSON.parse(makeKeyfileEncryption(dir).decrypt(import_node_fs6.default.readFileSync(file))).vertexServiceAccount;
+    }
+  } else stored = loadStoredKeys();
   const openai = (stored.openaiApiKey || "").trim() || (process.env.OPENAI_API_KEY || "").trim();
   const gemini = (stored.geminiApiKey || "").trim() || (process.env.GEMINI_API_KEY || "").trim();
   const deepgram = (stored.deepgramApiKey || "").trim() || (process.env.DEEPGRAM_API_KEY || "").trim();
@@ -29386,8 +29481,8 @@ function getApiKeys() {
     if (stored.vertexServiceAccount) {
       vertexSA = parseVertexServiceAccount(stored.vertexServiceAccount);
       vertexSASource = "saved";
-    } else if (process.env.GOOGLE_APPLICATION_CREDENTIALS && import_node_fs5.default.existsSync(process.env.GOOGLE_APPLICATION_CREDENTIALS)) {
-      vertexSA = parseVertexServiceAccount(import_node_fs5.default.readFileSync(process.env.GOOGLE_APPLICATION_CREDENTIALS, "utf8"));
+    } else if (process.env.GOOGLE_APPLICATION_CREDENTIALS && import_node_fs6.default.existsSync(process.env.GOOGLE_APPLICATION_CREDENTIALS)) {
+      vertexSA = parseVertexServiceAccount(import_node_fs6.default.readFileSync(process.env.GOOGLE_APPLICATION_CREDENTIALS, "utf8"));
       vertexSASource = "env";
     }
   } catch {
@@ -29417,41 +29512,48 @@ function maskKey(k) {
 }
 var journalBak = journal + ".bak";
 var saveInFlight = Promise.resolve();
+var journalRevision = 0;
 var lastSaveError = "";
 function writeAtomic() {
-  import_node_fs5.default.mkdirSync(data, { recursive: true });
-  const payload = JSON.stringify(db);
+  journalRevision++;
+  import_node_fs6.default.mkdirSync(data, { recursive: true });
+  const payload = JSON.stringify(db2);
   const tmp = journal + ".tmp";
-  const fd = import_node_fs5.default.openSync(tmp, "w");
+  const fd = import_node_fs6.default.openSync(tmp, "w");
   try {
-    import_node_fs5.default.writeSync(fd, payload, 0, "utf8");
-    import_node_fs5.default.fsyncSync(fd);
+    import_node_fs6.default.writeSync(fd, payload, 0, "utf8");
+    import_node_fs6.default.fsyncSync(fd);
   } finally {
-    import_node_fs5.default.closeSync(fd);
+    import_node_fs6.default.closeSync(fd);
   }
   try {
-    if (import_node_fs5.default.existsSync(journal)) import_node_fs5.default.copyFileSync(journal, journalBak);
+    if (import_node_fs6.default.existsSync(journal)) import_node_fs6.default.copyFileSync(journal, journalBak);
   } catch {
   }
-  import_node_fs5.default.renameSync(tmp, journal);
+  import_node_fs6.default.renameSync(tmp, journal);
   lastSaveError = "";
 }
 async function writeAtomicAsync() {
-  await import_node_fs5.default.promises.mkdir(data, { recursive: true });
-  const payload = JSON.stringify(db);
-  const tmp = journal + ".tmp";
-  const fh = await import_node_fs5.default.promises.open(tmp, "w");
+  await import_node_fs6.default.promises.mkdir(data, { recursive: true });
+  const revision = journalRevision;
+  const payload = JSON.stringify(db2);
+  const tmp = journal + ".async.tmp";
+  const fh = await import_node_fs6.default.promises.open(tmp, "w");
   try {
     await fh.writeFile(payload, "utf8");
     await fh.sync();
   } finally {
     await fh.close();
   }
+  if (revision !== journalRevision) {
+    await import_node_fs6.default.promises.unlink(tmp);
+    return;
+  }
   try {
-    if (import_node_fs5.default.existsSync(journal)) await import_node_fs5.default.promises.copyFile(journal, journalBak);
+    if (import_node_fs6.default.existsSync(journal)) import_node_fs6.default.copyFileSync(journal, journalBak);
   } catch {
   }
-  await import_node_fs5.default.promises.rename(tmp, journal);
+  import_node_fs6.default.renameSync(tmp, journal);
   lastSaveError = "";
 }
 function save(immediate = true) {
@@ -29515,15 +29617,15 @@ function check(s) {
 }
 function mockBreakStatus() {
   const mockCards = bank.filter((c) => matchStudyPlan(c.file)?.mock);
-  const doneSet = new Set(db.sessions.filter((s) => s.stage === "ended").map((s) => s.file));
+  const doneSet = new Set(db2.sessions.filter((s) => s.stage === "ended").map((s) => s.file));
   const part1Done = mockCards.filter((c) => matchStudyPlan(c.file).mockOrder <= 6 && doneSet.has(c.file)).length;
   const part2Started = mockCards.some((c) => {
     const p = matchStudyPlan(c.file);
     if (p.mockOrder < 7) return false;
     if (doneSet.has(c.file)) return true;
-    return db.sessions.some((s) => s.file === c.file && ["brief", "live", "paused"].includes(s.stage));
+    return db2.sessions.some((s) => s.file === c.file && ["brief", "live", "paused"].includes(s.stage));
   });
-  const mb = db.mockBreak || null;
+  const mb = db2.mockBreak || null;
   const now = Date.now();
   const deadline = Number(mb?.deadline) || 0;
   const skipped = !!mb?.skipped;
@@ -29538,9 +29640,9 @@ function maybeArmMockBreak(s) {
   if (!p?.mock || p.mockOrder > 6) return;
   const mb = mockBreakStatus();
   if (!mb.required) return;
-  if (db.mockBreak?.skipped) return;
-  if (db.mockBreak?.forPart1 && Number(db.mockBreak.deadline) > 0) return;
-  db.mockBreak = { deadline: Date.now() + 6e5, skipped: false, startedAt: Date.now(), forPart1: true };
+  if (db2.mockBreak?.skipped) return;
+  if (db2.mockBreak?.forPart1 && Number(db2.mockBreak.deadline) > 0) return;
+  db2.mockBreak = { deadline: Date.now() + 6e5, skipped: false, startedAt: Date.now(), forPart1: true };
 }
 var UK_KOKORO_VOICES = ["bf_emma", "bm_george", "bm_fable", "bf_isabella", "bf_alice", "bf_lily", "bm_daniel", "bm_lewis"];
 var GOOGLE_GEMINI_TTS_VOICES = [
@@ -29580,14 +29682,14 @@ var VERTEX_LOCATIONS = ["europe-west4", "europe-west1", "us-central1"];
 var DEFAULT_OPENAI_TEXT = ["gpt-5.4-mini", "gpt-5.4", "gpt-5-mini", "gpt-5", "gpt-4.1-mini", "gpt-4.1", "gpt-4o-mini", "gpt-4o"];
 var DEFAULT_GEMINI_TEXT = ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-3-flash-preview", "gemini-3-pro-preview"];
 function voiceEngine() {
-  if (["local", "openai-realtime", "gemini-live", "vertex-live"].includes(db.voiceEngine)) return db.voiceEngine;
+  if (["local", "openai-realtime", "gemini-live", "vertex-live"].includes(db2.voiceEngine)) return db2.voiceEngine;
   return getApiKeys().vertexSA ? "vertex-live" : "local";
 }
 function vertexLocation() {
-  return VERTEX_LOCATIONS.includes(db.vertexLocation) ? db.vertexLocation : "europe-west4";
+  return VERTEX_LOCATIONS.includes(db2.vertexLocation) ? db2.vertexLocation : "europe-west4";
 }
 function speechBackendPref() {
-  return ["auto", "google-tts", "deepgram", "local"].includes(db.speechBackend) ? db.speechBackend : "auto";
+  return ["auto", "google-tts", "deepgram", "local"].includes(db2.speechBackend) ? db2.speechBackend : "auto";
 }
 function useGoogleTtsSpeech() {
   const keys = getApiKeys();
@@ -29639,6 +29741,7 @@ function ensureWavBuffer(buf, sampleRate = 24e3) {
   return Buffer.concat([header, buf]);
 }
 async function googleCloudSpeak(text, voice) {
+  charge("speech");
   const keys = getApiKeys();
   const clean = String(text || "").trim();
   if (!clean) return "";
@@ -29749,7 +29852,7 @@ async function synthesizeSpeech(text, voice, scope = "reply") {
       return await googleCloudSpeak(text, voice);
     } catch (e) {
       console.error("Google Cloud TTS error:", e.message);
-      if (scope === "preview" || scope === "tutor") throw e;
+      if (member || scope === "preview" || scope === "tutor") throw e;
     }
   }
   const kokoroFallback = UK_KOKORO_VOICES.includes(voice) ? voice : /Charon|Fenrir|Puck|-[BD]\b/.test(voice || "") ? "bm_george" : "bf_emma";
@@ -29757,6 +29860,7 @@ async function synthesizeSpeech(text, voice, scope = "reply") {
     try {
       return await googleCloudSpeak(text, kokoroFallback);
     } catch (e) {
+      if (member) throw e;
       console.error("Google Cloud TTS fallback:", e.message);
     }
   }
@@ -29779,6 +29883,7 @@ function extractPcmFromWav(base64Wav) {
   return { pcmBase64: base64Wav, sampleRate: 16e3 };
 }
 async function googleCloudListen(base64Wav, hotwords, sttModel = "latest_long") {
+  charge("transcription");
   const keys = getApiKeys();
   const { pcmBase64, sampleRate } = extractPcmFromWav(base64Wav);
   const config = {
@@ -29843,6 +29948,7 @@ async function transcribeSpeech(base64Wav, hotwords, recogniser, isCaption = fal
     try {
       return await googleCloudListen(base64Wav, hotwords, sttModel);
     } catch (e) {
+      if (member) throw e;
       console.error("Google Cloud STT fallback:", e.message);
     }
   }
@@ -29860,7 +29966,7 @@ async function transcribeSpeech(base64Wav, hotwords, recogniser, isCaption = fal
 }
 function activeTextProvider() {
   const keys = getApiKeys();
-  const pref = db.textProvider || "auto";
+  const pref = db2.textProvider || "auto";
   if (pref === "vertex" && keys.hasVertex) return "vertex";
   if (pref === "openai" && keys.openai) return "openai";
   if (pref === "gemini" && keys.gemini) return "gemini";
@@ -29873,7 +29979,7 @@ function activeTextProvider() {
 }
 function activeDebriefProvider() {
   const keys = getApiKeys();
-  const pref = db.debriefProvider || "auto";
+  const pref = db2.debriefProvider || "auto";
   if (pref === "vertex" && keys.hasVertex) return "vertex";
   if (pref === "openai" && keys.openai) return "openai";
   if (pref === "gemini" && keys.gemini) return "gemini";
@@ -29897,7 +30003,7 @@ function canStartStation() {
   if (tp === "vertex") return keys.hasVertex;
   if (tp === "openai") return !!keys.openai;
   if (tp === "gemini") return !!keys.gemini;
-  return !!(account?.sharing && db.creditCheck && modelList.some((m) => m.slug === db.model));
+  return !!(account?.sharing && db2.creditCheck && modelList.some((m) => m.slug === db2.model));
 }
 function canGenerateDebrief() {
   const keys = getApiKeys();
@@ -29905,25 +30011,30 @@ function canGenerateDebrief() {
   if (dp === "vertex") return keys.hasVertex;
   if (dp === "openai") return !!keys.openai;
   if (dp === "gemini") return !!keys.gemini;
-  return !!(account?.sharing && db.creditCheck && modelList.some((m) => m.slug === db.model));
+  return !!(account?.sharing && db2.creditCheck && modelList.some((m) => m.slug === db2.model));
 }
 function assetKey(file) {
   return String(file || "").replace(/[^a-zA-Z0-9._-]+/g, "_").replace(/\.md$/i, "") + ".json";
 }
+function assetPath(dir, file) {
+  const local = import_node_path8.default.join(dir, assetKey(file));
+  if (!member || import_node_fs6.default.existsSync(local) || !import_node_fs6.default.existsSync(import_node_path8.default.join(casesDir, import_node_path8.default.basename(file)))) return local;
+  return import_node_path8.default.join(root, import_node_path8.default.basename(dir), assetKey(file));
+}
 function loadCribSheet(file) {
   try {
-    const p = import_node_path7.default.join(cribSheetsDir, assetKey(file));
-    if (!import_node_fs5.default.existsSync(p)) return null;
-    return JSON.parse(import_node_fs5.default.readFileSync(p, "utf8"));
+    const p = assetPath(cribSheetsDir, file);
+    if (!import_node_fs6.default.existsSync(p)) return null;
+    return JSON.parse(import_node_fs6.default.readFileSync(p, "utf8"));
   } catch {
     return null;
   }
 }
 function loadPersonaOverlay(file) {
   try {
-    const p = import_node_path7.default.join(personaDir, assetKey(file));
-    if (!import_node_fs5.default.existsSync(p)) return null;
-    return JSON.parse(import_node_fs5.default.readFileSync(p, "utf8"));
+    const p = assetPath(personaDir, file);
+    if (!import_node_fs6.default.existsSync(p)) return null;
+    return JSON.parse(import_node_fs6.default.readFileSync(p, "utf8"));
   } catch {
     return null;
   }
@@ -29934,18 +30045,21 @@ function getCribJsonSet() {
   if (now - cribSetCache.at < 3e4) return cribSetCache.set;
   let set = /* @__PURE__ */ new Set();
   try {
-    if (import_node_fs5.default.existsSync(cribSheetsDir)) set = new Set(import_node_fs5.default.readdirSync(cribSheetsDir));
+    if (import_node_fs6.default.existsSync(cribSheetsDir)) set = new Set(import_node_fs6.default.readdirSync(cribSheetsDir));
   } catch {
+  }
+  if (member) {
+    for (const c of bank) if (!c.custom && import_node_fs6.default.existsSync(assetPath(cribSheetsDir, c.file))) set.add(assetKey(c.file));
   }
   cribSetCache = { set, at: now };
   return set;
 }
 function saveAssetJson(dir, file, obj) {
-  import_node_fs5.default.mkdirSync(dir, { recursive: true });
-  const p = import_node_path7.default.join(dir, assetKey(file));
+  import_node_fs6.default.mkdirSync(dir, { recursive: true });
+  const p = import_node_path8.default.join(dir, assetKey(file));
   const tmp = p + ".tmp";
-  import_node_fs5.default.writeFileSync(tmp, JSON.stringify(obj, null, 2), "utf8");
-  import_node_fs5.default.renameSync(tmp, p);
+  import_node_fs6.default.writeFileSync(tmp, JSON.stringify(obj, null, 2), "utf8");
+  import_node_fs6.default.renameSync(tmp, p);
   if (dir === cribSheetsDir) cribSetCache.at = 0;
 }
 var assetJobs = /* @__PURE__ */ new Map();
@@ -30085,35 +30199,6 @@ function sessionElapsedSec(s) {
   const rem = s.stage === "paused" ? s.remaining ?? dur : s.deadline ? Math.max(0, s.deadline - Date.now()) : s.remaining ?? dur;
   return Math.max(0, Math.round((dur - rem) / 1e3));
 }
-const correctedHypertensionAttempt = "46736ec3-0b6f-4549-b73b-994034ddbe9c";
-const withdrawnEpisode = "upg-472-e94437";
-const hypertensionTeachingNote = "The brief records a normal urine dip and U&Es. It provides no urine albumin:creatinine ratio (ACR) result. Check whether an ACR is already documented and agree a practical collection plan if it is needed.";
-function studyReport(session) {
-  const report = session?.report;
-  if (session?.id !== correctedHypertensionAttempt || !report?.drill?.includes("urine ACR/dip")) return report;
-  const example = "The hospital urine dip and kidney blood tests were reassuring. I’ll check whether the separate urine protein test was done. If it wasn’t, let’s work out an easy way for you to get the sample to us.";
-  return {
-    ...report,
-    correction: hypertensionTeachingNote,
-    opportunity: "At turn 60, distinguish the recorded urine dip from the separate urine ACR. Agree a sample plan around the patient’s housing and access barriers if the ACR is outstanding.",
-    example,
-    drill: "Before discussing tests, name each completed test and its result, then name what remains unconfirmed. At the close, check the patient can explain how and where to provide any outstanding sample.",
-    missedPreReadItems: (report.missedPreReadItems || []).filter(item => !item.toLowerCase().includes("urine dipstick")),
-    rewrites: report.rewrites.map(row => row.turn === 60 ? {
-      ...row,
-      better: example,
-      why: "Keeps the recent results in view while checking whether the separate urine ACR was done."
-    } : row),
-    domains: {
-      ...report.domains,
-      d2: {
-        ...report.domains.d2,
-        missing: ["The discussion did not distinguish the documented dipstick from the urine ACR or confirm whether an ACR result was available."],
-        improve: [hypertensionTeachingNote]
-      }
-    }
-  };
-}
 function visible(s, episodeBySession = {}) {
   if (!s) return null;
   const c = lookup(s);
@@ -30126,6 +30211,7 @@ function visible(s, episodeBySession = {}) {
       caseReview = { actor: c.actor, refImages: c.refImages || [], criteria: [], pitfalls: [] };
     }
   }
+  const rep = studyReport(s);
   return {
     id: s.id,
     number: c.number ?? s.number,
@@ -30146,14 +30232,15 @@ function visible(s, episodeBySession = {}) {
     recogniser: s.recogniser || null,
     voiceEngine: s.voiceEngine || voiceEngine(),
     protectPlayback: typeof s.protectPlayback === "boolean" ? s.protectPlayback : null,
+    prepNote: s.prepNote || "",
     recordAudio: s.recordAudio === true,
     audioIncomplete: !!s.audioIncomplete,
     audioStatus: s.stage === "ended" ? recordings.status(s) : null,
     dispatchTimes: (s.voiceEvents || []).filter((e) => e.event === "model-dispatch").map((e) => e.ms),
     lastVoiceTurnId: Math.max(0, ...s.turns.map((t) => t.turnId || 0), ...(s.voiceEvents || []).map((e) => e.turnId || 0), ...(s.turnTimings || []).map((t) => t.turnId || 0)),
     turns: s.turns.map((t) => ({ ...t, text: formatTurnText(t) })),
-    report: studyReport(s),
-    feedbackDomains: coachingDomains(studyReport(s)),
+    report: rep,
+    feedbackDomains: coachingDomains(rep),
     caseReview,
     cribSheet: s.stage === "ended" ? loadCribSheet(s.file) : null,
     usage: s.usage || null,
@@ -30247,9 +30334,7 @@ function arrangeBest100(catalog, sessions, assessed) {
 function estimateAttemptGbp(session) {
   const usd = session.usage?.usd ?? session.usage?.costUsd;
   const measured = Number.isFinite(usd) && usd >= 0;
-  const minutes = session.ended && session.started
-    ? Math.max(1, Math.min(14, (session.ended - session.started) / 6e4))
-    : Math.max(1, Math.min(12, (session.turns?.length || 8) * 0.22));
+  const minutes = session.ended && session.started ? Math.max(1, Math.min(14, (session.ended - session.started) / 6e4)) : Math.max(1, Math.min(12, (session.turns?.length || 8) * 0.22));
   const call = measured ? usd * 0.79 : session.voiceEngine === "local" ? 0 : minutes * 0.018;
   return { gbp: Number((call + (session.report ? 0.01 : 0)).toFixed(2)), measured };
 }
@@ -30259,17 +30344,17 @@ function state2() {
   const notice = startupNotice;
   startupNotice = "";
   const keys = getApiKeys();
-  const doneFiles = new Set(db.sessions.filter((x) => x.stage === "ended").map((x) => x.file));
-  const safetyFiles = new Set(db.sessions.filter((x) => x.stage === "ended" && x.report?.safetyId).map((x) => x.file));
-  const bookmarkSet = new Set(Array.isArray(db.bookmarks) ? db.bookmarks : []);
-  const latestByFile = latestAssessedByFile(db.sessions);
+  const doneFiles = new Set(db2.sessions.filter((x) => x.stage === "ended").map((x) => x.file));
+  const safetyFiles = new Set(db2.sessions.filter((x) => x.stage === "ended" && x.report?.safetyId).map((x) => x.file));
+  const bookmarkSet = new Set(Array.isArray(db2.bookmarks) ? db2.bookmarks : []);
+  const latestByFile = latestAssessedByFile(db2.sessions);
   const repeatSet = /* @__PURE__ */ new Set();
   for (const [file, session] of latestByFile) {
     if (repeatDecision(session.report)) repeatSet.add(file);
   }
   const cribJsonSet = getCribJsonSet();
   const safeBase = (f) => String(f || "").replace(/\.md$/i, "").replace(/[^a-zA-Z0-9._-]+/g, "_") + ".json";
-  const stationMode = db.stationMode === "telephone" ? "telephone" : "remote";
+  const stationMode = db2.stationMode === "telephone" ? "telephone" : "remote";
   const mapItem = (c) => {
     const p = matchStudyPlan(c.file);
     return {
@@ -30289,8 +30374,8 @@ function state2() {
     };
   };
   const allCatalog = bank.filter((c) => c.playable).map(mapItem);
-  const catalogNumbers = new Map(allCatalog.map(c => [c.file, c.number]));
-  arrangeBest100(allCatalog, db.sessions, latestByFile);
+  const catalogNumbers = new Map(allCatalog.map((c) => [c.file, c.number]));
+  arrangeBest100(allCatalog, db2.sessions, latestByFile);
   const episodeByFile = buildEpisodeByFileIndex();
   const episodeBySession = buildEpisodeBySessionIndex();
   const eng = voiceEngine();
@@ -30323,20 +30408,20 @@ function state2() {
     voiceEngine: eng,
     speechBackend: speechBackendPref(),
     activeSpeechBackend: activeSpeechBackendName(),
-    turnPatience: ["relaxed", "balanced", "fast"].includes(db.turnPatience) ? db.turnPatience : "balanced",
-    noiseReduction: ["near_field", "far_field", "off"].includes(db.noiseReduction) ? db.noiseReduction : "near_field",
-    autoGreet: db.autoGreet !== false,
-    coachEnabled: db.coachEnabled === true,
-    textProvider: db.textProvider || "auto",
+    turnPatience: ["relaxed", "balanced", "fast"].includes(db2.turnPatience) ? db2.turnPatience : "balanced",
+    noiseReduction: ["near_field", "far_field", "off"].includes(db2.noiseReduction) ? db2.noiseReduction : "near_field",
+    autoGreet: db2.autoGreet !== false,
+    coachEnabled: db2.coachEnabled === true,
+    textProvider: db2.textProvider || "auto",
     activeTextProvider: tp,
-    debriefProvider: db.debriefProvider || "auto",
+    debriefProvider: db2.debriefProvider || "auto",
     activeDebriefProvider: dp,
-    realtimeModel: db.realtimeModel || openaiRealtimeModels[0] || DEFAULT_OPENAI_REALTIME[0],
-    geminiLiveModel: db.geminiLiveModel || geminiLiveModels[0] || DEFAULT_GEMINI_LIVE[0],
-    vertexLiveModel: DEFAULT_VERTEX_LIVE.includes(db.vertexLiveModel) ? db.vertexLiveModel : DEFAULT_VERTEX_LIVE[0],
+    realtimeModel: db2.realtimeModel || openaiRealtimeModels[0] || DEFAULT_OPENAI_REALTIME[0],
+    geminiLiveModel: db2.geminiLiveModel || geminiLiveModels[0] || DEFAULT_GEMINI_LIVE[0],
+    vertexLiveModel: DEFAULT_VERTEX_LIVE.includes(db2.vertexLiveModel) ? db2.vertexLiveModel : DEFAULT_VERTEX_LIVE[0],
     vertexLocation: vertexLocation(),
     vertexLocations: VERTEX_LOCATIONS,
-    debriefModel: db.debriefModel || "",
+    debriefModel: db2.debriefModel || "",
     openaiRealtimeModels: openaiRealtimeModels.length ? openaiRealtimeModels : DEFAULT_OPENAI_REALTIME,
     geminiLiveModels: geminiLiveModels.length ? geminiLiveModels : DEFAULT_GEMINI_LIVE,
     vertexLiveModels: DEFAULT_VERTEX_LIVE,
@@ -30350,8 +30435,8 @@ function state2() {
     hasVertexSA: !!keys.vertexSA,
     hasVertexApiKey: !!keys.vertexApiKey,
     hasVertex: keys.hasVertex,
-    vertexProjectId: keys.vertexSA?.project_id || "",
-    vertexClientEmail: keys.vertexSA?.client_email || "",
+    vertexProjectId: member ? "Managed" : keys.vertexSA?.project_id || "",
+    vertexClientEmail: member ? "" : keys.vertexSA?.client_email || "",
     vertexSASource: keys.vertexSASource,
     vertexApiKeyHint: maskKey(keys.vertexApiKey),
     vertexApiKeySource: keys.vertexApiKeySource,
@@ -30364,18 +30449,18 @@ function state2() {
     deepgramKeySource: keys.deepgramSource,
     googleTtsKeySource: keys.googleTtsSource,
     models: effectiveModels,
-    model: db.model || (effectiveModels[0]?.slug || ""),
-    liveCaptions: db.liveCaptions !== false,
-    creditCheck: db.creditCheck,
-    voiceChoice: db.voiceChoice || "auto",
-    tutorVoice: ALL_TUTOR_VOICES.includes(db.tutorVoice) ? db.tutorVoice : keys.hasVertex ? "gemini-tts:Aoede" : "bf_emma",
-    recogniser: db.recogniser ?? "base.en",
-    protectPlayback: db.protectPlayback === true,
+    model: db2.model || (effectiveModels[0]?.slug || ""),
+    liveCaptions: db2.liveCaptions !== false,
+    creditCheck: db2.creditCheck,
+    voiceChoice: db2.voiceChoice || "auto",
+    tutorVoice: ALL_TUTOR_VOICES.includes(db2.tutorVoice) ? db2.tutorVoice : keys.hasVertex ? "gemini-tts:Aoede" : "bf_emma",
+    recogniser: db2.recogniser ?? "base.en",
+    protectPlayback: db2.protectPlayback === true,
     notice: notice || void 0,
     reportJob: reportJob && reportJob.sessionId === s?.id ? reportJob : null,
     current: visible(s, episodeBySession),
-    recurringStatements: topRecurringStatements(db.sessions, { limit: 3, window: 12 }),
-    history: db.sessions.filter((x) => x.stage === "ended").slice().reverse().map((x) => {
+    recurringStatements: topRecurringStatements(db2.sessions, { limit: 3, window: 12 }),
+    history: db2.sessions.filter((x) => x.stage === "ended").slice().reverse().map((x) => {
       return { id: x.id, number: catalogNumbers.get(x.file) ?? x.number, originalNumber: x.number, file: x.file, modality: x.modality || (lookup(x)?.telephone ? "telephone" : "video"), created: x.created, drill: studyReport(x)?.drill, safety: !!(x.report?.safetyId || x.report?.safetyCap), repeat: repeatDecision(x.report) === true, bands: x.report?.bands || null, overallBand: x.report?.overallBand || null, hasDebrief: x.report?.version === 4, hasDoctorTurns: Array.isArray(x.turns) && x.turns.some((t) => t.role === "doctor"), turnCount: (x.turns || []).length, estCostGbp: estimateAttemptGbp(x).gbp, topic: x.file.replace(/_/g, " ").replace(/\.md$/, "") };
     })
   };
@@ -30447,15 +30532,15 @@ async function accountState() {
   modelList = account?.sharing ? await client.listModels({ signal: AbortSignal.timeout(25e3) }).catch(() => []) : [];
   const tp = activeTextProvider();
   const activeModels = tp === "openai" ? openaiModels : tp === "gemini" ? geminiModels : modelList;
-  if (activeModels.length && !activeModels.some((m) => m.slug === db.model)) {
-    db.model = (activeModels.find((m) => /sol|mini|flash/i.test(m.slug)) || activeModels[0]).slug;
+  if (activeModels.length && !activeModels.some((m) => m.slug === db2.model)) {
+    db2.model = (activeModels.find((m) => /sol|mini|flash/i.test(m.slug)) || activeModels[0]).slug;
     save(true);
   }
-  if (!db.realtimeModel || !openaiRealtimeModels.includes(db.realtimeModel)) {
-    db.realtimeModel = openaiRealtimeModels[0] || DEFAULT_OPENAI_REALTIME[0];
+  if (!db2.realtimeModel || !openaiRealtimeModels.includes(db2.realtimeModel)) {
+    db2.realtimeModel = openaiRealtimeModels[0] || DEFAULT_OPENAI_REALTIME[0];
   }
-  if (!db.geminiLiveModel || !geminiLiveModels.includes(db.geminiLiveModel)) {
-    db.geminiLiveModel = geminiLiveModels[0] || DEFAULT_GEMINI_LIVE[0];
+  if (!db2.geminiLiveModel || !geminiLiveModels.includes(db2.geminiLiveModel)) {
+    db2.geminiLiveModel = geminiLiveModels[0] || DEFAULT_GEMINI_LIVE[0];
   }
 }
 async function geminiGenerateText(apiKey, model, opts, signal, tuning = {}) {
@@ -30518,6 +30603,7 @@ async function geminiGenerateText(apiKey, model, opts, signal, tuning = {}) {
   return full;
 }
 async function vertexGenerateText(model, opts, signal, tuning = {}) {
+  charge("text");
   const keys = getApiKeys();
   const cleanModel = String(model || "gemini-2.5-flash").replace(/^models\//, "");
   const contents = (Array.isArray(opts.input) ? opts.input : [{ role: "user", content: String(opts.input || "") }]).map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] }));
@@ -30706,9 +30792,9 @@ var DEBRIEF_V4_SCHEMA = {
 async function generate(s, opts, { forDebrief = false } = {}) {
   const keys = getApiKeys();
   const prov = forDebrief ? activeDebriefProvider() : activeTextProvider();
-  let model = db.model;
+  let model = db2.model;
   if (forDebrief) {
-    if (db.debriefModel) model = db.debriefModel;
+    if (db2.debriefModel) model = db2.debriefModel;
     else if (prov === "vertex") model = "gemini-3.8-flash";
     else if (prov === "openai") model = (openaiModels.find((m) => /^gpt-5(\.4)?$/i.test(m.slug)) || openaiModels.find((m) => /^gpt-4\.1$/i.test(m.slug)) || openaiModels[0])?.slug || "gpt-5.4";
     else if (prov === "gemini") model = (geminiModels.find((x) => /flash/i.test(x.slug)) || geminiModels[0])?.slug || "gemini-2.5-flash";
@@ -30723,7 +30809,7 @@ async function generate(s, opts, { forDebrief = false } = {}) {
     if (!keys.gemini) throw Error("Add a Gemini API key in Connection & audio.");
     if (!model) model = geminiModels[0]?.slug || "gemini-2.5-flash";
   } else {
-    if (!db.creditCheck) throw Error("In Connection, check the ChatGPT usage controls and confirm your allowance setting.");
+    if (!db2.creditCheck) throw Error("In Connection, check the ChatGPT usage controls and confirm your allowance setting.");
     if (!account?.sharing || !modelList.some((m) => m.slug === model)) throw Error("Connect ChatGPT or add a Vertex AI / OpenAI / Gemini credential in Connection & audio.");
   }
   if (activeCall) throw Error("A request is already running.");
@@ -30808,7 +30894,7 @@ async function runIngestAI(rawText, providerPref, modalityPref, genderPref) {
   const keys = getApiKeys();
   let prov = providerPref || "auto";
   if (prov === "auto") {
-    if (account?.sharing && db.creditCheck && modelList.length) prov = "chatgpt";
+    if (account?.sharing && db2.creditCheck && modelList.length) prov = "chatgpt";
     else if (keys.hasVertex) prov = "vertex";
     else if (keys.openai) prov = "openai";
     else if (keys.gemini) prov = "gemini";
@@ -30859,8 +30945,8 @@ async function runIngestAI(rawText, providerPref, modalityPref, genderPref) {
   ingestCall = ctrl;
   const invoke = async (prompt) => {
     if (prov === "chatgpt") {
-      if (!account?.sharing || !db.creditCheck || !modelList.length) throw Error("Connect ChatGPT and tick the allowance checkbox in Connection & audio (or choose OpenAI/Gemini API).");
-      const m = modelList.some((x) => x.slug === db.model) ? db.model : modelList[0].slug;
+      if (!account?.sharing || !db2.creditCheck || !modelList.length) throw Error("Connect ChatGPT and tick the allowance checkbox in Connection & audio (or choose OpenAI/Gemini API).");
+      const m = modelList.some((x) => x.slug === db2.model) ? db2.model : modelList[0].slug;
       const r = await client.streamResponse({ ...prompt, model: m, signal: ctrl.signal });
       return { text: r.text, provider: "chatgpt", model: m };
     }
@@ -30967,8 +31053,8 @@ ${reportSummary}`
   tutorCall?.abort();
   tutorCall = ctrl;
   try {
-    if (account?.sharing && db.creditCheck && modelList.length) {
-      const m = modelList.some((x) => x.slug === db.model) ? db.model : modelList[0].slug;
+    if (account?.sharing && db2.creditCheck && modelList.length) {
+      const m = modelList.some((x) => x.slug === db2.model) ? db2.model : modelList[0].slug;
       const r = await client.streamResponse({ ...prompt, model: m, signal: ctrl.signal });
       return { text: r.text.trim(), provider: "chatgpt", model: m };
     }
@@ -31027,13 +31113,13 @@ ${transcript}
 Give one brief coaching nudge for right now:`
   };
   let prov = activeDebriefProvider();
-  if (account?.sharing && db.creditCheck && modelList.length) prov = "chatgpt";
+  if (account?.sharing && db2.creditCheck && modelList.length) prov = "chatgpt";
   const ctrl = new AbortController();
   coachCall?.abort();
   coachCall = ctrl;
   try {
-    if (prov === "chatgpt" && account?.sharing && db.creditCheck && modelList.length) {
-      const m = modelList.some((x) => x.slug === db.model) ? db.model : modelList[0].slug;
+    if (prov === "chatgpt" && account?.sharing && db2.creditCheck && modelList.length) {
+      const m = modelList.some((x) => x.slug === db2.model) ? db2.model : modelList[0].slug;
       const r = await client.streamResponse({ ...prompt, model: m, signal: ctrl.signal });
       return r.text.trim();
     }
@@ -31141,13 +31227,13 @@ function mapGeminiVoice(kokoroVoice) {
 async function createOpenAIRealtimeSession(s) {
   const keys = getApiKeys();
   if (!keys.openai) throw Error("Add an OpenAI API key in Connection & audio to use OpenAI Realtime Voice.");
-  const model = db.realtimeModel || openaiRealtimeModels[0] || DEFAULT_OPENAI_REALTIME[0];
+  const model = db2.realtimeModel || openaiRealtimeModels[0] || DEFAULT_OPENAI_REALTIME[0];
   const voice = mapOpenAIVoice(s.voice || lookup(s).voice);
   const instructions = buildRealtimeInstructions(s);
-  const patience = ["relaxed", "balanced", "fast"].includes(db.turnPatience) ? db.turnPatience : "balanced";
+  const patience = ["relaxed", "balanced", "fast"].includes(db2.turnPatience) ? db2.turnPatience : "balanced";
   const eagerness = patience === "relaxed" ? "low" : patience === "fast" ? "high" : "medium";
   const silenceMs = patience === "relaxed" ? 1100 : patience === "fast" ? 450 : 700;
-  const nr = ["near_field", "far_field", "off"].includes(db.noiseReduction) ? db.noiseReduction : "near_field";
+  const nr = ["near_field", "far_field", "off"].includes(db2.noiseReduction) ? db2.noiseReduction : "near_field";
   const nrObj = nr === "off" ? null : { type: nr };
   const attempts = [
     {
@@ -31210,14 +31296,34 @@ async function createOpenAIRealtimeSession(s) {
       const json = JSON.parse(text);
       const secret = json.value || json.client_secret?.value;
       if (!secret) throw Error("OpenAI did not return a realtime client secret.");
-      return { clientSecret: secret, model, voice, noiseReduction: nr, autoGreet: db.autoGreet !== false && s.turns.length === 0, expiresAt: json.expires_at || json.client_secret?.expires_at || null };
+      return { clientSecret: secret, model, voice, noiseReduction: nr, autoGreet: db2.autoGreet !== false && s.turns.length === 0, expiresAt: json.expires_at || json.client_secret?.expires_at || null };
     }
     lastErr = `HTTP ${res.status}: ${text.slice(0, 260)}`;
   }
   throw Error("Could not start OpenAI Realtime session. " + lastErr);
 }
 async function handle(op, a = {}) {
+  if (userId && a.episodeId) episodeDir(a.episodeId);
+  if (userId && ["episodeAutoFix", "episodeSaveScript", "episodeRender"].includes(op)) episodeDir(a.id);
+  if (member) {
+    if (["saveKeys", "connect", "cancelLogin", "disconnect", "usage", "realtimeSession"].includes(op))
+      throw Error("Connection settings are managed by the administrator.");
+    if (op === "settings") {
+      const allowed = ["liveCaptions", "turnPatience", "noiseReduction", "autoGreet", "coachEnabled", "protectPlayback", "recogniser", "stationMode", "voiceChoice", "tutorVoice"];
+      a = Object.fromEntries(Object.entries(a).filter(([key]) => allowed.includes(key)));
+    }
+    if (a.provider) a.provider = "vertex";
+  }
   switch (op) {
+    case "episodePublish":
+      return publishEpisode(a.id, a.publish);
+    case "prepNote": {
+      const station = db2.sessions.find((row) => row.id === a.id);
+      if (!station || !userId) throw Error("Station unavailable.");
+      station.prepNote = String(a.value || "").slice(0, 2e4);
+      save(false);
+      return true;
+    }
     case "state":
       if (!account && accountReady) await accountReady;
       return state2();
@@ -31277,7 +31383,7 @@ async function handle(op, a = {}) {
       return state2();
     case "disconnect":
       await client.disconnect();
-      db.creditCheck = false;
+      db2.creditCheck = false;
       save(true);
       await accountState();
       return state2();
@@ -31285,37 +31391,37 @@ async function handle(op, a = {}) {
       return { url: CHATGPT_USAGE_URL };
     case "settings": {
       if (typeof a.liveCaptions === "boolean") {
-        db.liveCaptions = a.liveCaptions;
+        db2.liveCaptions = a.liveCaptions;
         if (!a.liveCaptions) speech.caption.close();
         else if (current()?.stage === "live" && voiceEngine() === "local" && !speech.caption.child) speech.caption.request({ warm: true }).catch(() => {
         });
       }
-      if (["local", "openai-realtime", "gemini-live", "vertex-live"].includes(a.voiceEngine)) db.voiceEngine = a.voiceEngine;
-      if (["auto", "google-tts", "deepgram", "local"].includes(a.speechBackend)) db.speechBackend = a.speechBackend;
-      if (VERTEX_LOCATIONS.includes(a.vertexLocation)) db.vertexLocation = a.vertexLocation;
-      if (DEFAULT_VERTEX_LIVE.includes(a.vertexLiveModel)) db.vertexLiveModel = a.vertexLiveModel;
-      if (["relaxed", "balanced", "fast"].includes(a.turnPatience)) db.turnPatience = a.turnPatience;
-      if (["near_field", "far_field", "off"].includes(a.noiseReduction)) db.noiseReduction = a.noiseReduction;
-      if (typeof a.autoGreet === "boolean") db.autoGreet = a.autoGreet;
-      if (typeof a.coachEnabled === "boolean") db.coachEnabled = a.coachEnabled;
-      if (["auto", "vertex", "chatgpt", "openai", "gemini"].includes(a.textProvider)) db.textProvider = a.textProvider;
-      if (["auto", "vertex", "chatgpt", "openai", "gemini"].includes(a.debriefProvider)) db.debriefProvider = a.debriefProvider;
-      if (typeof a.realtimeModel === "string" && a.realtimeModel.trim()) db.realtimeModel = a.realtimeModel.trim();
-      if (typeof a.geminiLiveModel === "string" && a.geminiLiveModel.trim()) db.geminiLiveModel = a.geminiLiveModel.trim();
-      if (typeof a.debriefModel === "string") db.debriefModel = a.debriefModel.trim();
-      if (typeof a.model === "string" && a.model.trim()) db.model = a.model.trim();
-      if (typeof a.creditCheck === "boolean") db.creditCheck = a.creditCheck;
+      if (["local", "openai-realtime", "gemini-live", "vertex-live"].includes(a.voiceEngine)) db2.voiceEngine = a.voiceEngine;
+      if (["auto", "google-tts", "deepgram", "local"].includes(a.speechBackend)) db2.speechBackend = a.speechBackend;
+      if (VERTEX_LOCATIONS.includes(a.vertexLocation)) db2.vertexLocation = a.vertexLocation;
+      if (DEFAULT_VERTEX_LIVE.includes(a.vertexLiveModel)) db2.vertexLiveModel = a.vertexLiveModel;
+      if (["relaxed", "balanced", "fast"].includes(a.turnPatience)) db2.turnPatience = a.turnPatience;
+      if (["near_field", "far_field", "off"].includes(a.noiseReduction)) db2.noiseReduction = a.noiseReduction;
+      if (typeof a.autoGreet === "boolean") db2.autoGreet = a.autoGreet;
+      if (typeof a.coachEnabled === "boolean") db2.coachEnabled = a.coachEnabled;
+      if (["auto", "vertex", "chatgpt", "openai", "gemini"].includes(a.textProvider)) db2.textProvider = a.textProvider;
+      if (["auto", "vertex", "chatgpt", "openai", "gemini"].includes(a.debriefProvider)) db2.debriefProvider = a.debriefProvider;
+      if (typeof a.realtimeModel === "string" && a.realtimeModel.trim()) db2.realtimeModel = a.realtimeModel.trim();
+      if (typeof a.geminiLiveModel === "string" && a.geminiLiveModel.trim()) db2.geminiLiveModel = a.geminiLiveModel.trim();
+      if (typeof a.debriefModel === "string") db2.debriefModel = a.debriefModel.trim();
+      if (typeof a.model === "string" && a.model.trim()) db2.model = a.model.trim();
+      if (typeof a.creditCheck === "boolean") db2.creditCheck = a.creditCheck;
       if (typeof a.protectPlayback === "boolean") {
-        db.protectPlayback = a.protectPlayback;
+        db2.protectPlayback = a.protectPlayback;
         if (current()?.stage === "live") current().protectPlayback = a.protectPlayback;
       }
       if (["base.en", "small"].includes(a.recogniser)) {
-        db.recogniser = a.recogniser;
+        db2.recogniser = a.recogniser;
         if (current()?.stage === "live") current().recogniser = a.recogniser;
       }
-      if (["remote", "telephone"].includes(a.stationMode)) db.stationMode = a.stationMode;
-      if (["auto", ...UK_KOKORO_VOICES].includes(a.voiceChoice)) db.voiceChoice = a.voiceChoice;
-      if (ALL_TUTOR_VOICES.includes(a.tutorVoice)) db.tutorVoice = a.tutorVoice;
+      if (["remote", "telephone"].includes(a.stationMode)) db2.stationMode = a.stationMode;
+      if (["auto", ...UK_KOKORO_VOICES].includes(a.voiceChoice)) db2.voiceChoice = a.voiceChoice;
+      if (ALL_TUTOR_VOICES.includes(a.tutorVoice)) db2.tutorVoice = a.tutorVoice;
       save(true);
       return state2();
     }
@@ -31323,7 +31429,8 @@ async function handle(op, a = {}) {
       const old = current();
       check(old);
       if (["live", "paused"].includes(old?.stage)) throw Error("Finish the current station first.");
-      const past = a.replay ? db.sessions.find((s2) => s2.id === a.replay && s2.stage === "ended") : null;
+      if (userId && import_node_fs6.default.statSync(casesDir).mtimeMs !== loadedCasesAt) bank = studioBank();
+      const past = a.replay ? db2.sessions.find((s2) => s2.id === a.replay && s2.stage === "ended") : null;
       const targetPlan = a.file ? matchStudyPlan(a.file) : null;
       if (!past && targetPlan?.mockOrder >= 7 && mockBreakStatus().gatePart2) {
         throw Error("Part 1 (Slots 1\u20136) complete. Wait for the 10-minute break or choose Skip break in Cases \u2192 Mock (12) before starting Slot 7.");
@@ -31331,34 +31438,34 @@ async function handle(op, a = {}) {
       const mockFiles = new Set(bank.filter((c) => matchStudyPlan(c.file)?.mock).map((c) => c.file));
       let s;
       try {
-        s = newStation(bank, db.sessions.filter((s2) => s2.started), past?.file, old?.stage === "brief" ? old.file : null, { mode: db.stationMode === "telephone" ? "telephone" : "remote", pickFile: a.file || null, excludeMockFiles: mockFiles });
+        s = newStation(bank, db2.sessions.filter((s2) => s2.started), past?.file, old?.stage === "brief" ? old.file : null, { mode: db2.stationMode === "telephone" ? "telephone" : "remote", pickFile: a.file || null, excludeMockFiles: mockFiles });
       } catch (e) {
         if (past?.locked) {
-          s = { id: import_node_crypto7.default.randomUUID(), file: past.file, number: past.number, created: Date.now(), stage: "brief", deadline: 0, turns: [], latencies: [], turnTimings: [], report: null, pending: null, locked: past.locked };
+          s = { id: import_node_crypto8.default.randomUUID(), file: past.file, number: past.number, created: Date.now(), stage: "brief", deadline: 0, turns: [], latencies: [], turnTimings: [], report: null, pending: null, locked: past.locked };
         } else throw e;
       }
-      if (old?.stage === "brief") db.sessions = db.sessions.filter((row) => row !== old);
+      if (old?.stage === "brief") db2.sessions = db2.sessions.filter((row) => row !== old);
       if (bank.some((c) => c.file === s.file)) delete s.locked;
-      db.sessions.push(s);
-      db.current = s.id;
+      db2.sessions.push(s);
+      db2.current = s.id;
       save(true);
       return state2();
     }
     case "review": {
       if (["live", "paused"].includes(current()?.stage)) throw Error("Finish your current station before opening another.");
-      const s = db.sessions.find((x) => x.id === a.id && x.stage === "ended");
+      const s = db2.sessions.find((x) => x.id === a.id && x.stage === "ended");
       if (!s) throw Error("Station unavailable.");
-      db.current = s.id;
+      db2.current = s.id;
       save(true);
       return state2();
     }
     case "deleteSession": {
-      const idx = db.sessions.findIndex((x) => x.id === a.id);
+      const idx = db2.sessions.findIndex((x) => x.id === a.id);
       if (idx < 0) throw Error("Station not found in history.");
-      if (["live", "paused"].includes(db.sessions[idx].stage)) throw Error("End the active consultation before deleting it.");
-      db.sessions.splice(idx, 1);
-      if (db.current === a.id) db.current = db.sessions.length ? db.sessions[db.sessions.length - 1].id : null;
-      if (mockBreakStatus().part1Done < 6) db.mockBreak = null;
+      if (["live", "paused"].includes(db2.sessions[idx].stage)) throw Error("End the active consultation before deleting it.");
+      db2.sessions.splice(idx, 1);
+      if (db2.current === a.id) db2.current = db2.sessions.length ? db2.sessions[db2.sessions.length - 1].id : null;
+      if (mockBreakStatus().part1Done < 6) db2.mockBreak = null;
       save(true);
       return state2();
     }
@@ -31371,13 +31478,13 @@ async function handle(op, a = {}) {
       s.started ??= Date.now();
       s.appVersion = appVersion;
       s.voiceEngine = voiceEngine();
-      s.recogniser = db.recogniser ?? "base.en";
-      s.protectPlayback = db.protectPlayback === true;
-      if (s.stage === "brief" || !s.voice) s.voice = db.voiceChoice && db.voiceChoice !== "auto" ? db.voiceChoice : lookup(s).voice;
+      s.recogniser = db2.recogniser ?? "base.en";
+      s.protectPlayback = db2.protectPlayback === true;
+      if (s.stage === "brief" || !s.voice) s.voice = db2.voiceChoice && db2.voiceChoice !== "auto" ? db2.voiceChoice : lookup(s).voice;
       s.deadline = Date.now() + (s.remaining ?? s.durationMs ?? 72e4);
       s.liveHeartbeat = Date.now();
       lastHeartbeat = s.liveHeartbeat;
-      if (s.voiceEngine === "local" && !useDeepgramSpeech() && db.liveCaptions !== false && !speech.caption.child) speech.caption.request({ warm: true }).catch(() => {
+      if (s.voiceEngine === "local" && !useDeepgramSpeech() && db2.liveCaptions !== false && !speech.caption.child) speech.caption.request({ warm: true }).catch(() => {
       });
       s.stage = "live";
       save(true);
@@ -31413,11 +31520,11 @@ async function handle(op, a = {}) {
       const act = String(a.action || "start");
       const mb = mockBreakStatus();
       if (act === "start") {
-        db.mockBreak = { deadline: Date.now() + 6e5, skipped: false, startedAt: Date.now(), forPart1: mb.part1Done >= 6 };
+        db2.mockBreak = { deadline: Date.now() + 6e5, skipped: false, startedAt: Date.now(), forPart1: mb.part1Done >= 6 };
       } else if (act === "skip") {
-        db.mockBreak = { deadline: Number(db.mockBreak?.deadline) || 0, skipped: true, skippedAt: Date.now(), forPart1: mb.part1Done >= 6 };
+        db2.mockBreak = { deadline: Number(db2.mockBreak?.deadline) || 0, skipped: true, skippedAt: Date.now(), forPart1: mb.part1Done >= 6 };
       } else if (act === "reset") {
-        db.mockBreak = null;
+        db2.mockBreak = null;
       } else {
         throw Error("Invalid mockBreak action.");
       }
@@ -31442,35 +31549,35 @@ async function handle(op, a = {}) {
       if (!md || md.length > 8e4) throw Error("Case markdown is empty or too large.");
       const rawName = String(a.filename || "Custom_Case.md").trim();
       let safeName = rawName.endsWith(".md") ? sanitizeCaseFilename(rawName.slice(0, -3), "") : sanitizeCaseFilename(rawName, "");
-      if (import_node_fs5.default.existsSync(import_node_path7.default.join(casesDir, safeName))) {
+      if (import_node_fs6.default.existsSync(import_node_path8.default.join(casesDir, safeName))) {
         safeName = safeName.replace(/\.md$/, "_Custom.md");
       }
       const parsed = parseCaseMarkdown(md + "\n", safeName, bank.length + 1, true);
       if (!parsed.playable) throw Error("This case is not marked as a playable telephone or video consultation in Role Summary.");
-      import_node_fs5.default.mkdirSync(customCasesDir, { recursive: true });
-      const dest = import_node_path7.default.join(customCasesDir, safeName);
+      import_node_fs6.default.mkdirSync(customCasesDir, { recursive: true });
+      const dest = import_node_path8.default.join(customCasesDir, safeName);
       const tmp = dest + ".tmp";
-      import_node_fs5.default.writeFileSync(tmp, md.replace(/\r\n/g, "\n") + "\n", "utf8");
-      import_node_fs5.default.renameSync(tmp, dest);
-      bank = loadBank(casesDir, customCasesDir);
+      import_node_fs6.default.writeFileSync(tmp, md.replace(/\r\n/g, "\n") + "\n", "utf8");
+      import_node_fs6.default.renameSync(tmp, dest);
+      bank = studioBank();
       scheduleCaseAssets(safeName);
       if (a.openAfter && !["live", "paused"].includes(current()?.stage)) {
         const old = current();
-        const s = newStation(bank, db.sessions.filter((x) => x.started), null, null, { mode: "remote", pickFile: safeName });
-        if (old?.stage === "brief") db.sessions = db.sessions.filter((row) => row !== old);
-        db.sessions.push(s);
-        db.current = s.id;
+        const s = newStation(bank, db2.sessions.filter((x) => x.started), null, null, { mode: "remote", pickFile: safeName });
+        if (old?.stage === "brief") db2.sessions = db2.sessions.filter((row) => row !== old);
+        db2.sessions.push(s);
+        db2.current = s.id;
         save(true);
       }
       return { savedFile: safeName, state: state2() };
     }
     case "deleteCustomCase": {
-      const file = import_node_path7.default.basename(String(a.file || ""));
+      const file = import_node_path8.default.basename(String(a.file || ""));
       if (!file.endsWith(".md")) throw Error("Invalid case filename.");
-      const target = import_node_path7.default.join(customCasesDir, file);
-      if (!import_node_fs5.default.existsSync(target)) throw Error("Only custom ingested cases can be deleted.");
-      import_node_fs5.default.unlinkSync(target);
-      bank = loadBank(casesDir, customCasesDir);
+      const target = import_node_path8.default.join(customCasesDir, file);
+      if (!import_node_fs6.default.existsSync(target)) throw Error("Only custom ingested cases can be deleted.");
+      import_node_fs6.default.unlinkSync(target);
+      bank = studioBank();
       return state2();
     }
     case "coach": {
@@ -31484,7 +31591,7 @@ async function handle(op, a = {}) {
       return createOpenAIRealtimeSession(s);
     }
     case "realtimeTurn": {
-      const s = db.sessions.find((x) => x.id === a.id && ["live", "paused"].includes(x.stage));
+      const s = db2.sessions.find((x) => x.id === a.id && ["live", "paused"].includes(x.stage));
       if (!s) throw Error("This consultation has ended.");
       if (s.stage === "paused") {
         s.stage = "live";
@@ -31508,7 +31615,7 @@ async function handle(op, a = {}) {
       return { id: s.id, turns: s.turns.map((t) => ({ ...t, text: formatTurnText(t) })), lastVoiceTurnId: visible(s).lastVoiceTurnId };
     }
     case "realtimeUsage": {
-      const s = db.sessions.find((x) => x.id === a.id && ["live", "paused", "ended"].includes(x.stage));
+      const s = db2.sessions.find((x) => x.id === a.id && ["live", "paused", "ended"].includes(x.stage));
       if (!s) return null;
       s.usage ??= { model: a.model || "", engine: a.engine || s.voiceEngine || "", inputAudioTokens: 0, inputAudioCachedTokens: 0, inputTextTokens: 0, inputTextCachedTokens: 0, outputAudioTokens: 0, outputTextTokens: 0, usd: 0 };
       if (a.model) s.usage.model = a.model;
@@ -31663,7 +31770,7 @@ async function handle(op, a = {}) {
       return;
     }
     case "audioStart": {
-      const s = db.sessions.find((x) => x.id === a.id && ["live", "paused"].includes(x.stage));
+      const s = db2.sessions.find((x) => x.id === a.id && ["live", "paused"].includes(x.stage));
       if (!s) throw Error("This consultation has ended.");
       if (!s.recordAudio) throw Error("Recording is off for this station.");
       return recordings.start(s);
@@ -31675,7 +31782,7 @@ async function handle(op, a = {}) {
       const part = recordings.open.get(a.key);
       recordings.open.delete(a.key);
       if (part && a.incomplete) {
-        const s = db.sessions.find((row) => row.id === part.station);
+        const s = db2.sessions.find((row) => row.id === part.station);
         if (s) {
           s.audioIncomplete = true;
           save(true);
@@ -31685,18 +31792,18 @@ async function handle(op, a = {}) {
     }
     case "exportAudio":
     case "showAudio": {
-      const s = db.sessions.find((row) => row.id === a.id && row.stage === "ended");
+      const s = db2.sessions.find((row) => row.id === a.id && row.stage === "ended");
       if (!s) throw Error("Finish the station before exporting its audio.");
       await recordings.export(s);
       return recordings.status(s);
     }
     case "tutorTurn": {
-      const s = db.sessions.find((x) => x.id === a.id && x.stage === "ended");
+      const s = db2.sessions.find((x) => x.id === a.id && x.stage === "ended");
       if (!s) throw Error("Open a completed station to use the AI Tutor.");
       const text = String(a.text || "").trim();
       if (!text || text.length > 4e3) throw Error("Please enter a shorter question or practice response.");
       const mode = a.mode === "drill" ? "drill" : "discuss";
-      const voice = ALL_TUTOR_VOICES.includes(a.voice) ? a.voice : ALL_TUTOR_VOICES.includes(db.tutorVoice) ? db.tutorVoice : "bf_emma";
+      const voice = ALL_TUTOR_VOICES.includes(a.voice) ? a.voice : ALL_TUTOR_VOICES.includes(db2.tutorVoice) ? db2.tutorVoice : "bf_emma";
       const res = await generateTutorReply(s, text, mode);
       s.tutor ??= [];
       s.tutor.push({ role: "user", text, mode, at: Date.now() });
@@ -31715,7 +31822,7 @@ async function handle(op, a = {}) {
       return { reply: res.text, provider: res.provider, model: res.model, voice, chunks, firstWav, voiceError: voiceError || void 0, tutor: s.tutor };
     }
     case "tutorClear": {
-      const s = db.sessions.find((x) => x.id === a.id && x.stage === "ended");
+      const s = db2.sessions.find((x) => x.id === a.id && x.stage === "ended");
       if (!s) return state2();
       s.tutor = [];
       save(true);
@@ -31730,7 +31837,7 @@ async function handle(op, a = {}) {
       }
       const runDebrief = async () => {
         const record = lookup(s);
-        const base = feedbackInput(record, s, db.sessions);
+        const base = feedbackInput(record, s, db2.sessions);
         let repair = "";
         for (let attempt = 0; attempt < 2; attempt++) {
           const prompt = { ...base, instructions: base.instructions + repair };
@@ -31763,10 +31870,10 @@ async function handle(op, a = {}) {
     case "warm":
       if (useDeepgramSpeech()) return [true, true];
       if (voiceEngine() !== "local" && !a.force) return [true, true];
-      return Promise.all([speech.listen.request({ warm: true, recogniser: db.recogniser }, "warm"), speech.speak.request({ warm: true }, "warm")]);
+      return Promise.all([speech.listen.request({ warm: true, recogniser: db2.recogniser }, "warm"), speech.speak.request({ warm: true }, "warm")]);
     case "caption": {
       const s = current();
-      if (s?.stage !== "live" || s.id !== a.id || db.liveCaptions === false || !useDeepgramSpeech() && speech.caption.inFlight) return "";
+      if (s?.stage !== "live" || s.id !== a.id || db2.liveCaptions === false || !useDeepgramSpeech() && speech.caption.inFlight) return "";
       if (typeof a.data !== "string" || a.data.length > 6e5) throw Error("Caption too long.");
       return transcribeSpeech(a.data, extractHotwords(lookup(s)), "base.en", true);
     }
@@ -31776,7 +31883,7 @@ async function handle(op, a = {}) {
       const hotwords = s?.stage === "live" && s.id === a.id ? extractHotwords(lookup(s)) : null;
       const backend = ["auto", "google", "deepgram", "local"].includes(a.backend) ? a.backend : "auto";
       const sttModel = a.source === "tutor" ? "latest_short" : "latest_long";
-      return transcribeSpeech(a.data, hotwords, db.recogniser, false, backend, sttModel);
+      return transcribeSpeech(a.data, hotwords, db2.recogniser, false, backend, sttModel);
     }
     case "getCribSheet": {
       const targetFile = String(a.file || "").trim();
@@ -31788,10 +31895,10 @@ async function handle(op, a = {}) {
     case "toggleBookmark": {
       const targetFile = String(a.file || "").trim();
       if (!bank.some((x) => x.file === targetFile)) throw Error("Station not found.");
-      db.bookmarks = Array.isArray(db.bookmarks) ? db.bookmarks : [];
-      const idx = db.bookmarks.indexOf(targetFile);
-      if (idx >= 0) db.bookmarks.splice(idx, 1);
-      else db.bookmarks.push(targetFile);
+      db2.bookmarks = Array.isArray(db2.bookmarks) ? db2.bookmarks : [];
+      const idx = db2.bookmarks.indexOf(targetFile);
+      if (idx >= 0) db2.bookmarks.splice(idx, 1);
+      else db2.bookmarks.push(targetFile);
       save(true);
       return state2();
     }
@@ -31907,9 +32014,10 @@ async function handle(op, a = {}) {
       for (const it of items) {
         const caseFile = typeof it === "string" ? it : it?.caseFile;
         const epId = typeof it === "object" ? it?.episodeId : null;
+        if (epId) episodeDir(epId);
         const sessionId = typeof it === "object" ? it?.sessionId : null;
         if (action === "upgrade_and_render" || action === "upgrade_only") {
-          const ses = db.sessions.find((x) => x.id === sessionId && x.stage === "ended");
+          const ses = db2.sessions.find((x) => x.id === sessionId && x.stage === "ended");
           if (!ses) {
             if (a.reuseAttempt) throw Error("Completed consultation not found.");
             continue;
@@ -31981,30 +32089,85 @@ function validEpisodeId(id) {
   return clean;
 }
 function episodeDir(id) {
-  return import_node_path7.default.join(episodeItemsDir, validEpisodeId(id));
+  const clean = validEpisodeId(id);
+  if (userId && clean.startsWith("library-")) throw Error("Shared episodes are read-only.");
+  return import_node_path8.default.join(episodeItemsDir, clean);
+}
+function readableEpisodeDir(id) {
+  const clean = validEpisodeId(id);
+  return userId && clean.startsWith("library-") ? import_node_path8.default.join(shared("audio"), clean) : episodeDir(clean);
+}
+function publishEpisode(id, publish) {
+  if (userId !== "owner") throw Error("Administrator access required.");
+  const source = episodeDir(id);
+  const dir = import_node_path8.default.join(shared("audio"), "library-" + id);
+  if (!publish) {
+    import_node_fs6.default.rmSync(dir, { recursive: true, force: true });
+    return { published: false };
+  }
+  const ep = readEpisodeMeta(id);
+  if (!ep || id === withdrawnEpisode || id.startsWith("upg-") || ep.sessionId || ep.isPersonalUpgrade || ep.hasAutopsy || String(ep.mode).startsWith("upgrade") || import_node_fs6.default.existsSync(import_node_path8.default.join(source, "autopsy.json")))
+    throw Error("Personalised or withdrawn episodes cannot be published.");
+  if (!ep.files?.mp3 && !ep.files?.m4b) throw Error("Render the episode first.");
+  import_node_fs6.default.mkdirSync(shared("audio"), { recursive: true });
+  const tmp = import_node_fs6.default.mkdtempSync(import_node_path8.default.join(shared("audio"), ".publishing-"));
+  try {
+    for (const format of ["mp3", "m4b"]) {
+      if (ep.files[format]) import_node_fs6.default.copyFileSync(import_node_path8.default.join(source, "episode." + format), import_node_path8.default.join(tmp, "episode." + format));
+    }
+    const { title, modality, chapters, engine, durationMs, files, caseFile } = ep;
+    const meta = {
+      id: "library-" + id,
+      title,
+      modality,
+      chapters,
+      engine,
+      durationMs,
+      files,
+      shared: true,
+      status: "ready",
+      caseFile: caseFile && import_node_fs6.default.existsSync(import_node_path8.default.join(casesDir, caseFile)) ? caseFile : null,
+      createdAt: Date.now()
+    };
+    writeAtomicFile(import_node_path8.default.join(tmp, "meta.json"), JSON.stringify(meta));
+    import_node_fs6.default.renameSync(tmp, dir);
+  } finally {
+    import_node_fs6.default.rmSync(tmp, { recursive: true, force: true });
+  }
+  return { published: true };
 }
 function writeAtomicFile(filePath, content) {
-  import_node_fs5.default.mkdirSync(import_node_path7.default.dirname(filePath), { recursive: true });
+  import_node_fs6.default.mkdirSync(import_node_path8.default.dirname(filePath), { recursive: true });
   const tmp = filePath + ".tmp-" + process.pid;
-  import_node_fs5.default.writeFileSync(tmp, content, "utf8");
-  import_node_fs5.default.renameSync(tmp, filePath);
+  import_node_fs6.default.writeFileSync(tmp, content, "utf8");
+  import_node_fs6.default.renameSync(tmp, filePath);
 }
 function readEpisodeMeta(id) {
   try {
-    const p = import_node_path7.default.join(episodeDir(id), "meta.json");
-    if (!import_node_fs5.default.existsSync(p)) return null;
-    return JSON.parse(import_node_fs5.default.readFileSync(p, "utf8"));
+    const p = import_node_path8.default.join(readableEpisodeDir(id), "meta.json");
+    if (!import_node_fs6.default.existsSync(p)) return null;
+    return JSON.parse(import_node_fs6.default.readFileSync(p, "utf8"));
   } catch {
     return null;
   }
 }
 function listEpisodes() {
-  if (!import_node_fs5.default.existsSync(episodeItemsDir)) return [];
   const rows = [];
-  for (const ent of import_node_fs5.default.readdirSync(episodeItemsDir, { withFileTypes: true })) {
+  if (member && import_node_fs6.default.existsSync(shared("audio"))) {
+    for (const id of import_node_fs6.default.readdirSync(shared("audio"))) {
+      if (!id.startsWith("library-")) continue;
+      const meta = readEpisodeMeta(id);
+      if (meta?.shared) rows.push(meta);
+    }
+  }
+  if (!import_node_fs6.default.existsSync(episodeItemsDir)) return rows;
+  for (const ent of import_node_fs6.default.readdirSync(episodeItemsDir, { withFileTypes: true })) {
     if (!ent.isDirectory() || ent.name === withdrawnEpisode) continue;
     const meta = readEpisodeMeta(ent.name);
-    if (meta) rows.push(meta);
+    if (meta) {
+      if (userId === "owner") meta.published = import_node_fs6.default.existsSync(import_node_path8.default.join(shared("audio"), "library-" + ent.name, "meta.json"));
+      rows.push(meta);
+    }
   }
   rows.sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
   return rows;
@@ -32054,13 +32217,13 @@ function getEpisodeDetail(id) {
   if (clean === withdrawnEpisode) throw Error("This audio was withdrawn after a clinical correction. Generate a replacement from the attempt.");
   const meta = readEpisodeMeta(clean);
   if (!meta) return null;
-  const dir = episodeDir(clean);
-  const script = import_node_fs5.default.existsSync(import_node_path7.default.join(dir, "script.txt")) ? import_node_fs5.default.readFileSync(import_node_path7.default.join(dir, "script.txt"), "utf8") : "";
-  const producerNotes = import_node_fs5.default.existsSync(import_node_path7.default.join(dir, "producer-notes.md")) ? import_node_fs5.default.readFileSync(import_node_path7.default.join(dir, "producer-notes.md"), "utf8") : "";
+  const dir = readableEpisodeDir(clean);
+  const script = import_node_fs6.default.existsSync(import_node_path8.default.join(dir, "script.txt")) ? import_node_fs6.default.readFileSync(import_node_path8.default.join(dir, "script.txt"), "utf8") : "";
+  const producerNotes = import_node_fs6.default.existsSync(import_node_path8.default.join(dir, "producer-notes.md")) ? import_node_fs6.default.readFileSync(import_node_path8.default.join(dir, "producer-notes.md"), "utf8") : "";
   let autopsy = null;
   try {
-    const ap = import_node_path7.default.join(dir, "autopsy.json");
-    if (import_node_fs5.default.existsSync(ap)) autopsy = JSON.parse(import_node_fs5.default.readFileSync(ap, "utf8"));
+    const ap = import_node_path8.default.join(dir, "autopsy.json");
+    if (import_node_fs6.default.existsSync(ap)) autopsy = JSON.parse(import_node_fs6.default.readFileSync(ap, "utf8"));
   } catch {
   }
   const c = meta.caseFile ? bank.find((x) => x.file === meta.caseFile) : null;
@@ -32069,15 +32232,16 @@ function getEpisodeDetail(id) {
 }
 function deleteEpisode(id) {
   const dir = episodeDir(id);
-  if (import_node_fs5.default.existsSync(dir)) import_node_fs5.default.rmSync(dir, { recursive: true, force: true });
+  if (userId === "owner") publishEpisode(id, false);
+  if (import_node_fs6.default.existsSync(dir)) import_node_fs6.default.rmSync(dir, { recursive: true, force: true });
   emitEpisodeUpdate({ type: "episode-deleted", episodeId: id });
 }
 var episodeQueue = { paused: false, items: [], logs: [] };
 var episodeWorkerRunning = false;
 function loadEpisodeQueue() {
   try {
-    if (import_node_fs5.default.existsSync(episodeQueuePath)) {
-      const q = JSON.parse(import_node_fs5.default.readFileSync(episodeQueuePath, "utf8"));
+    if (import_node_fs6.default.existsSync(episodeQueuePath)) {
+      const q = JSON.parse(import_node_fs6.default.readFileSync(episodeQueuePath, "utf8"));
       if (q && Array.isArray(q.items)) {
         episodeQueue = { paused: !!q.paused, items: q.items, logs: Array.isArray(q.logs) ? q.logs.slice(-60) : [] };
         let recovered = false;
@@ -32125,7 +32289,7 @@ async function callEpisodeAI(prompt, providerPref, signal, opts = {}) {
     prompt = { ...prompt, instructions: prompt.instructions + "\nBefore calling a test redundant, use the exact named test and result in the case material. A normal urine dip does not establish a normal urine ACR. Flag gaps in the record and avoid teaching an omission based on an assumption." };
   }
   const keys = getApiKeys();
-  const prov = providerPref === "auto" ? keys.hasVertex ? "vertex" : account?.sharing && db.creditCheck && modelList.length ? "chatgpt" : keys.openai ? "openai" : keys.gemini ? "gemini" : "" : providerPref;
+  const prov = providerPref === "auto" ? keys.hasVertex ? "vertex" : account?.sharing && db2.creditCheck && modelList.length ? "chatgpt" : keys.openai ? "openai" : keys.gemini ? "gemini" : "" : providerPref;
   if (prov === "vertex") {
     if (!keys.hasVertex) throw Error("Upload a GCP Service Account JSON or Vertex AI API key in Connection & audio.");
     return {
@@ -32141,8 +32305,8 @@ async function callEpisodeAI(prompt, providerPref, signal, opts = {}) {
     };
   }
   if (prov === "chatgpt") {
-    if (!account?.sharing || !db.creditCheck || !modelList.length) throw Error("Connect ChatGPT and enable the credit cap checkbox in Connection & audio.");
-    const m = modelList.some((x) => x.slug === db.model) ? db.model : modelList[0].slug;
+    if (!account?.sharing || !db2.creditCheck || !modelList.length) throw Error("Connect ChatGPT and enable the credit cap checkbox in Connection & audio.");
+    const m = modelList.some((x) => x.slug === db2.model) ? db2.model : modelList[0].slug;
     const r = await client.streamResponse({ ...prompt, model: m, signal });
     return { text: r.text, provider: "chatgpt", model: m };
   }
@@ -32163,7 +32327,7 @@ async function runEpisodeScriptGen({ caseFile = null, rawCaseText = "", mode = "
   const c = caseFile ? bank.find((x) => x.file === caseFile) : null;
   if (caseFile && !c) throw Error("Station not found: " + caseFile);
   if (!c && String(rawCaseText || "").trim().length < 80) throw Error("Select a station or paste at least 80 characters of case material.");
-  const id = episodeId ? validEpisodeId(episodeId) : c ? `st-${String(c.number).padStart(3, "0")}-${import_node_crypto7.default.randomUUID().slice(0, 6)}` : `custom-${Date.now().toString(36)}-${import_node_crypto7.default.randomUUID().slice(0, 4)}`;
+  const id = episodeId ? validEpisodeId(episodeId) : c ? `st-${String(c.number).padStart(3, "0")}-${import_node_crypto8.default.randomUUID().slice(0, 6)}` : `custom-${Date.now().toString(36)}-${import_node_crypto8.default.randomUUID().slice(0, 4)}`;
   const existing = readEpisodeMeta(id);
   const patientVoiceTag = c ? selectPatientVoiceTag(c) : /\b(?:male|man|father|dad|mr|gentleman)\b/i.test(rawCaseText) && !/\b(?:female|woman|mother|mum|mrs|ms)\b/i.test(rawCaseText) ? "PATIENT_M" : "PATIENT_F";
   const cribSheet = c ? loadCribSheet(c.file) : null;
@@ -32188,8 +32352,8 @@ async function runEpisodeScriptGen({ caseFile = null, rawCaseText = "", mode = "
     const audit = validateEpisodeScript(script, { expectedGender: c?.gender || null, expectedTag: patientVoiceTag, engine: existing?.engine || "gemini_flash" });
     const now = Date.now();
     const dir = episodeDir(id);
-    writeAtomicFile(import_node_path7.default.join(dir, "script.txt"), script);
-    writeAtomicFile(import_node_path7.default.join(dir, "producer-notes.md"), producerNotes || "");
+    writeAtomicFile(import_node_path8.default.join(dir, "script.txt"), script);
+    writeAtomicFile(import_node_path8.default.join(dir, "producer-notes.md"), producerNotes || "");
     const meta = {
       id,
       caseFile: c?.file || existing?.caseFile || null,
@@ -32212,7 +32376,7 @@ async function runEpisodeScriptGen({ caseFile = null, rawCaseText = "", mode = "
       createdAt: existing?.createdAt || now,
       updatedAt: now
     };
-    writeAtomicFile(import_node_path7.default.join(dir, "meta.json"), JSON.stringify(meta, null, 2));
+    writeAtomicFile(import_node_path8.default.join(dir, "meta.json"), JSON.stringify(meta, null, 2));
     emitEpisodeUpdate({ type: "script-ready", episodeId: id, meta });
     return { meta, script, producerNotes, audit };
   } finally {
@@ -32224,16 +32388,16 @@ async function ensureSessionDebrief(s, signal = null) {
   if (!s.turns?.some((t) => t.role === "doctor")) throw Error("This consultation has no doctor turns to debrief.");
   const keys = getApiKeys();
   const prov = activeDebriefProvider();
-  let model = db.debriefModel || "";
+  let model = db2.debriefModel || "";
   if (!model) {
     if (prov === "vertex") model = "gemini-3.8-flash";
     else if (prov === "openai") model = (openaiModels.find((m) => /^gpt-5(\.4)?$/i.test(m.slug)) || openaiModels.find((m) => /^gpt-4\.1$/i.test(m.slug)) || openaiModels[0])?.slug || "gpt-5.4";
     else if (prov === "gemini") model = (geminiModels.find((m) => /flash/i.test(m.slug)) || geminiModels[0])?.slug || "gemini-2.5-flash";
-    else model = modelList.some((x) => x.slug === db.model) ? db.model : modelList[0]?.slug || "";
+    else model = modelList.some((x) => x.slug === db2.model) ? db2.model : modelList[0]?.slug || "";
   }
   if (prov === "vertex" && (!model || !DEFAULT_VERTEX_TEXT.includes(model))) model = "gemini-3.8-flash";
   const record = lookup(s);
-  const base = feedbackInput(record, s, db.sessions);
+  const base = feedbackInput(record, s, db2.sessions);
   const sig2 = signal || AbortSignal.timeout(18e4);
   let repair = "";
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -32249,7 +32413,7 @@ async function ensureSessionDebrief(s, signal = null) {
       if (!keys.gemini) throw Error("Add a Gemini API key in Connection & audio.");
       raw = await geminiGenerateText(keys.gemini, model, prompt, sig2, { maxOutputTokens: 8192, json: true, responseSchema: DEBRIEF_V4_SCHEMA });
     } else {
-      if (!account?.sharing || !db.creditCheck || !model) throw Error("Connect ChatGPT (or add a Vertex/OpenAI/Gemini key) to generate the missing v4 Debrief.");
+      if (!account?.sharing || !db2.creditCheck || !model) throw Error("Connect ChatGPT (or add a Vertex/OpenAI/Gemini key) to generate the missing v4 Debrief.");
       raw = (await client.streamResponse({ ...prompt, model, signal: sig2 })).text;
     }
     try {
@@ -32291,12 +32455,12 @@ ${snippet}`;
   }
 }
 async function runEpisodeUpgradeGen({ sessionId, length = "forensic", provider = "vertex", episodeId = null, signal = null, onStage = null }) {
-  const s = db.sessions.find((x) => x.id === sessionId && x.stage === "ended");
+  const s = db2.sessions.find((x) => x.id === sessionId && x.stage === "ended");
   if (!s) throw Error("Completed consultation session not found.");
   if (!s.turns?.some((t) => t.role === "doctor")) throw Error("This saved consultation has no doctor turns to upgrade.");
   const cleanLength = ["forensic", "focused", "full"].includes(length) ? length : "forensic";
   const c = lookup(s);
-  const id = episodeId ? validEpisodeId(episodeId) : `upg-${String(c.number).padStart(3, "0")}-${import_node_crypto7.default.randomUUID().slice(0, 6)}`;
+  const id = episodeId ? validEpisodeId(episodeId) : `upg-${String(c.number).padStart(3, "0")}-${import_node_crypto8.default.randomUUID().slice(0, 6)}`;
   const existing = readEpisodeMeta(id);
   const patientVoiceTag = selectPatientVoiceTag(c);
   const cribSheet = loadCribSheet(c.file);
@@ -32315,7 +32479,7 @@ async function runEpisodeUpgradeGen({ sessionId, length = "forensic", provider =
     let prompt;
     let valMode = null;
     if (cleanLength === "forensic") {
-      const traineeProfile = buildTraineeProfile(db.sessions, s.id);
+      const traineeProfile = buildTraineeProfile(db2.sessions, s.id);
       onStage?.(12, "Stage 1/2: Running Microscopic Forensic Autopsy across every turn\u2026");
       autopsy = await runForensicAutopsy({ caseRecord: c, session: s, report, traineeProfile, cribSheet, provider, signal: useSig });
       onStage?.(24, "Stage 2/2: Writing Forensic Upgrade podcast script, active-recall beats & upgraded consult\u2026");
@@ -32354,9 +32518,9 @@ async function runEpisodeUpgradeGen({ sessionId, length = "forensic", provider =
     });
     const now = Date.now();
     const dir = episodeDir(id);
-    writeAtomicFile(import_node_path7.default.join(dir, "script.txt"), script);
-    writeAtomicFile(import_node_path7.default.join(dir, "producer-notes.md"), producerNotes || "");
-    if (autopsy) writeAtomicFile(import_node_path7.default.join(dir, "autopsy.json"), JSON.stringify(autopsy, null, 2));
+    writeAtomicFile(import_node_path8.default.join(dir, "script.txt"), script);
+    writeAtomicFile(import_node_path8.default.join(dir, "producer-notes.md"), producerNotes || "");
+    if (autopsy) writeAtomicFile(import_node_path8.default.join(dir, "autopsy.json"), JSON.stringify(autopsy, null, 2));
     const meta = {
       id,
       sessionId: s.id,
@@ -32384,7 +32548,7 @@ async function runEpisodeUpgradeGen({ sessionId, length = "forensic", provider =
       createdAt: existing?.createdAt || now,
       updatedAt: now
     };
-    writeAtomicFile(import_node_path7.default.join(dir, "meta.json"), JSON.stringify(meta, null, 2));
+    writeAtomicFile(import_node_path8.default.join(dir, "meta.json"), JSON.stringify(meta, null, 2));
     emitEpisodeUpdate({ type: "script-ready", episodeId: id, meta });
     return { meta, script, producerNotes, audit, report, autopsy };
   } finally {
@@ -32395,14 +32559,14 @@ function importEpisodeScript({ script, producerNotes = "", caseFile = null, mode
   const cleanScript = String(script || "").trim();
   if (!cleanScript) throw Error("Paste or upload an episode script first.");
   const c = caseFile ? bank.find((x) => x.file === caseFile) : null;
-  const id = episodeId ? validEpisodeId(episodeId) : `imp-${Date.now().toString(36)}-${import_node_crypto7.default.randomUUID().slice(0, 4)}`;
+  const id = episodeId ? validEpisodeId(episodeId) : `imp-${Date.now().toString(36)}-${import_node_crypto8.default.randomUUID().slice(0, 4)}`;
   const existing = readEpisodeMeta(id);
   const patientVoiceTag = c ? selectPatientVoiceTag(c) : null;
   const audit = validateEpisodeScript(cleanScript, { expectedGender: c?.gender || null, expectedTag: patientVoiceTag, engine: existing?.engine || "gemini_flash" });
   const now = Date.now();
   const dir = episodeDir(id);
-  writeAtomicFile(import_node_path7.default.join(dir, "script.txt"), cleanScript);
-  writeAtomicFile(import_node_path7.default.join(dir, "producer-notes.md"), String(producerNotes || ""));
+  writeAtomicFile(import_node_path8.default.join(dir, "script.txt"), cleanScript);
+  writeAtomicFile(import_node_path8.default.join(dir, "producer-notes.md"), String(producerNotes || ""));
   const meta = {
     id,
     caseFile: c?.file || existing?.caseFile || null,
@@ -32425,7 +32589,7 @@ function importEpisodeScript({ script, producerNotes = "", caseFile = null, mode
     createdAt: existing?.createdAt || now,
     updatedAt: now
   };
-  writeAtomicFile(import_node_path7.default.join(dir, "meta.json"), JSON.stringify(meta, null, 2));
+  writeAtomicFile(import_node_path8.default.join(dir, "meta.json"), JSON.stringify(meta, null, 2));
   emitEpisodeUpdate({ type: "script-saved", episodeId: id, meta });
   return { meta, script: cleanScript, producerNotes: String(producerNotes || ""), audit };
 }
@@ -32436,8 +32600,8 @@ function saveEpisodeEdits({ id, script, producerNotes, engine }) {
   const c = detail.meta.caseFile ? bank.find((x) => x.file === detail.meta.caseFile) : null;
   const useEngine = engine || detail.meta.engine || "gemini_flash";
   const audit = validateEpisodeScript(script, { expectedGender: c?.gender || null, expectedTag: detail.meta.patientVoiceTag || null, engine: useEngine, mode: detail.meta.mode || null });
-  writeAtomicFile(import_node_path7.default.join(dir, "script.txt"), script);
-  if (typeof producerNotes === "string") writeAtomicFile(import_node_path7.default.join(dir, "producer-notes.md"), producerNotes);
+  writeAtomicFile(import_node_path8.default.join(dir, "script.txt"), script);
+  if (typeof producerNotes === "string") writeAtomicFile(import_node_path8.default.join(dir, "producer-notes.md"), producerNotes);
   const meta = {
     ...detail.meta,
     title: audit.stats?.title || detail.meta.title,
@@ -32448,7 +32612,7 @@ function saveEpisodeEdits({ id, script, producerNotes, engine }) {
     errorCount: audit.errors.length,
     updatedAt: Date.now()
   };
-  writeAtomicFile(import_node_path7.default.join(dir, "meta.json"), JSON.stringify(meta, null, 2));
+  writeAtomicFile(import_node_path8.default.join(dir, "meta.json"), JSON.stringify(meta, null, 2));
   emitEpisodeUpdate({ type: "script-saved", episodeId: id, meta });
   return { meta, script, producerNotes: typeof producerNotes === "string" ? producerNotes : detail.producerNotes, audit, autopsy: detail.autopsy || null };
 }
@@ -32479,6 +32643,7 @@ async function runEpisodeAutoFix({ episodeId, provider = "vertex", signal = null
   }
 }
 async function getCloudTtsAuthHeaders(forceRefresh = false) {
+  if (!forceRefresh) charge("episode");
   const keys = getApiKeys();
   if (keys.vertexSA) {
     const token = await getVertexAccessToken(keys.vertexSA, forceRefresh);
@@ -32516,13 +32681,13 @@ async function runEpisodeRenderJob({ episodeId, engine = "gemini_flash", formats
     totalBlocks: res.totalBlocks,
     updatedAt: Date.now()
   };
-  writeAtomicFile(import_node_path7.default.join(dir, "meta.json"), JSON.stringify(meta, null, 2));
+  writeAtomicFile(import_node_path8.default.join(dir, "meta.json"), JSON.stringify(meta, null, 2));
   emitEpisodeUpdate({ type: "render-done", episodeId, meta });
   return meta;
 }
 function enqueueEpisodeJob(job) {
   const item = {
-    jobId: "job-" + import_node_crypto7.default.randomUUID().slice(0, 8),
+    jobId: "job-" + import_node_crypto8.default.randomUUID().slice(0, 8),
     episodeId: job.episodeId || null,
     sessionId: job.sessionId || null,
     caseFile: job.caseFile || null,
@@ -32726,14 +32891,14 @@ async function processEpisodeQueue() {
 }
 function mediaByteRange(header, size) {
   const match = /^bytes=(\d*)-(\d*)$/.exec(header);
-  if (!match || !size || (!match[1] && !match[2])) return null;
+  if (!match || !size || !match[1] && !match[2]) return null;
   if (!match[1]) {
     const suffix = Number(match[2]);
     return suffix > 0 ? { start: Math.max(0, size - suffix), end: size - 1 } : null;
   }
-  const start = Number(match[1]);
+  const start2 = Number(match[1]);
   const end = match[2] ? Math.min(size - 1, Number(match[2])) : size - 1;
-  return start <= end ? { start, end } : null;
+  return start2 <= end ? { start: start2, end } : null;
 }
 function serveEpisodeFile(req, res, id, kind, download) {
   let cleanId;
@@ -32747,7 +32912,7 @@ function serveEpisodeFile(req, res, id, kind, download) {
     res.writeHead(410).end();
     return;
   }
-  const dir = episodeDir(cleanId);
+  const dir = readableEpisodeDir(cleanId);
   const meta = readEpisodeMeta(cleanId);
   const stem = (meta?.title || cleanId).replace(/[^a-zA-Z0-9._ -]+/g, "-").trim() || "episode";
   const specs = {
@@ -32762,12 +32927,12 @@ function serveEpisodeFile(req, res, id, kind, download) {
     res.writeHead(404).end();
     return;
   }
-  const target = import_node_path7.default.join(dir, spec.file);
-  if (!import_node_fs5.default.existsSync(target)) {
+  const target = import_node_path8.default.join(dir, spec.file);
+  if (!import_node_fs6.default.existsSync(target)) {
     res.writeHead(404).end();
     return;
   }
-  const stat = import_node_fs5.default.statSync(target);
+  const stat = import_node_fs6.default.statSync(target);
   const headers = { "Content-Type": spec.mime, "Accept-Ranges": "bytes", "Cache-Control": "private, no-cache" };
   if (download || kind === "script" || kind === "notes") {
     headers["Content-Disposition"] = `attachment; filename="${stem}.${spec.ext}"`;
@@ -32785,14 +32950,14 @@ function serveEpisodeFile(req, res, id, kind, download) {
       res.end();
       return;
     }
-    import_node_fs5.default.createReadStream(target, { start: start2, end }).pipe(res);
+    import_node_fs6.default.createReadStream(target, { start: start2, end }).pipe(res);
   } else {
     res.writeHead(200, { ...headers, "Content-Length": stat.size });
     if (req.method === "HEAD") {
       res.end();
       return;
     }
-    import_node_fs5.default.createReadStream(target).pipe(res);
+    import_node_fs6.default.createReadStream(target).pipe(res);
   }
 }
 function readBody(req, maxBytes) {
@@ -32813,7 +32978,7 @@ function readBody(req, maxBytes) {
   });
 }
 function serveAudio(req, res, sid, download) {
-  const st = db.sessions.find((x) => x.id === sid && x.stage === "ended");
+  const st = db2.sessions.find((x) => x.id === sid && x.stage === "ended");
   if (!st) {
     res.writeHead(404).end();
     return;
@@ -32824,13 +32989,13 @@ function serveAudio(req, res, sid, download) {
     return;
   }
   const mp3 = recordings.output(st, status === "replay");
-  if (!import_node_fs5.default.existsSync(mp3)) {
+  if (!import_node_fs6.default.existsSync(mp3)) {
     res.writeHead(404).end();
     return;
   }
-  const stat = import_node_fs5.default.statSync(mp3);
+  const stat = import_node_fs6.default.statSync(mp3);
   const headers = { "Content-Type": "audio/mpeg", "Accept-Ranges": "bytes", "Cache-Control": "private, no-cache" };
-  if (download) headers["Content-Disposition"] = `attachment; filename="${import_node_path7.default.basename(mp3).replace(/"/g, "")}"`;
+  if (download) headers["Content-Disposition"] = `attachment; filename="${import_node_path8.default.basename(mp3).replace(/"/g, "")}"`;
   const range = req.headers.range;
   if (range) {
     const span = mediaByteRange(range, stat.size);
@@ -32840,10 +33005,10 @@ function serveAudio(req, res, sid, download) {
     }
     const { start: start2, end } = span;
     res.writeHead(206, { ...headers, "Content-Range": `bytes ${start2}-${end}/${stat.size}`, "Content-Length": end - start2 + 1 });
-    import_node_fs5.default.createReadStream(mp3, { start: start2, end }).pipe(res);
+    import_node_fs6.default.createReadStream(mp3, { start: start2, end }).pipe(res);
   } else {
     res.writeHead(200, { ...headers, "Content-Length": stat.size });
-    import_node_fs5.default.createReadStream(mp3).pipe(res);
+    import_node_fs6.default.createReadStream(mp3).pipe(res);
   }
 }
 function attachGeminiLiveProxy(server) {
@@ -32877,13 +33042,14 @@ function attachGeminiLiveProxy(server) {
         }
         let token;
         try {
+          charge("live");
           token = await getVertexAccessToken(keys.vertexSA, false);
         } catch (e) {
           clientWs.send(JSON.stringify({ proxyError: e.message }));
           clientWs.close();
           return;
         }
-        const primary = DEFAULT_VERTEX_LIVE.includes(db.vertexLiveModel) ? db.vertexLiveModel : DEFAULT_VERTEX_LIVE[0];
+        const primary = DEFAULT_VERTEX_LIVE.includes(db2.vertexLiveModel) ? db2.vertexLiveModel : DEFAULT_VERTEX_LIVE[0];
         modelCandidates = [primary, ...DEFAULT_VERTEX_LIVE.filter((m) => m !== primary)];
         upstreamUrl = `wss://${loc}-aiplatform.googleapis.com/ws/google.cloud.aiplatform.v1beta1.LlmBidiService/BidiGenerateContent`;
         upstreamHeaders = { Authorization: `Bearer ${token}` };
@@ -32893,13 +33059,13 @@ function attachGeminiLiveProxy(server) {
           clientWs.close();
           return;
         }
-        const primary = (db.geminiLiveModel || geminiLiveModels[0] || DEFAULT_GEMINI_LIVE[0]).replace(/^models\//, "");
+        const primary = (db2.geminiLiveModel || geminiLiveModels[0] || DEFAULT_GEMINI_LIVE[0]).replace(/^models\//, "");
         modelCandidates = [primary];
         upstreamUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(keys.gemini)}`;
       }
       const voice = mapGeminiVoice(s.voice || lookup(s).voice);
-      const patience = ["relaxed", "balanced", "fast"].includes(db.turnPatience) ? db.turnPatience : "balanced";
-      const autoGreet = db.autoGreet !== false && s.turns.length === 0;
+      const patience = ["relaxed", "balanced", "fast"].includes(db2.turnPatience) ? db2.turnPatience : "balanced";
+      const autoGreet = db2.autoGreet !== false && s.turns.length === 0;
       liveGeminiSockets.add(clientWs);
       let upstream = null;
       let setupReady = false;
@@ -33119,42 +33285,58 @@ function startOAuthRelay() {
   relay.listen(oauthRelayPort, "0.0.0.0", () => console.log(`OAuth callback relay listening on 0.0.0.0:${oauthRelayPort} -> 127.0.0.1:${oauthPort}`));
   return relay;
 }
+var loadedCasesAt = 0;
+function studioBank() {
+  const stamp = import_node_fs6.default.statSync(casesDir).mtimeMs;
+  const cases = loadBank(casesDir, customCasesDir);
+  if (userId) {
+    for (const entry of loadBank(shared("cases"))) {
+      if (!cases.some((c) => c.file === entry.file)) cases.push({ ...entry, number: cases.length + 1 });
+    }
+  }
+  loadedCasesAt = stamp;
+  return cases;
+}
 async function start() {
-  import_node_fs5.default.mkdirSync(data, { recursive: true });
-  if (import_node_fs5.default.existsSync(journal)) {
+  import_node_fs6.default.mkdirSync(data, { recursive: true });
+  if (import_node_fs6.default.existsSync(journal)) {
     try {
-      db = JSON.parse(import_node_fs5.default.readFileSync(journal, "utf8"));
+      db2 = JSON.parse(import_node_fs6.default.readFileSync(journal, "utf8"));
     } catch {
       const backup = journal + ".corrupt-" + Date.now();
       try {
-        import_node_fs5.default.copyFileSync(journal, backup);
+        import_node_fs6.default.copyFileSync(journal, backup);
       } catch {
       }
       let recovered = false;
-      if (import_node_fs5.default.existsSync(journalBak)) {
+      if (import_node_fs6.default.existsSync(journalBak)) {
         try {
-          db = JSON.parse(import_node_fs5.default.readFileSync(journalBak, "utf8"));
+          db2 = JSON.parse(import_node_fs6.default.readFileSync(journalBak, "utf8"));
           recovered = true;
-          startupNotice = `Practice journal recovered from backup after read error (corrupt copy saved as ${import_node_path7.default.basename(backup)}).`;
+          startupNotice = `Practice journal recovered from backup after read error (corrupt copy saved as ${import_node_path8.default.basename(backup)}).`;
         } catch {
         }
       }
       if (!recovered) {
-        db = { sessions: [], current: null, model: "", creditCheck: false };
-        startupNotice = `Your practice journal could not be read and was backed up to ${import_node_path7.default.basename(backup)}.`;
+        db2 = { sessions: [], current: null, model: "", creditCheck: false };
+        startupNotice = `Your practice journal could not be read and was backed up to ${import_node_path8.default.basename(backup)}.`;
       }
     }
   }
-  bank = loadBank(casesDir, customCasesDir);
+  if (member) Object.assign(db2, { voiceEngine: "vertex-live", speechBackend: "google-tts", textProvider: "vertex", debriefProvider: "vertex" });
+  bank = studioBank();
+  if (userId) process.on("message", (message2) => {
+    if (message2.reloadCases) bank = studioBank();
+  });
   let trimmedLocked = false;
-  for (const row of db.sessions) {
+  for (const row of db2.sessions) {
     if (row.locked && bank.some((c) => c.file === row.file)) {
       delete row.locked;
       trimmedLocked = true;
     }
   }
   if (trimmedLocked) save(true);
-  protocol = import_node_fs5.default.readFileSync(import_node_path7.default.join(here, "actor.txt"), "utf8");
+  protocol = import_node_fs6.default.readFileSync(import_node_path8.default.join(here, "actor.txt"), "utf8");
   const s = current();
   if (s?.pending) {
     deliver(s, s.pending.id, s.pending.count, true);
@@ -33185,12 +33367,12 @@ async function start() {
       broadcast("auth-url", pendingAuth);
     }
   });
-  const relay = startOAuthRelay();
+  const relay = member ? null : startOAuthRelay();
   const staticCache = /* @__PURE__ */ new Map();
   for (const name of STATIC_ASSETS) {
-    const filePath = import_node_path7.default.join(here, name);
-    if (!import_node_fs5.default.existsSync(filePath)) continue;
-    let raw = import_node_fs5.default.readFileSync(filePath);
+    const filePath = import_node_path8.default.join(here, name);
+    if (!import_node_fs6.default.existsSync(filePath)) continue;
+    let raw = import_node_fs6.default.readFileSync(filePath);
     if (name === "index.html") {
       let html = raw.toString("utf8");
       html = html.replace('href="manifest.json"', 'href="/manifest.json"');
@@ -33201,11 +33383,14 @@ async function start() {
       html = html.replace('<script src="ui.js"></script>', '<script src="/realtime-client.js"></script><script src="/ui.js"></script><script src="/episodes-ui.js"></script>');
       html = html.replace("default-src 'self';", "default-src 'self'; connect-src 'self' https://api.openai.com wss: ws:;");
       html = html.replace("media-src 'self' data:", "media-src 'self' data: blob:");
+      if (userId) {
+        html = html.replace("<body>", '<body data-account="' + userId + '">').replace('<div class="card" id="readyCheckCard">', '<div class="card"><a href="/account">My account' + (member ? "" : " &amp; administration") + '</a> \xB7 <button id="studioLogout" class="quiet">Sign out</button></div><div class="card" id="readyCheckCard">');
+      }
       raw = Buffer.from(html, "utf8");
     }
-    const etag = '"' + import_node_crypto7.default.createHash("sha256").update(raw).digest("hex").slice(0, 16) + '"';
+    const etag = '"' + import_node_crypto8.default.createHash("sha256").update(raw).digest("hex").slice(0, 16) + '"';
     const gz = raw.length > 1024 ? (0, import_node_zlib.gzipSync)(raw, { level: 6 }) : null;
-    staticCache.set(name, { raw, gz, etag, mime: MIME[import_node_path7.default.extname(name)] || "application/octet-stream" });
+    staticCache.set(name, { raw, gz, etag, mime: MIME[import_node_path8.default.extname(name)] || "application/octet-stream" });
   }
   const sendJson = (req, res, obj) => {
     const raw = Buffer.from(JSON.stringify(obj), "utf8");
@@ -33297,23 +33482,23 @@ data: ${JSON.stringify(pendingAuth)}
           return;
         }
         const candidates = [
-          import_node_path7.default.join(casesDir, "images", rawName),
-          import_node_path7.default.join(customCasesDir, "images", rawName)
+          import_node_path8.default.join(casesDir, "images", rawName),
+          import_node_path8.default.join(customCasesDir, "images", rawName)
         ];
-        const found = candidates.find((f) => import_node_fs5.default.existsSync(f));
+        const found = candidates.find((f) => import_node_fs6.default.existsSync(f));
         if (!found) {
           res.writeHead(404).end("Image not found");
           return;
         }
-        const ext = import_node_path7.default.extname(found).toLowerCase();
+        const ext = import_node_path8.default.extname(found).toLowerCase();
         const imgMime = ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : ext === ".gif" ? "image/gif" : "image/jpeg";
-        const stat = import_node_fs5.default.statSync(found);
+        const stat = import_node_fs6.default.statSync(found);
         res.writeHead(200, { "Content-Type": imgMime, "Content-Length": stat.size, "Cache-Control": "public, max-age=86400" });
         if (req.method === "HEAD") {
           res.end();
           return;
         }
-        import_node_fs5.default.createReadStream(found).pipe(res);
+        import_node_fs6.default.createReadStream(found).pipe(res);
         return;
       }
       if ((req.method === "GET" || req.method === "HEAD") && p.startsWith("/episode-audio/")) {
@@ -33355,6 +33540,7 @@ data: ${JSON.stringify(pendingAuth)}
   server.requestTimeout = 36e4;
   server.listen(port, host, () => {
     console.log(`SCA Studio Web v${appVersion} listening on http://${host}:${port} (voiceEngine=${voiceEngine()}, speech=${useDeepgramSpeech() ? "deepgram" : "local"}, bank=${bank.length})`);
+    if (userId) process.send({ port: server.address().port });
     accountReady = accountState().catch((e) => console.error("Background accountState error:", e.message));
   });
   poll = setInterval(() => {

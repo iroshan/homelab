@@ -4,6 +4,11 @@ services:
     image: sca-studio:local
     container_name: sca-studio
     restart: unless-stopped
+    init: true
+    command: ["node", "/app/gateway.cjs"]
+    environment:
+      STUDIO_ACCOUNTS_DIR: /data
+      STUDIO_ORIGIN: ${STUDIO_ORIGIN:-https://sca-studio.iroshan.uk}
     user: "1001:1001"
     env_file:
       - .env

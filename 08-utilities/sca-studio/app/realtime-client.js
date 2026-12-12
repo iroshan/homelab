@@ -212,6 +212,20 @@
       else setup.prepend(card);
     }
 
+    const identity=document.body.dataset.account;
+    if(identity && identity!=='owner'){
+      const personal=$('readyCheckCard');
+      for(const field of ['turnPatience','noiseReduction']){
+        personal.append(card.querySelector('label[for="'+field+'"]'),$(field));
+      }
+      personal.append($('autoGreet').closest('label'));
+      for(const name of ['epProvider','ingestProvider']){
+        if($(name)){
+          $(name).value='vertex';
+          $(name).disabled=true;
+        }
+      }
+    }
     const applySetting = async (patch) => {
       try {
         const next = await call('settings', patch);
@@ -629,7 +643,7 @@
     };
 
     const wsProto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(`${wsProto}//${location.host}/ws/gemini-live?id=${encodeURIComponent(station.id)}&engine=${encodeURIComponent(engine)}`);
+    const ws = new WebSocket(`${wsProto}//${location.host}/ws/gemini-live?id=${encodeURIComponent(station.id)}&engine=${encodeURIComponent(engine)}&account=${encodeURIComponent(document.body.dataset.account||'')}`);
 
     let doctorBuf = '';
     let patientBuf = '';
