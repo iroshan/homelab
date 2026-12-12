@@ -413,6 +413,7 @@
     for (const track of stream.getTracks()) pc.addTrack(track, stream);
 
     const dc = pc.createDataChannel('oai-events');
+    let userStopped = false;
     let patientDraft = '';
     let lastManualCommitAt = 0;
     const unsavedTurns = [];
@@ -457,6 +458,15 @@
         }));
       }
     };
+    dc.onclose = () => {
+      if (!userStopped) hooks.setStatus('Live voice connection closed', 'Disconnected');
+    };
+    for (const track of rawStream.getAudioTracks()) {
+      track.addEventListener('ended', () => {
+        if (!userStopped) hooks.setStatus('Microphone unavailable', 'Microphone off');
+      });
+    }
+
     dc.onmessage = (ev) => {
       let msg;
       try { msg = JSON.parse(ev.data); } catch { return; }
@@ -602,6 +612,11 @@
     const stopMeter = startLevelMeter(rawStream, captureCtx, feedNode);
     const cleaned = { cleanup: () => {} };
     const stream = rawStream;
+    for (const track of rawStream.getAudioTracks()) {
+      track.addEventListener('ended', () => {
+        if (!userStopped) hooks.setStatus('Microphone unavailable', 'Microphone off');
+      });
+    }
 
     const playCtx = new AudioContext({ sampleRate: 24000 });
     await playCtx.resume();

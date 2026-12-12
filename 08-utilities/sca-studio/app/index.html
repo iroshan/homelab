@@ -103,6 +103,10 @@
             <span>Listen to your saved episodes</span>
           </button>
         </div>
+        <details class="practice-options"><summary>Exam date and practice options</summary>
+          <div class="actions"><label for="examDate">Exam date (optional)</label><input type="date" id="examDate"></div>
+          <p class="meta">Saved in this browser.</p>
+        </details>
         <details class="practice-options"><summary>Random practice</summary>
           <div class="actions"><label for="stationMode">Station pool</label>
           <select id="stationMode"><option value="remote">Telephone and video</option><option value="telephone">Telephone only</option></select>
@@ -110,6 +114,11 @@
         </details>
       </div>
 
+      <section id="reviewUnavailable" class="card" hidden>
+        <h1 id="reviewUnavailableTitle" tabindex="-1">This attempt is unavailable</h1>
+        <p id="reviewUnavailableMessage" class="meta"></p>
+        <button type="button" id="reviewBackToHistory">Open History</button>
+      </section>
       <div id="station" hidden>
         <button type="button" class="back-to-plan" id="backToPlan" hidden>← My practice</button>
         <!-- Sticky Command & Timer Bar -->
@@ -296,6 +305,7 @@
                 <button type="button" id="nextPlan" class="primary" hidden>Continue Best 100</button>
               </div>
               <p id="attemptAudioStatus" class="meta" role="status" hidden></p>
+              <p id="audioCorrection" class="meta" hidden></p>
               <div id="finishedDrillHost"></div>
               <div class="actions debrief-secondary-actions">
                 <button type="button" id="next" class="quiet">Next in Cases list</button>
@@ -519,6 +529,7 @@
           <button type="button" class="m3-chip active" data-plan-chip="top100">Best 100</button>
           <button type="button" class="m3-chip mock-chip" data-plan-chip="plan_mock">Mock (12)</button>
           <button type="button" class="m3-chip" data-plan-chip="repeat">Repeat Queue</button>
+          <button type="button" class="m3-chip" data-plan-chip="repeat_outside">Repeats outside Best 100</button>
           <button type="button" class="m3-chip" data-plan-chip="starred">Starred</button>
           <button type="button" class="m3-chip" data-plan-chip="all">All 750</button>
         </div>
@@ -898,7 +909,7 @@
         </div>
         <div id="histChips" class="m3-chip-row" style="margin-top:8px">
           <button type="button" class="m3-chip active" data-hfilter="all">All completed</button>
-          <button type="button" class="m3-chip" data-hfilter="repeat">Revisit</button>
+          <button type="button" class="m3-chip" data-hfilter="repeat">Previously flagged</button>
           <button type="button" class="m3-chip" data-hfilter="pending">Feedback pending</button>
           <button type="button" class="m3-chip" data-hfilter="audio">Audio ready</button>
           <button type="button" class="m3-chip" data-hfilter="safety">Safety-flagged</button>

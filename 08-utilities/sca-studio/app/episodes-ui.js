@@ -1148,7 +1148,7 @@
     },
     currentUrl() {
       if (epSubTab === 'library' && playingEpisode?.meta?.id) return `/episodes/play/${encodeURIComponent(playingEpisode.meta.id)}`;
-      return epSubTab === 'workbench' ? '/episodes' : `/episodes/${epSubTab}`;
+      return epSubTab === 'library' ? '/episodes' : `/episodes/${epSubTab}`;
     },
     async openRoute(sub, episodeId = null) {
       if (!loadedOnce) { loadedOnce = true; await refreshEpisodes(); }

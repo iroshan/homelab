@@ -25120,7 +25120,7 @@ function parseCaseMarkdown(source, file, number, custom = false) {
   const isVideoOrF2F = isVideo || isF2F;
   let hasRubric = false, schedule = null;
   try {
-    schedule = markingSchedule({ rubric });
+    schedule = markingSchedule({ file, rubric });
     hasRubric = true;
   } catch {
   }
@@ -25724,6 +25724,96 @@ function evidenceError(code, evidence) {
   const shape = evidence === null ? "null" : Array.isArray(evidence) ? "array-" + evidence.length : typeof evidence === "string" ? "string-" + evidence.length + (/\.{3}|…/.test(evidence) ? "-ellipsis" : "") : typeof evidence;
   return Object.assign(Error("The patient reply did not pass the case check."), { code, shape });
 }
+var CASE_SPECIFIC_RELATING_CRITERIA = {
+  "025_Duty_of_Candour_Amanda_Coleman_caller.md": [
+    "Acknowledges the caller’s fear of losing her job and finds out what support she needs to report the error promptly.",
+    "Agrees who will escalate the incident and speak openly with the affected patient, checking that the caller can describe her next step."
+  ],
+  "006_Insulin_Management_in_Type_2_Diabetes_Amir_Khan.md": [
+    "Responds directly when the patient asks about tablets, exploring needle aversion, work concerns and the family experience behind his fear of complications.",
+    "Explains the options and trade-offs in plain language and checks which next step the patient can realistically follow around work."
+  ],
+  "016_Rectal_Bleeding_in_Adult_with_Learning_Disability_Philip_Gorman.md": [
+    "Acknowledges the caller’s experience of burdensome cancer treatment and seeks Philip’s own wishes using communication that works for him.",
+    "Explains what assessment could and could not commit Philip to, and checks how the caller can support his involvement."
+  ],
+  "093_Unwell_Patient_On_Lithium_Karen_Miller.md": [
+    "Acknowledges the fear of Parkinson’s prompted by family experience, then explains why the combination of symptoms and lithium needs prompt assessment.",
+    "Checks how the patient can reach the assessment safely and asks her to confirm the immediate next step."
+  ],
+  "019_Type_2_Diabetes_in_a_Gypsy_Traveller_Shawn_OLeary.md": [
+    "Explores how a friend’s amputation shapes the patient’s reaction to the results, addressing his own risk without minimising the fear.",
+    "Agrees how diabetes follow-up can work with his travel and contact arrangements, checking which option he can use."
+  ],
+  "190_Abnormal_Thyroid_function_in_Patient_Taking_Carbimazole_Ann_Green.md": [
+    "Links the discussion of thyroid results to the fatigue and time off work, and checks what the patient thinks the medication is doing.",
+    "Explains what the medication and monitoring plan mean for her and checks that she knows the next step."
+  ],
+  "254_Choking_in_a_Patient_with_Motor_Neurone_Disease_David_Church.md": [
+    "Acknowledges the fear of choking again and what worsening symptoms may mean for the patient, allowing room for his priorities.",
+    "Agrees which mealtime support is feasible and checks that the patient or supporter can explain what to do if choking recurs."
+  ],
+  "066_Request_to_Amend_Medical_Records_Raj_Patel.md": [
+    "Acknowledges the concern that the historical entry could affect employment and clarifies what the patient wants changed and why.",
+    "Explains in plain language the difference between correcting an inaccurate record and documenting resolved illness, then agrees a next step."
+  ],
+  "010_Depression_And_Firearms_Barry_Martins.md": [
+    "Explores how work and the licence application affect the request to stop medication and responds without judgement.",
+    "Explains the limits of confidentiality and the clinician’s role in the process, then checks the patient’s understanding of the agreed plan."
+  ],
+  "244_Suspected_Drug_Reaction_in_a_Patient_with_Gout_Richard_Brentwood.md": [
+    "Acknowledges that itching is disrupting sleep and responds directly to the patient’s suspicion about his new medicine.",
+    "Explains why the rash needs the proposed assessment, checks for access barriers and asks what the patient will do if symptoms worsen."
+  ],
+  "198_Unvaccinated_Child_with_Suspected_Whooping_Cough_David_Webster.md": [
+    "Explores the parent’s vaccine concern without blame and distinguishes today’s cough advice from a future vaccination discussion.",
+    "Explains what the parent can do now to protect their child and contacts, then checks their understanding of the next step."
+  ],
+  "049_Accidental_Overdose_in_Patient_with_Memory_Concerns_Fred_Callaway.md": [
+    "Acknowledges the patient’s fear that a medication mistake could mean dementia and discusses the incident without blame.",
+    "Checks the patient’s preferences for practical support with medicines and agrees who will help, seeking consent before involving others."
+  ],
+  "004_Back_Pain_With_Abnormal_Blood_Test_Thomas_Hansford.md": [
+    "Checks what the patient expects from the results and acknowledges the impact of unexplained weight loss and fatigue.",
+    "Shares the concern and uncertainty in plain language, pauses for the patient’s response and checks understanding of the proposed investigation."
+  ],
+  "220_Parental_Anxiety_Following_Safeguarding_Referral_Toni_Beckham.md": [
+    "Names and explores the parent’s fear of losing their child without making promises about the safeguarding outcome.",
+    "Explains the purpose and next steps of the referral and addresses the request about the records, checking what the parent has understood."
+  ],
+  "197_UTI_in_a_Patient_with_Poorly_Controlled_Type_2_Diabetes_Elizabeth_Scott.md": [
+    "Responds to the patient’s uncertainty about a first urinary infection and explains the assessment in the context of her diabetes.",
+    "Checks whether she can follow the proposed plan and confirms what she would do if symptoms worsen."
+  ],
+  "161_Crushing_Tablets_for_Elderly_Relative_Mrs_Karen_Camberwell.md": [
+    "Acknowledges the carer’s concern about having crushed the medicines without blame and explores the patient’s own reasons for refusing.",
+    "Agrees a feasible way to review the medicines, seeks the patient’s involvement where possible and checks what the carer will do meanwhile."
+  ],
+  "026_Mental_Health_Concerns_in_Military_Veteran_Joel_Plymouth.md": [
+    "Responds sensitively to the patient’s distress and the effects on work and relationships, allowing the patient to choose how much to share.",
+    "Checks preferences and barriers to support, agrees how the patient will access it and checks who he can contact if things worsen."
+  ],
+  "127_Microcytic_Anaemia_In_A_Patient_On_Dual_Antiplatelet_Patrick_OSullivan.md": [
+    "Addresses the patient’s concern that antiplatelets caused his fatigue and acknowledges why it was easy to attribute it to cardiac recovery.",
+    "Explains in plain language why further assessment and supervised medicine decisions matter, then checks what the patient will do next."
+  ],
+  "015_Hyponatraemia_in_Older_Male_Nigel_Kent.md": [
+    "Acknowledges the stroke fear in light of the patient’s family history and checks what he thinks the sodium and BP results mean.",
+    "Explains the monitoring plan in plain language and checks when he expects action and who he can contact if it is delayed."
+  ],
+  "001_Bleeding_In_Pregnancy_Aimee_Drayton.md": [
+    "Acknowledges fear of miscarriage and gives space to respond to uncertainty without offering false reassurance.",
+    "Explains the reason for further assessment in plain language and checks that the patient knows how to access it and when to seek urgent help."
+  ],
+  "222_Mental_Capacity_Assessment_in_a_Patient_with_Schizophrenia_Jeffrey_Sweeney.md": [
+    "Acknowledges the patient’s wish for independence and work, eliciting the practical change he wants rather than assuming what support he needs.",
+    "Explains in plain language what a decision-specific assessment can address and agrees how he wants to be involved in the next step."
+  ],
+  "011_Hypercalcaemia_in_Older_Female_with_Cancer_History_Margaret_English.md": [
+    "Explores how fatigue affects the patient’s daily life and what she understands about her results before discussing further assessment.",
+    "Shares the concern and uncertainty in plain language, checks her response and agrees a practical route to the next step."
+  ]
+};
 function markingSchedule(c) {
   let domain = 0;
   const criteria = [];
@@ -25774,10 +25864,14 @@ function markingSchedule(c) {
     }
   }
   if (criteria.some((k) => k.domain === 1) && criteria.some((k) => k.domain === 2) && !criteria.some((k) => k.domain === 3)) {
-    criteria.push(
-      { id: criteria.length + 1, domain: 3, text: "Elicits and responds sensitively to the patient\u2019s ideas, concerns, expectations, and emotional cues." },
-      { id: criteria.length + 2, domain: 3, text: "Explains clinical reasoning and options in plain language and agrees a shared management plan." }
-    );
+    const tailored = Object.hasOwn(CASE_SPECIFIC_RELATING_CRITERIA, c.file) ? CASE_SPECIFIC_RELATING_CRITERIA[c.file] : null;
+    const prompts = tailored || [
+      "Elicits and responds sensitively to the patient’s ideas, concerns, expectations, and emotional cues.",
+      "Explains clinical reasoning and options in plain language and agrees a shared management plan."
+    ];
+    for (const text of prompts) {
+      criteria.push({ id: criteria.length + 1, domain: 3, text, source: tailored ? "studio-case" : "studio-general" });
+    }
   }
   if ([1, 2, 3].some((d) => !criteria.some((k) => k.domain === d))) throw Error("This case needs a review of its marking schedule before detailed feedback is available.");
   return { criteria, pitfalls };
@@ -25878,7 +25972,7 @@ function topRecurringStatements(sessions, { limit: limit2 = 3, window: window2 =
 }
 function feedbackInput(c, s, sessions = []) {
   const prior = (Array.isArray(sessions) ? sessions : []).filter((x) => x && x.id !== s?.id && x.stage === "ended" && (x.ended ?? 0) <= (s?.created ?? Infinity) && x.report);
-  const previous = prior.filter((x) => x.file === s?.file).at(-1)?.report;
+  const previous = studyReport(prior.filter((x) => x.file === s?.file).at(-1));
   const priorPractice = {
     priorCaseDrill: previous?.drill || null,
     recentPatterns: topRecurringStatements(prior).statements
@@ -25902,12 +25996,12 @@ Official RCGP SCA Marking Standards ("Climbing the Ladder" \u2014 award marks fo
   - clear_fail = Clear Fail (CF, clearly below standard)
 - Global Case Judgement (1 per case \u2014 use EXACTLY these 4 keys in globalJudgement):
   - pass | bare_pass | bare_fail | fail (official RCGP borderline-regression global judgement). Never invent numeric scores or percentages.
-- Domain 1 (Data Gathering & Diagnosis): Systematic, targeted enquiry passing the Question Utility Test (will this change diagnosis, urgency, prescribing, or management \u2014 penalise scattergun checklists); effective use of pre-read notes/records (penalise ignoring recent notes, meds, or results already in the brief); targeted remote/virtual examination or observation requests where relevant; exploring functional, occupational, and social support context ("what is this stopping you doing?", "who is important in your life?"); uncovering psychosocial context & natural contextual ICE (never formulaic "ideas, concerns, expectations" trios); explicitly stating your working differential + ruling out serious differentials in plain English ("Weather Analogy": likely diagnosis + why dangerous alternatives are unlikely) before moving to management. On results or breaking-bad-news stations, check the 2\u20132.5 minute baseline rule (symptoms, expectation, context first) AND the One-Rebuttal Rule (acknowledge and ask once if pushed immediately; share the result straightaway if asked a second time, never hiding the scary differential and leaving procedural hope).
-- Domain 2 (Clinical Management & Medical Complexity \u2014 weighted 1.5x / 43% in the official SCA): Safe, evidence-informed UK NICE/CKS management (named tests with indications rather than "some bloods"; safe prescribing/dosing/monitoring); NEVER negotiate a same-day face-to-face examination or home visit as a substitute for managing the patient today (defer any needed exam briefly and deliver a complete safe plan today \u2014 deferring today's management to a future exam scores zero in Domain 2); integrate the 4 complexity pillars (comorbidity/drugs, uncertainty, holistic physical/psych/social risk, lifestyle/occupation) using personalised Impact Linking and "Usually... However..." bridging when patient goals conflict with medical advice; explain self-referral rationale + follow-up when services (e.g. alcohol/talking therapies) require self-referral; close ONLY the proportionate active subset of the 8-point completion loop (typically 3\u20135 points on standard cases; all 8 only on high-risk/frail/urgent/multi-step cases) with realistic, empowering safety-netting (penalise terrifying "999" templates for minor complaints as heavily as missing red-flag safety nets).
-- Domain 3 (Relating to Others): Ethical/safeguarding awareness; person-centred communication; active listening & "East-and-Back" cue response (explore emotion/cue, acknowledge, return cleanly to track; penalise formulaic/canned ICE); genuine shared decision-making & ownership (penalise BOTH abdication like "What would you like to do?" / unexplained "Sweet Shop" option lists AND dictatorial commands like "I am going to..." without consent \u2014 expect calibrated recommendations like "My recommendation would be X because of Y, how does that sound?"); tailored plain-English language; on third-party/carer/colleague calls, check patient awareness/consent ("Does X know you're talking to me?"), listen actively even if consent is withheld, check Double-ICE (both caller and patient), and avoid the Carer Over-Management Trap (acknowledge + signpost carer stress briefly, then refocus on the patient's clinical need); flag Examiner Hate List traps ("Bless you" patronising phrasing, bluffing instead of promising to check Guidance and call back, performative jargon like naming blood bottles); pacing that crosses into management by ~6\u20137 minutes (~50\u201355%).
+- Domain 1 (Data Gathering & Diagnosis): Systematic, targeted enquiry passing the Question Utility Test (will this change diagnosis, urgency, prescribing, or management \u2014 penalise scattergun checklists); effective use of pre-read notes/records (penalise ignoring recent notes, meds, or results already in the brief); targeted remote/virtual examination or observation requests where relevant; exploring functional, occupational, and social support context ("what is this stopping you doing?", "who is important in your life?"); uncovering psychosocial context & natural contextual ICE (never formulaic "ideas, concerns, expectations" trios); explicitly stating your working differential + ruling out serious differentials in plain English ("Weather Analogy": likely diagnosis + why dangerous alternatives are unlikely) before moving to management. On results or breaking-bad-news stations, judge whether disclosure was timely and responsive to the patient’s request, emotional cues and clinical urgency. Timing examples are coaching aids.
+- Domain 2 (Clinical Management & Medical Complexity, weighted more heavily in the SCA): Judge safe, evidence-informed UK management, including urgency, explanation, immediate action while awaiting assessment, ownership and follow-up. Credit appropriate same-day in-person assessment, home visits and urgent escalation when the case supports them. Consider comorbidity, medicines, uncertainty and practical barriers. Judge whether the close and safety-net are proportionate to the case.
+- Domain 3 (Relating to Others): Ethical/safeguarding awareness; person-centred communication; active listening & "East-and-Back" cue response (explore emotion/cue, acknowledge, return cleanly to track; penalise formulaic/canned ICE); genuine shared decision-making & ownership (penalise BOTH abdication like "What would you like to do?" / unexplained "Sweet Shop" option lists AND dictatorial commands like "I am going to..." without consent \u2014 expect calibrated recommendations like "My recommendation would be X because of Y, how does that sound?"); tailored plain-English language; on third-party/carer/colleague calls, check patient awareness/consent ("Does X know you're talking to me?"), listen actively even if consent is withheld, check Double-ICE (both caller and patient), and avoid the Carer Over-Management Trap (acknowledge + signpost carer stress briefly, then refocus on the patient's clinical need); flag Examiner Hate List traps ("Bless you" patronising phrasing, bluffing instead of promising to check Guidance and call back, performative jargon like naming blood bottles); pacing that leaves enough time to agree the plan and safety-net.
 - Official 26 RCGP Feedback Statement Codes (use ONLY these exact codes in domains.{d1,d2,d3}.rcgpStatementIds whenever a concern is present; leave [] if no concern):
 ${statementGuide}
-Case criteria are educational and may be outdated; flag questionable criteria as unclear. Accept equivalent safe clinical approaches and respect the ${modality.toLowerCase()} modality. Distinguish elicited vs volunteered information, reported symptoms vs examination findings, offers vs completed actions, and assent vs genuine understanding. Credit later corrections. Never penalise lost/interrupted audio.
+${c.file === "Hypertension_Homeless_Michael_Thompson.md" ? hypertensionTeachingNote + "\n" : ""}Case criteria are educational and may be outdated. Source studio-case indicates a Studio criterion tailored to this case. Source studio-general indicates general coaching. Neither is an official examiner item. Before calling a test unnecessary or a duplicate, cite the exact named investigation and result recorded in the brief. If the result or test identity is uncertain, say what needs confirming. A urine dip is distinct from urine ACR. Preserve this distinction in findings, advice, rewrites and drills. Case-specific advice should reflect the actual record; flag questionable criteria as unclear. Accept equivalent safe clinical approaches and respect the ${modality.toLowerCase()} modality. Distinguish elicited vs volunteered information, reported symptoms vs examination findings, offers vs completed actions, and assent vs genuine understanding. Credit later corrections. Never penalise lost/interrupted audio.
 Return JSON:
 {
   "globalJudgement": "pass|bare_pass|bare_fail|fail",
@@ -25929,7 +26023,7 @@ Return JSON:
     "firstManagementTurn": <int turn number where GP first begins explaining working impression or management plan, or null if never reached>,
     "totalTurns": ${transcript.length},
     "percentBeforeManagement": <int 0-100>,
-    "squeezedEnding": <boolean true if percentBeforeManagement > 55 or management was rushed>
+    "squeezedEnding": <boolean true if a rushed ending visibly compromised management, follow-up or safety-netting>
   },
   "preReadNotesUsed": <boolean true if GP anchored on prior notes/results/meds naturally instead of ignoring or re-asking known facts>,
   "missedPreReadItems": ["<0-3 specific pre-read record items ignored, or []>"],
@@ -25950,7 +26044,7 @@ Rules:
 - safetyId is null unless a specific consequential safety gap (missed red flags, unsafe prescribing/dosing, missed urgent/specialist referral, missing critical safety-netting) is supported by a partial or absent criterion with a GP turn. Whenever safetyId is set, also explain the essential safety action in safetyCap.
 - Provide 1 to 3 targeted rewrites (0 if fewer than 2 GP turns) citing real GP turn numbers where sharper phrasing, clearer structure, signposting, shared decision-making, or tighter safety-netting would gain clear marks.
 - For each concern, identify the observed action or missed cue, cite the turn when available, and describe its consequence for this patient. Ground the strength in a specific successful behaviour. Give one next-case drill with a trigger, a response the trainee can rehearse aloud, and an observable success check. Use priorPractice only to tailor that drill or to acknowledge demonstrated improvement on a repeat. Grade this encounter on its own evidence. Label ambiguous or interrupted evidence as unclear. Assess time management from the effect on the agreed plan.
-- Make each domain's doneWell, missing, and improve concrete, UK NICE/CKS-aligned, and directly grounded in what was said or missed. Evaluate specifically against the SCA Master Handbook method: (a) whether the GP anchored on pre-read notes, followed consequential cues with focused single-purpose questions (One Breath, One Question), requested targeted remote observations where relevant, and triggered STOP-CLARIFY-DECIDE on red flags; (b) whether the GP crossed into management by ~50-55% of the consultation, explicitly named their Decision Hinge (working impression, remaining danger/uncertainty, urgency), offered Plan A + why, uncovered the patient's real barrier, and adapted safely; and (c) whether the proportionate active subset of the 8-point completion loop (today, owner, when, results, interim, follow-up, failure plan, safety net) was operationally closed.`,
+- Make each domain's doneWell, missing, and improve concrete, UK NICE/CKS-aligned, and directly grounded in what was said or missed. Evaluate specifically against the SCA Master Handbook method: (a) whether the GP anchored on pre-read notes, followed consequential cues with focused single-purpose questions (One Breath, One Question), requested targeted remote observations where relevant, and triggered STOP-CLARIFY-DECIDE on red flags; (b) whether the GP left adequate time for management, explicitly named their Decision Hinge (working impression, remaining danger/uncertainty, urgency), offered Plan A + why, uncovered the patient's real barrier, and adapted safely; and (c) whether the proportionate active subset of the 8-point completion loop (today, owner, when, results, interim, follow-up, failure plan, safety net) was operationally closed.`,
     input: JSON.stringify({ modality, durationSec, totalTurns: transcript.length, record: c.brief, actor: c.actor, ...schedule, transcript, priorPractice })
   };
 }
@@ -26075,7 +26169,7 @@ function detailedFeedback(r, s, c) {
     firstManagementTurn: rawFirstMgmt,
     totalTurns,
     percentBeforeManagement: pctBefore,
-    squeezedEnding: r.pacingAudit?.squeezedEnding === true || pctBefore !== null && pctBefore > 58
+    squeezedEnding: r.pacingAudit?.squeezedEnding === true
   };
   out.preReadNotesUsed = typeof r.preReadNotesUsed === "boolean" ? r.preReadNotesUsed : null;
   out.missedPreReadItems = proseList(r.missedPreReadItems, 4);
@@ -26512,13 +26606,13 @@ var HANDBOOK_SUMMARY = {
   phases: [
     { name: "PRIME (3-min pre-read)", aim: "Scan notes, meds, results, context. Set mental whiteboard: LIKELY PROBLEM | MUST NOT MISS | MANAGEMENT TRAP | PATIENT BARRIER + hinge hypothesis." },
     { name: "1. PATIENT", aim: 'Hear 5 questions: what happened, why now, functional/social impact ("What is this stopping you doing?", "Who is important in your life?"), what they fear, what they hope for. Use East-and-Back on cues; one breath, one question.' },
-    { name: "2. DOCTOR", aim: "Every question passes the Utility Test (changes diagnosis, urgency, prescribing, management, or understanding). Gather baseline for 2-2.5 min before results/bad news (One-Rebuttal Rule if pushed twice)." },
+    { name: "2. DOCTOR", aim: "Every question passes the Utility Test (changes diagnosis, urgency, prescribing, management, or understanding). Establish relevant context and disclose results responsively, with timing guided by the patient and the situation." },
     { name: "3. HINGE", aim: 'Weather Analogy: likely diagnosis ("it is raining") -> serious differentials excluded & why ("no snow because...") -> uncertainty -> urgency (Emergency / Urgent today / Expedited / Routine).' },
     { name: "4. SHARE", aim: 'Own recommendation ("My recommendation is X because Y", never abdicate "What would you like to do?" or dump a Sweet Shop menu). Defer physical exam politely while managing TODAY (never punt management to a F2F/home visit). Use "Usually... However..." bridging on lifestyle clashes.' },
     { name: "5. COMPLETE", aim: "Proportionate active subset of 8-point loop: TODAY, OWNER, WHEN, RESULTS, INTERIM, FOLLOW-UP, FAILURE PLAN, SAFETY NET (specific, empowering; never terrifying 999 for minor issues)." }
   ],
   pathways: {
-    result: "BASELINE (2-2.5 min: why test done, symptoms, expectation; One-Rebuttal Rule) -> REACTION -> MEANING -> TARGETED ASSESSMENT -> ANALYSIS -> ACTION (procedural hope) -> READDRESS CONCERN",
+    result: "RELEVANT CONTEXT AND TIMELY DISCLOSURE -> REACTION -> MEANING -> TARGETED ASSESSMENT -> ANALYSIS -> ACTION (procedural hope) -> READDRESS CONCERN",
     request: "REQUEST -> WHY -> RISK -> PROFESSIONAL VIEW -> USEFUL ALTERNATIVE -> CONTINGENCY",
     thirdParty: 'CONSENT CHECK ("Does X know you are calling?") -> ACTIVE LISTENING (even without consent) -> REFOCUS (avoid carer over-management trap) -> DOUBLE-ICE (caller + patient)'
   },
@@ -26596,9 +26690,9 @@ GOVERNING CONSULTATION METHOD (SCA MASTER HANDBOOK):
 - Priorities: SAFETY -> RESPONSIVENESS -> MANAGEMENT -> COMPLEXITY -> FLUENCY -> STAMINA.
 - PRIME (3-min mental whiteboard): LIKELY PROBLEM | MUST NOT MISS | MANAGEMENT TRAP | PATIENT BARRIER + hinge hypothesis, strictly from doctor-visible facts.
 - PATIENT'S PART: Hear the 5 patient questions (what happened, why now, functional/social/occupational impact, what they fear, what they hope for). Use "East-and-Back" on cues (explore cue -> acknowledge -> return cleanly); natural contextual ICE (NEVER formulaic "ideas, concerns, expectations" trios).
-- DOCTOR'S PART: Every question passes the Utility Test (will this change diagnosis, urgency, prescribing, or management?). SAFETY OVERRIDE: consequential positive finding -> STOP -> CLARIFY -> DECIDE. On results or breaking-bad-news stations, spend ~2-2.5 min gathering baseline before revealing, apply the One-Rebuttal Rule (ask once; if pushed a second time, share immediately), address the "elephant" directly, and leave procedural hope.
+- DOCTOR'S PART: Every question passes the Utility Test (will this change diagnosis, urgency, prescribing, or management?). SAFETY OVERRIDE: consequential positive finding -> STOP -> CLARIFY -> DECIDE. On results or breaking-bad-news stations, establish the relevant context and disclose results at a pace suited to the patient and urgency. Respond directly to requests and explain the next steps.
 - HINGE / DECISION: Weather Analogy \u2014 explicitly state working diagnosis AND explain which serious differentials are ruled out and why, remaining uncertainty, and urgency (Emergency / Urgent today / Expedited / Routine).
-- SHARED PLAN: Own a risk-calibrated recommendation ("My recommendation would be X because of Y..." \u2014 NEVER abdicate with "What would you like to do?", dump an unexplained "Sweet Shop" list, or issue dictatorial "I am going to..." orders). On lifestyle conflicts use "Usually... However..." bridging. NEVER negotiate a same-day face-to-face exam or home visit as a substitute for acting today (defer any physical exam briefly and deliver a safe management plan today). Use named tests with indications (never "some bloods"), Impact Linking to social context, and self-referral rationale + follow-up when appropriate. On proxy/colleague calls, check patient consent/awareness, apply Double-ICE, and avoid the Carer Over-Management Trap (acknowledge + signpost briefly, then refocus on the patient).
+- SHARED PLAN: Own a risk-calibrated recommendation ("My recommendation would be X because of Y..." \u2014 NEVER abdicate with "What would you like to do?", dump an unexplained "Sweet Shop" list, or issue dictatorial "I am going to..." orders). On lifestyle conflicts use "Usually... However..." bridging. Arrange urgent or same-day in-person assessment when indicated, with an explicit immediate plan and practical safety-net. Use named tests with indications (never "some bloods"), Impact Linking to social context, and self-referral rationale + follow-up when appropriate. On proxy/colleague calls, check patient consent/awareness, apply Double-ICE, and avoid the Carer Over-Management Trap (acknowledge + signpost briefly, then refocus on the patient).
 - COMPLETE (Proportionate 8-point loop): Classify which of TODAY, OWNER, WHEN, RESULTS, INTERIM, FOLLOW-UP, FAILURE PLAN, SAFETY NET are active vs not applicable for this case in Producer Notes, and close ONLY the proportionate active subset (typically 3-5 points on a standard station; all 8 only on high-risk, frail, urgent, or multi-step cases) with realistic, empowering safety-netting (never terrifying "999" templates for minor symptoms, never patronising "Bless you", never bluffing).
 - PRE-READ NOTES & VIRTUAL EXAM: In Part B, [DOCTOR] MUST anchor naturally on existing pre-read notes/medications/results ("I can see you had bloods done last week showing...") rather than re-asking known facts, and where relevant request targeted remote/virtual examination findings or observations (e.g., home BP, visual check on video) instead of vague or scattergun lists.
 - COMPLEXITY & PERSONALISATION TEST: Identify the active layer (Medication, Comorbidity, Uncertainty, Psychological, Social/occupational, Vulnerability, Systems) and show what changed because it was THIS person.
@@ -27154,8 +27248,8 @@ function buildForensicAutopsyPrompt({
   const instructions = `You are a senior UK MRCGP SCA examiner and consultation micro-analyst conducting a ruthless, deeply constructive turn-by-turn FORENSIC AUTOPSY of a GP trainee's completed consultation.
 
 GOAL:
-Give the trainee microscopic, actionable precision benchmarked to the official RCGP SCA standard (newly qualified, independent UK GP across Data Gathering & Diagnosis, weighted Clinical Management & Medical Complexity, and Relating to Others \u2014 using "Climbing the Ladder" global judgement rather than tick-box scoring, flagging RCGP diagnostic feedback themes such as same-day F2F/home-visit management deferral, missing Weather Analogy differential exclusion, abdication/"Sweet Shop" option lists or dictatorial commands, breaking-bad-news 2\u20132.5 min/One-Rebuttal failures, third-party consent/Double-ICE/Carer Over-Management errors, formulaic ICE, missed psychosocial/occupation impact, and Examiner Hate List habits like "Bless you", terrifying 999 safety nets on minor symptoms, or bluffing) across FOUR lenses simultaneously:
-1. Chronological phase-by-phase autopsy (Opening -> History, Impact & Cues -> Weather Analogy & Red Flags -> Calibrated Recommendation, Barriers & "Usually... However..." Shared Plan -> Proportionate 8-Point Completion & Realistic Safety-Netting) showing where minutes went and whether the 6\u20137 minute pivot was reached (noting breaking-bad-news/results stations require ~2\u20132.5 min baseline + the One-Rebuttal Rule + procedural hope, and proxy calls require consent check + Double-ICE + refocusing away from carer burnout).
+Give the trainee microscopic, actionable precision benchmarked to the official RCGP SCA standard (newly qualified, independent UK GP across Data Gathering & Diagnosis, weighted Clinical Management & Medical Complexity, and Relating to Others \u2014 using "Climbing the Ladder" global judgement rather than tick-box scoring, flagging RCGP diagnostic feedback themes such as the appropriateness of escalation, its urgency and the immediate plan, missing Weather Analogy differential exclusion, abdication/"Sweet Shop" option lists or dictatorial commands, delayed, insensitive or poorly explained results disclosure, third-party consent/Double-ICE/Carer Over-Management errors, formulaic ICE, missed psychosocial/occupation impact, and Examiner Hate List habits like "Bless you", terrifying 999 safety nets on minor symptoms, or bluffing) across FOUR lenses simultaneously:
+1. Chronological phase-by-phase autopsy (Opening -> History, Impact & Cues -> Weather Analogy & Red Flags -> Calibrated Recommendation, Barriers & "Usually... However..." Shared Plan -> Proportionate 8-Point Completion & Realistic Safety-Netting) showing where minutes went and whether the GP left enough time for management and a clear close, taking account of the needs of results or proxy consultations.
 2. Exact line-by-line wording & UK English surgery (stacked questions, clunky transitions, generic empathy/fillers, Hate-List habits like "Bless you" / abdication "What would you like to do?" / command "I am going to...", medical jargon, monologues).
 3. Clinical reasoning & safety microscope (missed red flags, STOP-CLARIFY-DECIDE failures, same-day F2F/home-visit management deferral, unasked differentials, vague test ordering vs named investigations + indications, prescribing/dosing precision, disproportionate 999 or incomplete 8-point closing).
 4. Missed patient cues replay (exact verbatim sentences the patient said that the GP walked past or under-explored).
@@ -27294,7 +27388,7 @@ CONCEPT \u2014 HYPER-PERSONALISED FORENSIC BREAKDOWN FIRST, THEN YOUR COMPLETE U
    - VARIED ACTIVE-RECALL "PAUSE & SAY IT" BEATS (TOP 3 MISTAKES): For the 3 highest-severity mistakes in Chapter 2, immediately after [${patientVoiceTag}] speaks the cue, have [HOST_1] or [HOST_2] (alternate hosts!) give a UNIQUE, clinically specific 1-sentence cue tailored to THAT exact moment (NEVER repeat the same generic sentence twice! e.g. Beat 1: "[HOST_1] Your turn, Iroshan \u2014 how would you gently explore that fear of doing something impulsive?" | Beat 2: "[HOST_2] Take a breath \u2014 stop him driving his van clearly and kindly in one crisp line." | Beat 3: "[HOST_1] Before Dr Orus steps in, try your own one-sentence escalation to the crisis team."), insert [PAUSE: 2.5s] on its own line, and THEN have [DOCTOR] deliver the clean upgraded line!
 2. SECOND (Chapter 3): Run a COMPLETE, uninterrupted, <12-minute UPGRADED CONSULTATION ([DOCTOR] + [${patientVoiceTag}], ~1,000-1,250 words) \u2014 "LIKE IROSHAN, ON HIS BEST DAY".
    - GENUINE PERSONAL STYLE PRESERVATION: Weave 2 to 3 of Iroshan's ACTUAL winning lines from "keepDoing" (verbatim or lightly polished) directly into Chapter 3, and have the host point this out in the Chapter 2 handoff ("Listen for your own Turn 5 reflection and your Turn 74 teach-back woven right into the upgraded call.").
-   - OPTIMAL STRUCTURE & REALISTIC SAFETY: Include a brief natural opening (greeting + confirming name/privacy/location), anchor cleanly to the Master Handbook spine (PATIENT'S PART with East-and-Back cue handling -> DOCTOR'S PART with Question Utility Test & 2-2.5 min baseline/One-Rebuttal on results -> Weather Analogy stating likely diagnosis AND ruled-out dangerous differentials -> owned calibrated recommendation + "Usually... However..." bridging without abdication, "Sweet Shop" menu, or punting today's management to a same-day F2F exam -> proportionate 8-POINT COMPLETION LOOP with realistic non-terrifying safety-netting, STOP -> CLARIFY -> DECIDE), enforce strict ONE BREATH, ONE QUESTION (NEVER glue two distinct clinical questions together with 'and' or 'or' \u2014 split them into separate turns!), use Consent Check + Double-ICE + Carer Refocus on proxy calls, never say "Bless you" or bluff, confirm exact address & callback number before any 999 ambulance call, and keep all patient disclosures 100% faithful to the source actor brief.
+   - OPTIMAL STRUCTURE & REALISTIC SAFETY: Include a brief natural opening (greeting + confirming name/privacy/location), anchor cleanly to the Master Handbook spine (PATIENT'S PART with East-and-Back cue handling -> DOCTOR'S PART with focused questions and responsive, timely result disclosure -> Weather Analogy stating likely diagnosis AND ruled-out dangerous differentials -> owned calibrated recommendation + "Usually... However..." bridging without abdication, "Sweet Shop" menu, and with an immediate plan when same-day assessment is appropriate -> proportionate 8-POINT COMPLETION LOOP with realistic non-terrifying safety-netting, STOP -> CLARIFY -> DECIDE), enforce strict ONE BREATH, ONE QUESTION (NEVER glue two distinct clinical questions together with 'and' or 'or' \u2014 split them into separate turns!), use Consent Check + Double-ICE + Carer Refocus on proxy calls, never say "Bless you" or bluff, confirm exact address & callback number before any 999 ambulance call, and keep all patient disclosures 100% faithful to the source actor brief.
 3. THIRD (Chapter 4): Deliver the targeted plain-English UK NICE/CKS/BNF clinical pearls for this attempt's gaps, ALWAYS include at least 1 live voiced 'What If?' stress-test ([HOST] setup -> [${patientVoiceTag}] twist -> [DOCTOR] gold-standard response), and finish with an encouraging, concrete Top 3 next-call action plan addressed to Iroshan.
 
 EXACT 4-CHAPTER STRUCTURE (place each # CHAPTER: header on its own line WITHOUT a leading number or bullet, separated by [PAUSE: 1.2s]):
@@ -29991,7 +30085,36 @@ function sessionElapsedSec(s) {
   const rem = s.stage === "paused" ? s.remaining ?? dur : s.deadline ? Math.max(0, s.deadline - Date.now()) : s.remaining ?? dur;
   return Math.max(0, Math.round((dur - rem) / 1e3));
 }
-function visible(s) {
+const correctedHypertensionAttempt = "46736ec3-0b6f-4549-b73b-994034ddbe9c";
+const withdrawnEpisode = "upg-472-e94437";
+const hypertensionTeachingNote = "The brief records a normal urine dip and U&Es. It provides no urine albumin:creatinine ratio (ACR) result. Check whether an ACR is already documented and agree a practical collection plan if it is needed.";
+function studyReport(session) {
+  const report = session?.report;
+  if (session?.id !== correctedHypertensionAttempt || !report?.drill?.includes("urine ACR/dip")) return report;
+  const example = "The hospital urine dip and kidney blood tests were reassuring. I’ll check whether the separate urine protein test was done. If it wasn’t, let’s work out an easy way for you to get the sample to us.";
+  return {
+    ...report,
+    correction: hypertensionTeachingNote,
+    opportunity: "At turn 60, distinguish the recorded urine dip from the separate urine ACR. Agree a sample plan around the patient’s housing and access barriers if the ACR is outstanding.",
+    example,
+    drill: "Before discussing tests, name each completed test and its result, then name what remains unconfirmed. At the close, check the patient can explain how and where to provide any outstanding sample.",
+    missedPreReadItems: (report.missedPreReadItems || []).filter(item => !item.toLowerCase().includes("urine dipstick")),
+    rewrites: report.rewrites.map(row => row.turn === 60 ? {
+      ...row,
+      better: example,
+      why: "Keeps the recent results in view while checking whether the separate urine ACR was done."
+    } : row),
+    domains: {
+      ...report.domains,
+      d2: {
+        ...report.domains.d2,
+        missing: ["The discussion did not distinguish the documented dipstick from the urine ACR or confirm whether an ACR result was available."],
+        improve: [hypertensionTeachingNote]
+      }
+    }
+  };
+}
+function visible(s, episodeBySession = {}) {
   if (!s) return null;
   const c = lookup(s);
   const p = matchStudyPlan(c.file);
@@ -30005,7 +30128,10 @@ function visible(s) {
   }
   return {
     id: s.id,
-    number: s.number,
+    number: c.number ?? s.number,
+    originalNumber: s.number,
+    estimate: estimateAttemptGbp(s),
+    audioCorrection: s.id === correctedHypertensionAttempt && !episodeBySession[s.id]?.hasAudio,
     file: s.file,
     modality: s.modality || c.modality || (c.telephone ? "telephone" : "video"),
     brief: c.brief,
@@ -30026,8 +30152,8 @@ function visible(s) {
     dispatchTimes: (s.voiceEvents || []).filter((e) => e.event === "model-dispatch").map((e) => e.ms),
     lastVoiceTurnId: Math.max(0, ...s.turns.map((t) => t.turnId || 0), ...(s.voiceEvents || []).map((e) => e.turnId || 0), ...(s.turnTimings || []).map((t) => t.turnId || 0)),
     turns: s.turns.map((t) => ({ ...t, text: formatTurnText(t) })),
-    report: s.report,
-    feedbackDomains: coachingDomains(s.report),
+    report: studyReport(s),
+    feedbackDomains: coachingDomains(studyReport(s)),
     caseReview,
     cribSheet: s.stage === "ended" ? loadCribSheet(s.file) : null,
     usage: s.usage || null,
@@ -30118,6 +30244,15 @@ function arrangeBest100(catalog, sessions, assessed) {
     }
   });
 }
+function estimateAttemptGbp(session) {
+  const usd = session.usage?.usd ?? session.usage?.costUsd;
+  const measured = Number.isFinite(usd) && usd >= 0;
+  const minutes = session.ended && session.started
+    ? Math.max(1, Math.min(14, (session.ended - session.started) / 6e4))
+    : Math.max(1, Math.min(12, (session.turns?.length || 8) * 0.22));
+  const call = measured ? usd * 0.79 : session.voiceEngine === "local" ? 0 : minutes * 0.018;
+  return { gbp: Number((call + (session.report ? 0.01 : 0)).toFixed(2)), measured };
+}
 function state2() {
   const s = current();
   check(s);
@@ -30154,6 +30289,7 @@ function state2() {
     };
   };
   const allCatalog = bank.filter((c) => c.playable).map(mapItem);
+  const catalogNumbers = new Map(allCatalog.map(c => [c.file, c.number]));
   arrangeBest100(allCatalog, db.sessions, latestByFile);
   const episodeByFile = buildEpisodeByFileIndex();
   const episodeBySession = buildEpisodeBySessionIndex();
@@ -30237,13 +30373,10 @@ function state2() {
     protectPlayback: db.protectPlayback === true,
     notice: notice || void 0,
     reportJob: reportJob && reportJob.sessionId === s?.id ? reportJob : null,
-    current: visible(s),
+    current: visible(s, episodeBySession),
     recurringStatements: topRecurringStatements(db.sessions, { limit: 3, window: 12 }),
     history: db.sessions.filter((x) => x.stage === "ended").slice().reverse().map((x) => {
-      const estMins = x.ended && x.started ? Math.max(1, Math.min(14, (x.ended - x.started) / 6e4)) : Math.max(1, Math.min(12, (x.turns?.length || 8) * 0.22));
-      const callCost = x.usage?.costUsd ? Number((x.usage.costUsd * 0.79).toFixed(3)) : x.voiceEngine === "local" ? 0 : Number((estMins * 0.018).toFixed(2));
-      const debriefCost = x.report ? 0.01 : 0;
-      return { id: x.id, number: x.number, file: x.file, modality: x.modality || (lookup(x)?.telephone ? "telephone" : "video"), created: x.created, drill: x.report?.drill, safety: !!(x.report?.safetyId || x.report?.safetyCap), repeat: repeatDecision(x.report) === true, bands: x.report?.bands || null, overallBand: x.report?.overallBand || null, hasDebrief: x.report?.version === 4, hasDoctorTurns: Array.isArray(x.turns) && x.turns.some((t) => t.role === "doctor"), turnCount: (x.turns || []).length, estCostGbp: Number((callCost + debriefCost).toFixed(2)), topic: x.file.replace(/_/g, " ").replace(/\.md$/, "") };
+      return { id: x.id, number: catalogNumbers.get(x.file) ?? x.number, originalNumber: x.number, file: x.file, modality: x.modality || (lookup(x)?.telephone ? "telephone" : "video"), created: x.created, drill: studyReport(x)?.drill, safety: !!(x.report?.safetyId || x.report?.safetyCap), repeat: repeatDecision(x.report) === true, bands: x.report?.bands || null, overallBand: x.report?.overallBand || null, hasDebrief: x.report?.version === 4, hasDoctorTurns: Array.isArray(x.turns) && x.turns.some((t) => t.role === "doctor"), turnCount: (x.turns || []).length, estCostGbp: estimateAttemptGbp(x).gbp, topic: x.file.replace(/_/g, " ").replace(/\.md$/, "") };
     })
   };
 }
@@ -30788,14 +30921,15 @@ async function generateTutorReply(s, userText, mode) {
     schedText = (sched.criteria || []).map((k) => `[D${k.domain}] ${k.text}`).join("\n");
   } catch {
   }
-  const reportSummary = s.report ? JSON.stringify({
-    overallBand: s.report.overallBand || null,
-    bands: s.report.bands || null,
-    safetyCap: s.report.safetyCap || null,
-    strength: s.report.strength,
-    opportunity: s.report.opportunity,
-    drill: s.report.drill,
-    domains: coachingDomains(s.report)
+  const report = studyReport(s);
+  const reportSummary = report ? JSON.stringify({
+    overallBand: report.overallBand || null,
+    bands: report.bands || null,
+    safetyCap: report.safetyCap || null,
+    strength: report.strength,
+    opportunity: report.opportunity,
+    drill: report.drill,
+    domains: coachingDomains(report)
   }) : "Debrief not generated yet.";
   const modeRules = mode === "drill" ? [
     "MODE: TARGETED VOICE IMPROVEMENT DRILL.",
@@ -31868,7 +32002,7 @@ function listEpisodes() {
   if (!import_node_fs5.default.existsSync(episodeItemsDir)) return [];
   const rows = [];
   for (const ent of import_node_fs5.default.readdirSync(episodeItemsDir, { withFileTypes: true })) {
-    if (!ent.isDirectory()) continue;
+    if (!ent.isDirectory() || ent.name === withdrawnEpisode) continue;
     const meta = readEpisodeMeta(ent.name);
     if (meta) rows.push(meta);
   }
@@ -31917,6 +32051,7 @@ function buildEpisodeBySessionIndex() {
 }
 function getEpisodeDetail(id) {
   const clean = validEpisodeId(id);
+  if (clean === withdrawnEpisode) throw Error("This audio was withdrawn after a clinical correction. Generate a replacement from the attempt.");
   const meta = readEpisodeMeta(clean);
   if (!meta) return null;
   const dir = episodeDir(clean);
@@ -31986,6 +32121,9 @@ function emitEpisodeUpdate(extra = {}) {
   broadcast("episode-update", { ...extra, queue: episodeQueueSnapshot() });
 }
 async function callEpisodeAI(prompt, providerPref, signal, opts = {}) {
+  if (typeof prompt?.instructions === "string") {
+    prompt = { ...prompt, instructions: prompt.instructions + "\nBefore calling a test redundant, use the exact named test and result in the case material. A normal urine dip does not establish a normal urine ACR. Flag gaps in the record and avoid teaching an omission based on an assumption." };
+  }
   const keys = getApiKeys();
   const prov = providerPref === "auto" ? keys.hasVertex ? "vertex" : account?.sharing && db.creditCheck && modelList.length ? "chatgpt" : keys.openai ? "openai" : keys.gemini ? "gemini" : "" : providerPref;
   if (prov === "vertex") {
@@ -32082,7 +32220,7 @@ async function runEpisodeScriptGen({ caseFile = null, rawCaseText = "", mode = "
   }
 }
 async function ensureSessionDebrief(s, signal = null) {
-  if (s.report && s.report.version === 4) return s.report;
+  if (s.report && s.report.version === 4) return studyReport(s);
   if (!s.turns?.some((t) => t.role === "doctor")) throw Error("This consultation has no doctor turns to debrief.");
   const keys = getApiKeys();
   const prov = activeDebriefProvider();
@@ -32586,12 +32724,27 @@ async function processEpisodeQueue() {
     emitEpisodeUpdate({ type: "queue-idle" });
   }
 }
+function mediaByteRange(header, size) {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header);
+  if (!match || !size || (!match[1] && !match[2])) return null;
+  if (!match[1]) {
+    const suffix = Number(match[2]);
+    return suffix > 0 ? { start: Math.max(0, size - suffix), end: size - 1 } : null;
+  }
+  const start = Number(match[1]);
+  const end = match[2] ? Math.min(size - 1, Number(match[2])) : size - 1;
+  return start <= end ? { start, end } : null;
+}
 function serveEpisodeFile(req, res, id, kind, download) {
   let cleanId;
   try {
     cleanId = validEpisodeId(id);
   } catch {
     res.writeHead(404).end();
+    return;
+  }
+  if (cleanId === withdrawnEpisode) {
+    res.writeHead(410).end();
     return;
   }
   const dir = episodeDir(cleanId);
@@ -32621,17 +32774,12 @@ function serveEpisodeFile(req, res, id, kind, download) {
   }
   const range = req.headers.range;
   if (range && (kind === "m4b" || kind === "mp3")) {
-    const m = /^bytes=(\d*)-(\d*)$/.exec(range);
-    if (!m) {
+    const span = mediaByteRange(range, stat.size);
+    if (!span) {
       res.writeHead(416, { "Content-Range": `bytes */${stat.size}` }).end();
       return;
     }
-    const start2 = m[1] ? Number(m[1]) : 0;
-    const end = m[2] ? Math.min(stat.size - 1, Number(m[2])) : stat.size - 1;
-    if (start2 > end || start2 >= stat.size) {
-      res.writeHead(416, { "Content-Range": `bytes */${stat.size}` }).end();
-      return;
-    }
+    const { start: start2, end } = span;
     res.writeHead(206, { ...headers, "Content-Range": `bytes ${start2}-${end}/${stat.size}`, "Content-Length": end - start2 + 1 });
     if (req.method === "HEAD") {
       res.end();
@@ -32685,17 +32833,12 @@ function serveAudio(req, res, sid, download) {
   if (download) headers["Content-Disposition"] = `attachment; filename="${import_node_path7.default.basename(mp3).replace(/"/g, "")}"`;
   const range = req.headers.range;
   if (range) {
-    const m = /^bytes=(\d*)-(\d*)$/.exec(range);
-    if (!m) {
+    const span = mediaByteRange(range, stat.size);
+    if (!span) {
       res.writeHead(416, { "Content-Range": `bytes */${stat.size}` }).end();
       return;
     }
-    const start2 = m[1] ? Number(m[1]) : 0;
-    const end = m[2] ? Math.min(stat.size - 1, Number(m[2])) : stat.size - 1;
-    if (start2 > end || start2 >= stat.size) {
-      res.writeHead(416, { "Content-Range": `bytes */${stat.size}` }).end();
-      return;
-    }
+    const { start: start2, end } = span;
     res.writeHead(206, { ...headers, "Content-Range": `bytes ${start2}-${end}/${stat.size}`, "Content-Length": end - start2 + 1 });
     import_node_fs5.default.createReadStream(mp3, { start: start2, end }).pipe(res);
   } else {
