@@ -326,7 +326,10 @@ function showTab(name,opts={}){
   document.title=`SCA Studio · ${titles[name]||'Practice'}`;
   if(!opts.fromRoute)syncUrl(opts.url||buildTabUrl(name),!!opts.replace);
   if(name==='library')renderLibrary();
-  if(name==='history')renderHistory();
+  if(name==='history'){
+    $('histSearch').value=historyQuery;
+    renderHistory();
+  }
   if(name==='episodes')window.studioEpisodes?.onOpen();
   if(name==='practice'&&micStoppedByTab&&state?.current?.stage==='live'&&!mic){
     micStoppedByTab=false;
@@ -1351,7 +1354,7 @@ function renderHistory(){
     extra.append(expMeta);
     prog.append(extra);
   }
-  const q=($('histSearch')?.value||'').trim().toLowerCase();
+  const q=historyQuery.trim().toLowerCase();
   const safetyOnly=!!$('safetyonly')?.checked;
   const rows=hist.filter(h=>{
     if(safetyOnly&&!h.safety)return false;
@@ -1445,7 +1448,25 @@ document.querySelectorAll('#histChips button').forEach(b=>{
     renderHistory();
   };
 });
-if($('histSearch'))$('histSearch').oninput=renderHistory;
+let historyQuery='';
+const historySearch=$('histSearch');
+// Keep the input read-only until focused so browsers skip it during page-load autofill.
+historySearch.onfocus=()=>{
+  if(historySearch.value!==historyQuery)historySearch.value=historyQuery;
+  historySearch.readOnly=false;
+};
+historySearch.onblur=()=>{
+  historySearch.readOnly=true;
+  if(historySearch.value!==historyQuery)historySearch.value=historyQuery;
+};
+historySearch.oninput=()=>{
+  if(historySearch.readOnly||historySearch.matches(':autofill')){
+    historySearch.value=historyQuery;
+    return;
+  }
+  historyQuery=historySearch.value;
+  renderHistory();
+};
 function formatTranscriptText(s){
   const mode=s.modality==='video'?'Video':'Telephone';
   const dur=s.started&&s.ended?Math.round((s.ended-s.started)/1000):null;
