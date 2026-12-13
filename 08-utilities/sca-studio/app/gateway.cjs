@@ -24,47 +24,6 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 // studio/gateway.mjs
 var import_node_http2 = __toESM(require("node:http"), 1);
 
-// studio/core.mjs
-var UNIT_DAYS = { minute: 1 / 1440, min: 1 / 1440, hour: 1 / 24, hr: 1 / 24, day: 1, week: 7, wk: 7, month: 30, mth: 30, year: 365, yr: 365 };
-var RCGP_FEEDBACK_STATEMENTS = {
-  "1.1": "Sufficient clinical information",
-  "1.2": "Use of existing records",
-  "1.3": "Psychological and social information",
-  "1.4": "Organised enquiry",
-  "1.5": "Prioritising complex problems",
-  "1.6": "Interpreting findings",
-  "1.7": "Testing diagnostic possibilities",
-  "1.8": "Sound diagnosis and decisions",
-  "2.1": "Referral decisions",
-  "2.2": "Prescribing decisions",
-  "2.3": "Investigation choices",
-  "2.4": "Prevention and rehabilitation",
-  "2.5": "Managing clinical risk",
-  "2.6": "Impact of comorbidity",
-  "2.7": "Handling uncertainty",
-  "2.8": "Follow-up and safety-netting",
-  "2.9": "Consultation time management",
-  "3.1": "Listening and responding to cues",
-  "3.2": "Patient agenda and preferences",
-  "3.3": "Personal and cultural context",
-  "3.4": "Explanations tailored to the person",
-  "3.5": "Avoiding judgement",
-  "3.6": "Respect and sensitivity",
-  "3.7": "Taking responsibility for decisions",
-  "3.8": "Teamwork and professional roles",
-  "3.9": "Recognising and acting on safeguarding"
-};
-var RCGP_STATEMENT_CODES = Object.keys(RCGP_FEEDBACK_STATEMENTS);
-function activeConsultationMs(s) {
-  if (!s) return null;
-  if (Number.isFinite(s.durationMs) && s.durationMs > 0 && Number.isFinite(s.remaining)) {
-    return Math.max(0, s.durationMs - Math.max(0, s.remaining));
-  }
-  if (!Number.isFinite(s.started) || !Number.isFinite(s.ended)) return null;
-  const elapsed = Math.max(0, s.ended - s.started);
-  return s.durationMs > 0 ? Math.min(s.durationMs, elapsed) : elapsed;
-}
-
 // studio/usage-cost.mjs
 var unitsPerPound = 1e9;
 function usageSummary(db3, user, date) {
@@ -222,7 +181,9 @@ function setDefaults(config) {
   const valid = (p) => ["gemini-3.8-flash", "gemini-3.1-pro-preview"].includes(p?.feedback) && ["gemini-3.8-flash", "gemini-3.1-pro-preview"].includes(p.script) && ["gemini_flash", "gemini_pro", "chirp_hd"].includes(p.voice);
   requireValid(typeof config?.paused === "boolean" && ["standard", "enhanced"].includes(config.quality) && valid(config.standard) && valid(config.enhanced), "Check the quality settings.");
   const pick = ({ feedback, script, voice }) => ({ feedback, script, voice });
-  const safe = { paused: config.paused, quality: config.quality, standard: pick(config.standard), enhanced: pick(config.enhanced) };
+  const newMemberPence = config.newMemberPence === void 0 ? aiDefaults().newMemberPence ?? null : config.newMemberPence;
+  requireValid(newMemberPence === null || Number.isSafeInteger(newMemberPence) && newMemberPence >= 0 && newMemberPence <= 1e6, "Check the monthly limit.");
+  const safe = { newMemberPence, paused: config.paused, quality: config.quality, standard: pick(config.standard), enhanced: pick(config.enhanced) };
   database().prepare("INSERT OR REPLACE INTO ai_defaults VALUES(1,?)").run(JSON.stringify(safe));
 }
 function memberAI(id) {
@@ -259,9 +220,9 @@ async function authenticate(login, password) {
   requireValid(typeof password === "string" && password.length <= 256, "Invalid sign-in.");
   const name = String(login || "").trim();
   const row = database().prepare("SELECT * FROM users WHERE username=? OR email=?").get(name, name);
-  const actual = await passwordHash(password, row?.password.split(".")[0]);
+  const actual = await passwordHash(password, row?.password?.split(".")[0]);
   const current = row && db.prepare("SELECT * FROM users WHERE id=?").get(row.id);
-  requireValid(current && !current.disabled && current.password === row.password && import_node_crypto.default.timingSafeEqual(Buffer.from(actual), Buffer.from(current.password)), "Check your sign-in details or contact the administrator.");
+  requireValid(current && !current.disabled && current.password === row.password && typeof current.password === "string" && Buffer.byteLength(current.password) === Buffer.byteLength(actual) && import_node_crypto.default.timingSafeEqual(Buffer.from(actual), Buffer.from(current.password)), "Check your sign-in details or contact the administrator.");
   return current;
 }
 async function changePassword(user, current, replacement) {
@@ -299,6 +260,8 @@ async function redeem(body) {
       const owner = purpose === "owner";
       userId = owner ? "owner" : import_node_crypto.default.randomUUID();
       db.prepare("INSERT INTO users(id,username,email,password,daily,verified) VALUES(?,?,?,?,?,?)").run(userId, name, email, digest, owner ? null : 100, Number(!owner && String(token).startsWith("mail-")));
+      const cap = aiDefaults().newMemberPence;
+      if (!owner && cap != null) db.prepare("INSERT INTO member_ai VALUES(?,'default',?)").run(userId, cap);
     }
     db.prepare("DELETE FROM tokens WHERE digest=?").run(record.digest);
     return userId;
@@ -416,6 +379,7 @@ function verifyEmail(token) {
 }
 
 // studio/gateway.mjs
+var journalCounts = /* @__PURE__ */ new Map();
 process.umask(63);
 if (!root || !process.env.STUDIO_ORIGIN) throw Error("Set STUDIO_ACCOUNTS_DIR and STUDIO_ORIGIN.");
 var origin = new URL(process.env.STUDIO_ORIGIN);
@@ -553,20 +517,25 @@ function dashboard(user) {
   details.mailbox = mailbox();
   details.access = access.status();
   details.people = db2.prepare("SELECT id,username,email,plan,verified,disabled,daily FROM users ORDER BY username").all().map((person) => {
-    let completed = 0, estimated = 0;
+    let completed = 0, journalError = false;
     const journal = import_node_path2.default.join(accountDir(person.id), "practice.json");
-    if (import_node_fs2.default.existsSync(journal)) {
-      const data = JSON.parse(import_node_fs2.default.readFileSync(journal, "utf8"));
-      for (const station of data.sessions) {
-        if (station.stage !== "ended") continue;
-        completed++;
-        const cost = station.usage?.usd ?? station.usage?.costUsd;
-        const minutes = Math.max(1, Math.min(14, (activeConsultationMs(station) || 0) / 6e4));
-        estimated += Number.isFinite(cost) && cost >= 0 ? cost * 0.79 : station.voiceEngine === "local" ? 0 : minutes * 0.018;
-        if (station.report) estimated += 0.01;
-      }
+    try {
+      const stat = import_node_fs2.default.statSync(journal, { throwIfNoEntry: false, bigint: true });
+      if (stat) {
+        const version = [stat.ino, stat.mtimeNs, stat.ctimeNs, stat.size].join(":");
+        const cached = journalCounts.get(person.id);
+        if (cached?.version === version) completed = cached.completed;
+        else {
+          const data = JSON.parse(import_node_fs2.default.readFileSync(journal, "utf8"));
+          completed = data.sessions.filter((station) => station.stage === "ended").length;
+          journalCounts.set(person.id, { version, completed });
+        }
+      } else journalCounts.delete(person.id);
+    } catch {
+      journalError = true;
+      completed = null;
     }
-    return { ...usageFor(person), ai: memberAI(person.id), completed, estimated: estimated.toFixed(2), charges: usageSummary(db2, person.id, day()) };
+    return { ...usageFor(person), ai: memberAI(person.id), completed, journalError, charges: usageSummary(db2, person.id, day()) };
   });
   details.pending = db2.prepare("SELECT email,expires FROM tokens WHERE purpose='invite' AND expires>?").all(Date.now());
   details.review = db2.prepare("SELECT s.id,s.filename,s.content,u.username FROM submissions s JOIN users u ON s.author=u.id WHERE status='pending'").all();
@@ -580,7 +549,12 @@ async function accountAction(req, res, user) {
     requireValid(bytes < (user?.id === "owner" ? 524288 : 16384), "Form is too large.");
     chunks.push(chunk);
   }
-  const body = JSON.parse(Buffer.concat(chunks).toString());
+  let body;
+  try {
+    body = JSON.parse(Buffer.concat(chunks).toString());
+  } catch {
+  }
+  requireValid(body && typeof body.action === "string", "Invalid account request.");
   const action = body.action;
   if (["signin", "redeem", "forgot", "verify"].includes(action)) {
     throttle("public", 80, 6e4);
@@ -740,7 +714,16 @@ async function route(req, res) {
     if (req.method !== "POST" || !req.headers["content-type"]?.startsWith("application/json")) return result(res, {}, 415);
     return result(res, await accountAction(req, res, user));
   }
-  if (publicAssets.has(url.pathname)) return page(res, url.pathname.slice(1), publicAssets.get(url.pathname));
+  if (publicAssets.has(url.pathname)) {
+    const content = import_node_fs2.default.readFileSync(import_node_path2.default.join(__dirname, url.pathname.slice(1)));
+    const tag = '"' + import_node_crypto2.default.createHash("sha256").update(content).digest("hex") + '"';
+    res.setHeader("Cache-Control", "public, no-cache");
+    res.setHeader("ETag", tag);
+    if (req.headers["if-none-match"] === tag && req.method !== "POST") return res.writeHead(304).end();
+    res.setHeader("Content-Type", publicAssets.get(url.pathname));
+    return res.end(content);
+  }
+  if (url.pathname === "/account.html") return res.writeHead(302, { Location: "/account" + url.search }).end();
   if (url.pathname === "/account") {
     res.setHeader("Content-Security-Policy", "default-src 'self'; media-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
     return page(res, "account.html", "text/html");
@@ -755,6 +738,8 @@ async function route(req, res) {
   if (session(req)?.digest !== user.digest) return res.writeHead(401).end();
   const outgoing = import_node_http2.default.request(proxyOptions(req, port), (incoming) => {
     const headers = { ...incoming.headers, "cache-control": "private, no-store" };
+    if (incoming.headers.etag && /\.(js|css)$/.test(url.pathname)) headers["cache-control"] = "private, no-cache";
+    if (incoming.headers["content-type"]?.startsWith("text/html")) headers["content-security-policy"] = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
     delete headers.connection;
     res.writeHead(incoming.statusCode, headers);
     incoming.on("error", () => res.destroy());

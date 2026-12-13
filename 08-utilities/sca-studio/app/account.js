@@ -223,7 +223,12 @@ function deepseekPanel(){
     function meter(data){
       stats.replaceChildren(el('h3','DeepSeek usage this month'));
       if(!data.usage.length)stats.append(el('p','No recorded requests.'));
-      for(const r of data.usage)stats.append(el('p',models[r.model]+' · '+r.calls+' calls · '+r.input+' input ('+r.cached+' cached) · '+r.output+' output tokens · estimated $'+r.today.toFixed(4)+' today / $'+r.usd.toFixed(4)+' this month'));
+      for(const r of data.usage){
+        const voice=r.model.startsWith('deepseek:');
+        const label=voice?'Tutor voice · '+r.model.split(':')[1]:models[r.model];
+        const amount=voice?r.input+' characters':r.input+' input ('+r.cached+' cached) · '+r.output+' output tokens';
+        stats.append(el('p',label+' · '+r.calls+' calls · '+amount+' · estimated $'+r.today.toFixed(4)+' today / $'+r.usd.toFixed(4)+' this month'));
+      }
       if(data.lastFallback)stats.append(el('p','Last Vertex fallback this session · '+data.lastFallback));
     }
     meter(info);
@@ -346,6 +351,9 @@ function adminPage(data){
   const controls=el('form');
   policy.append(el('p','These settings apply to members only. Live consultation quality stays the same. Your own advanced settings are separate.','meta'),controls);
   const paused=select(controls,'Member AI requests',{active:'Allow new requests',paused:'Pause new requests'},data.ai.paused?'paused':'active');
+  const newCap=field(controls,'Monthly limit for new members (£)','newMemberPence','number','off',data.ai.newMemberPence==null?'':String(data.ai.newMemberPence/100));
+  Object.assign(newCap,{required:false,min:'0',max:'10000',step:'0.01',placeholder:'Unlimited'});
+  controls.append(el('p','Applies when an invitation is accepted. Existing members keep their own limits.','meta'));
   const quality=select(controls,'Default quality',{standard:'Standard',enhanced:'Enhanced'},data.ai.quality);
   function preset(key,title){
     const box=el('details');
@@ -360,21 +368,21 @@ function adminPage(data){
   const standard=preset('standard','Standard');
   const enhanced=preset('enhanced','Enhanced');
   submit(controls,'Save AI settings',async()=>{
-    await request({action:'aiDefaults',config:{paused:paused.value==='paused',quality:quality.value,standard:standard(),enhanced:enhanced()}});
+    await request({action:'aiDefaults',config:{newMemberPence:newCap.value===''?null:Math.round(Number(newCap.value)*100),paused:paused.value==='paused',quality:quality.value,standard:standard(),enhanced:enhanced()}});
     await openPage();
     message('Member AI settings saved.');
   });
   const people=card('Members and usage');
-  people.append(el('p','Daily limits count AI requests, including live connections and individual audio generation calls. Limits reset at midnight UTC. Consultation costs are estimates and exclude episode generation.','meta'));
+  people.append(el('p','Daily limits count AI requests, including live connections. Each episode render using new audio counts once. Script generation counts separately. Limits reset at midnight UTC. Cached playback is free.','meta'));
   people.append(el('p','Monthly limits use the estimated usage charge and reset on the first day of each month (UTC). Leave blank for unlimited. Requests already running can exceed the limit.','meta'));
   for(const person of data.people){
     const row=el('form','','person');
     const intro=el('div','','profile');
     intro.append(el('strong',person.username+(person.id==='owner'?' · Administrator':'')),
       el('div',person.email+(person.verified?' · Verified':' · Unverified'),'meta'),
-      el('div',person.completed+' stations · '+person.used+' requests today','meta'),
+      el('div',(person.journalError?'Station history unavailable':person.completed+' stations')+' · '+person.used+' requests today','meta'),
       el('div','Estimated usage charge · £'+person.charges.month+' this month · £'+person.charges.total+' since tracking began','meta'),
-      el('div','Consultations only · £'+person.estimated+' estimated cost across all stations','meta'));
+      el('div',person.id==='owner'?'Administrator':person.ai.monthlyPence===null?'No monthly limit':`Monthly limit £${(person.ai.monthlyPence/100).toFixed(2)} · £${Math.max(0,person.ai.monthlyPence/100-Number(person.charges.month)).toFixed(2)} remaining`,'meta'));
     row.append(intro);
     if(person.id!=='owner'){
       const plan=select(row,'Plan',{free:'Free',premium:'Premium'},person.plan);

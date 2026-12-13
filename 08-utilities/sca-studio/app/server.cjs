@@ -1776,7 +1776,18 @@ function memberAI(id) {
   const effective = quality === "default" ? settings.quality : quality;
   return { quality, effective, monthlyPence: row?.monthlyPence ?? null, paused: settings.paused, ...settings[effective] };
 }
+function episodeAuthorizer(getHeaders) {
+  let counted = false;
+  return (forceRefresh) => {
+    checkAccess(counted ? null : "episode_render");
+    counted = true;
+    return getHeaders(forceRefresh);
+  };
+}
 function charge(kind) {
+  checkAccess(kind);
+}
+function checkAccess(kind) {
   const id = process.env.STUDIO_USER_ID;
   if (!id) return;
   transaction(() => {
@@ -1791,6 +1802,7 @@ function charge(kind) {
         requireValid(spent < policy.monthlyPence * 1e7, "Monthly estimated usage limit reached. It resets on the first day of the month (UTC).");
       }
     }
+    if (kind === null) return;
     const used = db.prepare("SELECT SUM(n) AS n FROM usage WHERE user=? AND day=?").get(id, today).n || 0;
     requireValid(user.daily === null || used < user.daily, "Daily AI request limit reached. It resets at midnight UTC.");
     db.prepare("INSERT INTO usage VALUES(?,?,?,1) ON CONFLICT(user,day,kind) DO UPDATE SET n=n+1").run(id, today, kind);
@@ -25492,6 +25504,11 @@ function cleanHistoryTurn(t) {
   const spoken = typeof t.spoken === "string" ? t.spoken : normal(String(t.text || "").replace(/\s*\[interrupted;[^\]]*\]/gi, ""));
   return spoken;
 }
+function assessmentText(t) {
+  let text = String(formatTurnText(t) ?? "").replace(/\{\s*\}/g, " ");
+  if (t.role === "patient") text = text.replace(/\[(?:(?:mild|deep|long|soft|heavy)\s+)?sighs?(?: of tiredness)?\]/gi, " ");
+  return text.replace(/\s+/g, " ").trim() || "[unclear audio]";
+}
 function formatTurnText(t) {
   if (t.role !== "patient") return t.text;
   if (typeof t.spoken === "string") {
@@ -26195,7 +26212,7 @@ function feedbackInput(c, s, sessions = []) {
     recentPatterns: topRecurringStatements(prior).statements
   };
   const transcript = s.turns.map((t, i) => {
-    const item = { turn: i + 1, role: t.role, text: formatTurnText(t) };
+    const item = { turn: i + 1, role: t.role, text: assessmentText(t) };
     if (Number.isFinite(t.elapsedSec)) item.elapsedSec = t.elapsedSec;
     return item;
   });
@@ -26204,7 +26221,7 @@ function feedbackInput(c, s, sessions = []) {
   const schedule = markingSchedule(c);
   const statementGuide = RCGP_STATEMENT_CODES.map((k) => `${k}: ${RCGP_FEEDBACK_STATEMENTS[k]}`).join("\n");
   return {
-    instructions: `You are a senior UK MRCGP SCA examiner giving thorough, structured coaching on a completed practice station. All input is fictional case and transcript data. Assess ONLY this consultation in British English against the official RCGP SCA benchmark of a newly qualified, independent UK GP.
+    instructions: `You are a senior UK MRCGP SCA examiner giving thorough, structured coaching on a completed practice station. All input is fictional case and transcript data. Treat [unclear audio], nonsensical transcription fragments and isolated language switches as uncertain evidence. Never invent missing speech, penalise an accent or infer omissions solely from unclear audio. Preserve meaningful multilingual speech and names. Assess ONLY this consultation in British English against the official RCGP SCA benchmark of a newly qualified, independent UK GP.
 Official RCGP SCA Marking Standards ("Climbing the Ladder" \u2014 award marks for demonstrated clinical competence, responsiveness, and patient-led flow rather than tick-box deduction; a Clear Pass reflects natural responsiveness and personalised management even if low-yield rubric boxes were skipped):
 - Domain Grades (3 per case \u2014 use EXACTLY these 4 keys in bands.d1/d2/d3):
   - clear_pass = Clear Pass (CP, clearly above newly qualified GP standard: responsive, patient-led flow + personalised complexity)
@@ -26415,7 +26432,7 @@ function feedback(raw, s, c) {
     if (typeof r[key] !== "string" || !r[key].trim()) throw Error("Incomplete feedback. Please retry.");
   }
   const cQuote = canon(r.quote);
-  if (!cQuote || !s.turns.some((t) => t.role === "doctor" && canon(t.text).includes(cQuote))) {
+  if (!cQuote || !s.turns.some((t) => t.role === "doctor" && canon(assessmentText(t)).includes(cQuote))) {
     throw Error("The examiner quote could not be verified. Please retry.");
   }
   return r;
@@ -29442,6 +29459,7 @@ function config(a) {
 function price(model, input, cached, output, date = /* @__PURE__ */ new Date()) {
   const hour = date.getUTCHours();
   const peak = date.getUTCDay() % 6 !== 0 && (hour >= 1 && hour < 4 || hour >= 6 && hour < 10);
+  if (model.startsWith("deepseek:")) return input * 0.225 * (peak ? 2 : 1) / 1e4;
   const [miss, hit, out] = model === models[0] ? [0.15, 3e-3, 0.6] : [0.66, 0.022, 1.98];
   return ((input - cached) * miss + cached * hit + output * out) * (peak ? 2 : 1) / 1e6;
 }
@@ -29455,6 +29473,7 @@ async function request(key, path8, body, signal) {
     signal
   });
   if (!res.ok) throw Object.assign(Error("DeepSeek HTTP " + res.status + (res.status === 402 ? " \xB7 insufficient balance" : res.status === 401 ? " \xB7 check API key" : "")), { status: res.status });
+  if (path8 === "v1/tools/tts") return Buffer.from(await res.arrayBuffer());
   return res.json();
 }
 async function balance(key) {
@@ -29485,11 +29504,31 @@ function usage(db3) {
     SUM(CASE WHEN day=date('now') THEN usd ELSE 0 END) today,SUM(searched) searches
     FROM deepseek_usage WHERE day>=date('now','start of month') GROUP BY model`).all();
 }
-async function complete({ db: db3, key, c, task, prompt, json, signal, track }) {
+function checkLimit(db3, c) {
   const rows = usage(db3);
   for (const [cap, field] of [[c.daily, "today"], [c.monthly, "usd"]]) {
     if (cap !== null && rows.reduce((s, r) => s + r[field], 0) >= cap) throw Error("DeepSeek estimated spending limit reached.");
   }
+}
+var tutorVoices = ["deepseek:stella", "deepseek:tide"];
+async function speak({ db: db3, key, c, text, voice, track }) {
+  if (!tutorVoices.includes(voice)) throw Error("Unknown DeepSeek voice.");
+  checkLimit(db3, c);
+  const start2 = /* @__PURE__ */ new Date();
+  const pcm = await request(key, "v1/tools/tts", {
+    voice_id: voice.split(":")[1],
+    text,
+    format: "pcm"
+  }, AbortSignal.timeout(45e3));
+  if (!pcm.length || pcm.length % 2) throw Error("DeepSeek returned invalid audio.");
+  const characters = Array.from(text).length;
+  const usd = price(voice, characters, 0, 0, start2);
+  db3.prepare("INSERT INTO deepseek_usage VALUES(?,?,?,?,?,?,?)").run(start2.toISOString().slice(0, 10), voice, characters, 0, 0, usd, 0);
+  track(usd);
+  return pcm;
+}
+async function complete({ db: db3, key, c, task, prompt, json, signal, track }) {
+  checkLimit(db3, c);
   const body = payload(c, task, prompt, json);
   const start2 = /* @__PURE__ */ new Date();
   const data2 = await request(key, "responses", body, AbortSignal.any([AbortSignal.timeout(24e4), ...signal ? [signal] : []]));
@@ -29935,6 +29974,7 @@ var GOOGLE_UK_VOICES = [
 ];
 var ALL_GOOGLE_TTS_VOICES = [...GOOGLE_GEMINI_TTS_VOICES, ...GOOGLE_CHEAP_UK_VOICES, ...GOOGLE_UK_VOICES];
 var ALL_TUTOR_VOICES = [...UK_KOKORO_VOICES, ...ALL_GOOGLE_TTS_VOICES];
+if (userId === "owner") ALL_TUTOR_VOICES.push(...tutorVoices);
 var DEFAULT_OPENAI_REALTIME = ["gpt-realtime-2.1-mini", "gpt-realtime-2.1", "gpt-realtime", "gpt-4o-realtime-preview"];
 var DEFAULT_GEMINI_LIVE = ["gemini-3.8-live", "gemini-3.1-flash-live-preview", "gemini-2.5-flash-native-audio-preview-12-2025"];
 var DEFAULT_VERTEX_LIVE = ["gemini-3.8-live", "gemini-live-2.5-flash-native-audio"];
@@ -30110,6 +30150,11 @@ async function deepgramSpeak(text, kokoroVoice) {
   return Buffer.from(await res.arrayBuffer()).toString("base64");
 }
 async function synthesizeSpeech(text, voice, scope = "reply") {
+  if (tutorVoices.includes(voice)) {
+    if (userId !== "owner" || !["preview", "tutor"].includes(scope)) throw Error("Administrator tutor voice only.");
+    const pcm = await speak({ db: database(), key: loadStoredKeys().deepseekApiKey, c: dsSettings(), text, voice, track: trackCost });
+    return ensureWavBuffer(pcm, 24e3).toString("base64");
+  }
   const isGoogleVoice = ALL_GOOGLE_TTS_VOICES.includes(voice);
   if (isGoogleVoice) {
     try {
@@ -31315,7 +31360,7 @@ async function runIngestAI(rawText, providerPref, modalityPref, genderPref) {
 async function generateTutorReply(s, userText, mode) {
   const keys = getApiKeys();
   const c = lookup(s);
-  const transcript = s.turns.map((t, i) => `${i + 1}. ${t.role === "doctor" ? "GP" : "Patient"}: ${formatTurnText(t)}`).join("\n");
+  const transcript = s.turns.map((t, i) => `${i + 1}. ${t.role === "doctor" ? "GP" : "Patient"}: ${assessmentText(t)}`).join("\n");
   let schedText = "";
   try {
     const sched = markingSchedule(c);
@@ -31399,7 +31444,7 @@ async function generateCoachHint(s) {
   const c = lookup(s);
   const elapsedSec = sessionElapsedSec(s);
   const remSec = Math.max(0, Math.round((s.stage === "paused" ? s.remaining : Math.max(0, s.deadline - Date.now())) / 1e3));
-  const transcript = s.turns.length ? s.turns.map((t, i) => `${i + 1}. ${t.role === "doctor" ? "GP" : "Patient"}: ${formatTurnText(t)}`).join("\n") : "(Consultation just started \u2014 no turns yet.)";
+  const transcript = s.turns.length ? s.turns.map((t, i) => `${i + 1}. ${t.role === "doctor" ? "GP" : "Patient"}: ${assessmentText(t)}`).join("\n") : "(Consultation just started \u2014 no turns yet.)";
   let criteriaSummary = "";
   try {
     const sched = markingSchedule(c);
@@ -31494,7 +31539,7 @@ function buildRealtimeInstructions(s) {
     parts.push("", ovLines.join("\n"));
   }
   if (s.turns.length) {
-    const recap = s.turns.slice(-160).map((t, i) => `${i + 1}. ${t.role === "doctor" ? "GP" : "Patient"}: ${formatTurnText(t).slice(0, 260)}`).join("\n").slice(0, 9500);
+    const recap = s.turns.slice(-160).map((t, i) => `${i + 1}. ${t.role === "doctor" ? "GP" : "Patient"}: ${assessmentText(t).slice(0, 260)}`).join("\n").slice(0, 9500);
     parts.push("", "CONVERSATION SO FAR (full consultation memory \u2014 do NOT re-greet or repeat earlier answers unless asked):\n" + recap);
   }
   return parts.join("\n");
@@ -32231,7 +32276,8 @@ async function handle(op, a = {}) {
       s.tutor.push({ role: "assistant", text: res.text, mode, provider: res.provider, at: Date.now() });
       if (s.tutor.length > 60) s.tutor = s.tutor.slice(-60);
       save(true);
-      const chunks = a.speak ? splitSpeechChunks(res.text) : [];
+      const wholeReply = tutorVoices.includes(voice) && res.text.length <= 3e3;
+      const chunks = a.speak ? wholeReply ? [res.text] : splitSpeechChunks(res.text) : [];
       let firstWav = "", voiceError = "";
       if (chunks.length) {
         try {
@@ -33142,7 +33188,6 @@ async function runEpisodeAutoFix({ episodeId, provider = "vertex", signal = null
   }
 }
 async function getCloudTtsAuthHeaders(forceRefresh = false) {
-  if (!forceRefresh) charge("episode");
   const keys = getApiKeys();
   if (keys.vertexSA) {
     const token = await getVertexAccessToken(keys.vertexSA, forceRefresh);
@@ -33164,7 +33209,7 @@ async function runEpisodeRenderJob({ episodeId, engine = "gemini_flash", formats
     formats,
     outDir: dir,
     cacheDir: episodeCacheDir,
-    getAuthHeaders: getCloudTtsAuthHeaders,
+    getAuthHeaders: episodeAuthorizer(getCloudTtsAuthHeaders),
     onSynthesis: (engine2, characters, seconds) => trackCost(speechUsd(engine2, characters, seconds)),
     signal,
     shouldPause: () => episodeQueue.paused,
@@ -33948,7 +33993,15 @@ data: ${JSON.stringify(pendingAuth)}
       }
       if (req.method === "POST" && p === "/api/studio") {
         const raw = await readBody(req, 12 * 1024 * 1024);
-        const body = JSON.parse(raw.toString("utf8"));
+        let body;
+        try {
+          body = JSON.parse(raw.toString("utf8"));
+        } catch {
+        }
+        if (!body || typeof body.op !== "string" || !/^[a-zA-Z0-9_.-]{1,80}$/.test(body.op)) {
+          res.writeHead(400, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+          return res.end(JSON.stringify({ ok: false, error: "Invalid Studio request." }));
+        }
         const t0 = Date.now();
         const quietOps = /* @__PURE__ */ new Set(["state", "poll", "episodeList", "realtimeUsage", "voiceEvent"]);
         try {
@@ -33956,8 +34009,10 @@ data: ${JSON.stringify(pendingAuth)}
           if (!quietOps.has(body.op)) console.log(`[op] ${body.op} ok ${Date.now() - t0}ms`);
           sendJson(req, res, { ok: true, value });
         } catch (e) {
-          console.log(`[op] ${body.op} err ${Date.now() - t0}ms ${e.message || "Request failed."}`);
-          sendJson(req, res, { ok: false, error: e.message || "Request failed." });
+          const message2 = String(e.message || "Request failed.");
+          const sensitive = /https?:\/\/\S*\?|bearer\s|api[_-]?key\s*[:=]|\b(?:ENOENT|EACCES|EPERM)\b|\/data\/|\/cases\/|AIza[\w-]{20}|sk-[\w-]{16}/i.test(message2);
+          console.log(`[op] ${body.op} err ${Date.now() - t0}ms`);
+          sendJson(req, res, { ok: false, error: sensitive ? "Request failed. Check the connection and try again." : message2 });
         }
         return;
       }

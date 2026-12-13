@@ -83,7 +83,7 @@ function renderTutor(s){
   log.replaceChildren();
   const msgs=s?.tutor||[];
   if(!msgs.length){
-    const empty=node('p','Pick a quick prompt above, click Speak to Tutor, or ask a question below. Supports Google Cloud Chirp 3 HD UK voices (GCP credits) or local Kokoro UK voices.');
+    const empty=node('p','Pick a quick prompt above, click Speak to Tutor, or ask a question below.');
     empty.className='meta';empty.style.margin='8px 4px';
     log.append(empty);
   }else{
@@ -116,8 +116,9 @@ async function playTutorChunks(chunks,firstWav,voice){
       const audio=new Audio('data:audio/wav;base64,'+wav);
       tutorAudio=audio;
       await new Promise(resolve=>{
-        audio.onended=resolve;audio.onerror=resolve;audio.onpause=resolve;
-        audio.play().catch(()=>resolve());
+        audio.onended=resolve;audio.onpause=resolve;
+        audio.onerror=()=>{warn('Tutor audio could not be played.');resolve();};
+        audio.play().catch(()=>{warn('Tap Preview voice to allow playback.');resolve();});
       });
       if(tutorAudio===audio)tutorAudio=null;
     }
@@ -925,6 +926,19 @@ function renderExamDate(){
   const days=Math.round((Date.parse(value)-today)/86400000);
   const date=Number.isFinite(days)?new Date(value+'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'';
   const text=!date?'Practice details':days>0?date+' · '+days+(days===1?' day':' days')+' to your SCA':days===0?'Your SCA is today':'SCA · '+date;
+  const plan=(state?.allCatalog||[]).filter(c=>c.plan);
+  const left=plan.filter(c=>!c.plan.mock&&!c.plan.assessed).length;
+  const mocks=plan.filter(c=>c.plan.mock);
+  const pace=$('studyPace');
+  const tips=[];
+  if(days>0 && left){
+    const rate=left/days;
+    const target=rate>=1 ? (Math.ceil(rate*10)/10)+' per day' : Math.min(left,Math.ceil(rate*7))+' this week';
+    tips.push(left+' training '+(left===1?'station':'stations')+' left · Aim for '+target);
+  }
+  if(days>0 && days<=56 && mocks.length && !mocks.some(c=>c.done))tips.push('Set aside time for your first mock.');
+  pace.hidden=!tips.length;
+  pace.textContent=tips.join(' · ');
   $('sprintCountdown').textContent=text;
   $('sprintCountdown').setAttribute('aria-label',text+' — edit practice details');
 }
@@ -2683,7 +2697,21 @@ action('copyreview',async()=>{
 if($('openTutorBtn'))$('openTutorBtn').onclick=()=>{setWorkspaceTab('tutor');call('warm',{force:true}).catch(()=>{});};
 if($('tutorModeDiscuss'))$('tutorModeDiscuss').onclick=()=>setTutorMode('discuss');
 if($('tutorModeDrill'))$('tutorModeDrill').onclick=()=>setTutorMode('drill');
-if($('tutorVoice'))$('tutorVoice').onchange=async()=>{try{render(await call('settings',{tutorVoice:$('tutorVoice').value}));}catch(e){warn(e.message);}};
+if($('tutorVoice'))$('tutorVoice').onchange=async()=>{
+  stopTutorAudio();
+  try{render(await call('settings',{tutorVoice:$('tutorVoice').value}));}
+  catch(e){$('tutorVoice').value=state.tutorVoice;warn(e.message);}
+};
+if($('previewTutorVoice'))$('previewTutorVoice').onclick=async()=>{
+  if(tutorBusy||tutorMic)return warn('Finish speaking with the tutor first.');
+  const button=$('previewTutorVoice');
+  button.disabled=true;
+  $('tutorStatus').textContent='Preparing voice preview…';
+  try{
+    await playTutorChunks(['Let’s practise that again. What would you say to the patient next?'],null,$('tutorVoice').value);
+  }catch(e){warn(e.message);$('tutorStatus').textContent=e.message;}
+  finally{button.disabled=false;}
+};
 if($('tutorClear'))action('tutorClear',async()=>{if(!state?.current)return;stopTutorAudio();render(await call('tutorClear',{id:state.current.id}));});
 if($('tutorStopAudio'))$('tutorStopAudio').onclick=stopTutorAudio;
 document.querySelectorAll('[data-tprompt]').forEach(btn=>{

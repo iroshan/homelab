@@ -10,6 +10,14 @@
       if(res.ok)sessionChannel.postMessage('logout');
       location.replace('/account');
     };
+    if(account==='owner'){
+      const select=document.getElementById('tutorVoice');
+      const group=document.createElement('optgroup');
+      group.label='DeepSeek';
+      group.append(new Option('DeepSeek · Stella (female)','deepseek:stella'),new Option('DeepSeek · Tide (male)','deepseek:tide'));
+      select.prepend(group);
+      document.getElementById('previewTutorVoice').hidden=false;
+    }
     if(account!=='owner'){
       document.getElementById('advancedSettings').hidden=true;
       for(const id of ['epProvider','epTtsEngine','ingestProvider']){
