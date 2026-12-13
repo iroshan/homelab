@@ -379,12 +379,13 @@
     if ($('noiseReduction')) $('noiseReduction').value = st.noiseReduction || 'near_field';
     if ($('autoGreet')) $('autoGreet').checked = st.autoGreet !== false;
     $('debriefProvider').value = st.debriefProvider || 'auto';
-    const dp = st.activeDebriefProvider || 'chatgpt';
+    const dp = st.debriefProvider && st.debriefProvider !== 'auto' ? st.debriefProvider : st.activeDebriefProvider || 'chatgpt';
     const debriefPool = dp === 'vertex' ? (st.vertexTextModels || [])
       : dp === 'openai' ? (st.openaiTextModels || [])
       : dp === 'gemini' ? (st.geminiTextModels || [])
       : (st.models || []);
-    fillSelect($('debriefModel'), debriefPool, st.debriefModel || '', `Auto (${dp === 'vertex' ? 'Vertex gemini-2.5-pro' : dp === 'openai' ? 'Flagship OpenAI' : dp === 'gemini' ? 'Flagship Gemini' : 'Active model'})`);
+    const override = debriefPool.some(m => (m.slug || m) === st.debriefModel) ? st.debriefModel : '';
+    fillSelect($('debriefModel'), debriefPool, override, `Auto (${dp === 'vertex' ? 'Vertex gemini-3.8-flash' : dp === 'openai' ? 'Flagship OpenAI' : dp === 'gemini' ? 'Flagship Gemini' : 'ChatGPT plan selection'})`);
     if ($('vertexSaBadge')) $('vertexSaBadge').textContent = st.hasVertexSA ? `· ${st.vertexProjectId} (${st.vertexClientEmail})` : '· not set';
     if ($('vertexApiKeyBadge')) $('vertexApiKeyBadge').textContent = st.hasVertexApiKey ? `· ${st.vertexApiKeyHint} (${st.vertexApiKeySource})` : '· not set';
     $('openaiKeyBadge').textContent = st.hasOpenAIKey ? `· ${st.openaiKeyHint} (${st.openaiKeySource})` : '· not set';

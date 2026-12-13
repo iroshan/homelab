@@ -24424,6 +24424,7 @@ async function streamResponse(accessToken, options, signal) {
   try {
     const result = await client2.responses.create({
       model: options.model,
+      ...options.reasoning ? { reasoning: options.reasoning } : {},
       input: input.map((message2) => ({ role: message2.role, content: message2.content })),
       ...options.instructions !== void 0 ? { instructions: options.instructions } : {},
       store: false,
@@ -29423,6 +29424,13 @@ function pruneEpisodeCache(cacheDir, { maxBytes = 300 * 1024 * 1024, maxAgeMs = 
   return { removed, freedBytes };
 }
 
+// studio/plan-effort.mjs
+function planReasoning(model, task) {
+  if (model !== "gpt-6.3-astra") return {};
+  const effort = task === "forensic" ? "high" : task === "quick" ? "low" : "medium";
+  return { reasoning: { effort } };
+}
+
 // studio/server.mjs
 var here = import_node_path8.default.resolve(process.env.STUDIO_APP_DIR || __dirname);
 var userId = process.env.STUDIO_USER_ID;
@@ -30186,7 +30194,7 @@ function canStartStation() {
   if (tp === "vertex") return keys.hasVertex;
   if (tp === "openai") return !!keys.openai;
   if (tp === "gemini") return !!keys.gemini;
-  return !!(account?.sharing && db2.creditCheck && modelList.some((m) => m.slug === db2.model));
+  return !!(account?.sharing && db2.creditCheck && chatGPTModel());
 }
 function canGenerateDebrief() {
   const keys = getApiKeys();
@@ -30194,7 +30202,7 @@ function canGenerateDebrief() {
   if (dp === "vertex") return keys.hasVertex;
   if (dp === "openai") return !!keys.openai;
   if (dp === "gemini") return !!keys.gemini;
-  return !!(account?.sharing && db2.creditCheck && modelList.some((m) => m.slug === db2.model));
+  return !!(account?.sharing && db2.creditCheck && chatGPTModel());
 }
 function assetKey(file) {
   return String(file || "").replace(/[^a-zA-Z0-9._-]+/g, "_").replace(/\.md$/i, "") + ".json";
@@ -30522,6 +30530,17 @@ function estimateAttemptGbp(session) {
   const call = measured ? usd * 0.79 : session.voiceEngine === "local" ? 0 : minutes * 0.018;
   return { gbp: Number((call + (session.report ? 0.01 : 0)).toFixed(2)), measured };
 }
+function planResponse(options, task) {
+  return client.streamResponse({ ...options, ...planReasoning(options.model, task) });
+}
+function chatGPTModel() {
+  const saved = db2.chatgptModel || db2.model;
+  return modelList.find((m) => m.slug === saved)?.slug || modelList.find((m) => /sol|mini/i.test(m.slug))?.slug || modelList[0]?.slug || "";
+}
+function debriefOverride(provider) {
+  const pool = provider === "vertex" ? DEFAULT_VERTEX_TEXT : provider === "openai" ? openaiModels : provider === "gemini" ? geminiModels : modelList;
+  return pool.some((m) => (m.slug || m) === db2.debriefModel) ? db2.debriefModel : "";
+}
 function state2() {
   const s = current();
   check(s);
@@ -30565,7 +30584,6 @@ function state2() {
   const eng = voiceEngine();
   const tp = activeTextProvider();
   const dp = activeDebriefProvider();
-  const effectiveModels = tp === "vertex" ? DEFAULT_VERTEX_TEXT.map((slug) => ({ slug, displayName: slug })) : tp === "openai" ? openaiModels : tp === "gemini" ? geminiModels : modelList;
   const ready = canStartStation();
   return {
     appVersion,
@@ -30635,8 +30653,8 @@ function state2() {
     geminiKeySource: keys.geminiSource,
     deepgramKeySource: keys.deepgramSource,
     googleTtsKeySource: keys.googleTtsSource,
-    models: effectiveModels,
-    model: db2.model || (effectiveModels[0]?.slug || ""),
+    models: modelList,
+    model: chatGPTModel(),
     liveCaptions: db2.liveCaptions !== false,
     creditCheck: db2.creditCheck,
     voiceChoice: db2.voiceChoice || "auto",
@@ -30717,10 +30735,8 @@ async function accountState() {
   geminiModels = gm.text;
   geminiLiveModels = gm.live;
   modelList = account?.sharing ? await client.listModels({ signal: AbortSignal.timeout(25e3) }).catch(() => []) : [];
-  const tp = activeTextProvider();
-  const activeModels = tp === "openai" ? openaiModels : tp === "gemini" ? geminiModels : modelList;
-  if (activeModels.length && !activeModels.some((m) => m.slug === db2.model)) {
-    db2.model = (activeModels.find((m) => /sol|mini|flash/i.test(m.slug)) || activeModels[0]).slug;
+  if (!db2.chatgptModel && modelList.length) {
+    db2.chatgptModel = chatGPTModel();
     save(true);
   }
   if (!db2.realtimeModel || !openaiRealtimeModels.includes(db2.realtimeModel)) {
@@ -30989,10 +31005,14 @@ var DEBRIEF_V4_SCHEMA = {
 async function generate(s, opts, { forDebrief = false } = {}) {
   const keys = getApiKeys();
   const prov = forDebrief ? activeDebriefProvider() : activeTextProvider();
-  let model = db2.model;
+  let model = prov === "chatgpt" ? chatGPTModel() : db2.model;
+  if (prov === "openai" || prov === "gemini") {
+    const pool = prov === "openai" ? openaiModels : geminiModels;
+    if (!pool.some((m) => m.slug === model)) model = (pool.find((m) => /mini|flash/i.test(m.slug)) || pool[0])?.slug;
+  }
   if (forDebrief) {
     if (member) model = memberAI(userId).feedback;
-    else if (db2.debriefModel) model = db2.debriefModel;
+    else if (debriefOverride(prov)) model = db2.debriefModel;
     else if (prov === "vertex") model = "gemini-3.8-flash";
     else if (prov === "openai") model = (openaiModels.find((m) => /^gpt-5(\.4)?$/i.test(m.slug)) || openaiModels.find((m) => /^gpt-4\.1$/i.test(m.slug)) || openaiModels[0])?.slug || "gpt-5.4";
     else if (prov === "gemini") model = (geminiModels.find((x) => /flash/i.test(x.slug)) || geminiModels[0])?.slug || "gemini-2.5-flash";
@@ -31025,7 +31045,7 @@ async function generate(s, opts, { forDebrief = false } = {}) {
       const tuning = forDebrief ? { maxOutputTokens: 8192, json: true, responseSchema: DEBRIEF_V4_SCHEMA } : {};
       text = await geminiGenerateText(keys.gemini, model, opts, ctrl.signal, tuning);
     } else {
-      const response = await client.streamResponse({ ...opts, model, signal: ctrl.signal });
+      const response = await planResponse({ ...opts, model, signal: ctrl.signal }, forDebrief ? "feedback" : "quick");
       text = response.text;
     }
     if (ctrl.signal.aborted || current()?.id !== s.id) throw Error("Station changed.");
@@ -31144,8 +31164,8 @@ async function runIngestAI(rawText, providerPref, modalityPref, genderPref) {
   const invoke = async (prompt) => {
     if (prov === "chatgpt") {
       if (!account?.sharing || !db2.creditCheck || !modelList.length) throw Error("Connect ChatGPT and tick the allowance checkbox in Connection & audio (or choose OpenAI/Gemini API).");
-      const m = modelList.some((x) => x.slug === db2.model) ? db2.model : modelList[0].slug;
-      const r = await client.streamResponse({ ...prompt, model: m, signal: ctrl.signal });
+      const m = chatGPTModel();
+      const r = await planResponse({ ...prompt, model: m, signal: ctrl.signal }, "quick");
       return { text: r.text, provider: "chatgpt", model: m };
     }
     if (prov === "openai") {
@@ -31252,8 +31272,8 @@ ${reportSummary}`
   tutorCall = ctrl;
   try {
     if (account?.sharing && db2.creditCheck && modelList.length) {
-      const m = modelList.some((x) => x.slug === db2.model) ? db2.model : modelList[0].slug;
-      const r = await client.streamResponse({ ...prompt, model: m, signal: ctrl.signal });
+      const m = chatGPTModel();
+      const r = await planResponse({ ...prompt, model: m, signal: ctrl.signal }, "quick");
       return { text: r.text.trim(), provider: "chatgpt", model: m };
     }
     if (keys.hasVertex) {
@@ -31317,8 +31337,8 @@ Give one brief coaching nudge for right now:`
   coachCall = ctrl;
   try {
     if (prov === "chatgpt" && account?.sharing && db2.creditCheck && modelList.length) {
-      const m = modelList.some((x) => x.slug === db2.model) ? db2.model : modelList[0].slug;
-      const r = await client.streamResponse({ ...prompt, model: m, signal: ctrl.signal });
+      const m = chatGPTModel();
+      const r = await planResponse({ ...prompt, model: m, signal: ctrl.signal }, "quick");
       return r.text.trim();
     }
     if (keys.hasVertex && (prov === "vertex" || !keys.openai)) {
@@ -31627,7 +31647,10 @@ async function handle(op, a = {}) {
       if (typeof a.realtimeModel === "string" && a.realtimeModel.trim()) db2.realtimeModel = a.realtimeModel.trim();
       if (typeof a.geminiLiveModel === "string" && a.geminiLiveModel.trim()) db2.geminiLiveModel = a.geminiLiveModel.trim();
       if (typeof a.debriefModel === "string") db2.debriefModel = a.debriefModel.trim();
-      if (typeof a.model === "string" && a.model.trim()) db2.model = a.model.trim();
+      if (typeof a.model === "string" && a.model.trim()) {
+        if (!account?.sharing || !modelList.some((m) => m.slug === a.model.trim())) throw Error("Choose an available ChatGPT plan model. Refresh the connection to reload the list.");
+        db2.chatgptModel = a.model.trim();
+      }
       if (typeof a.creditCheck === "boolean") db2.creditCheck = a.creditCheck;
       if (typeof a.protectPlayback === "boolean") {
         db2.protectPlayback = a.protectPlayback;
@@ -32586,8 +32609,8 @@ async function callEpisodeAI(prompt, providerPref, signal, opts = {}) {
   }
   if (prov === "chatgpt") {
     if (!account?.sharing || !db2.creditCheck || !modelList.length) throw Error("Connect ChatGPT and enable the credit cap checkbox in Connection & audio.");
-    const m = modelList.some((x) => x.slug === db2.model) ? db2.model : modelList[0].slug;
-    const r = await client.streamResponse({ ...prompt, model: m, signal });
+    const m = chatGPTModel();
+    const r = await planResponse({ ...prompt, model: m, signal }, opts.task || "script");
     return { text: r.text, provider: "chatgpt", model: m };
   }
   if (prov === "openai") {
@@ -32668,12 +32691,12 @@ async function ensureSessionDebrief(s, signal = null) {
   if (!s.turns?.some((t) => t.role === "doctor")) throw Error("This consultation has no doctor turns to debrief.");
   const keys = getApiKeys();
   const prov = activeDebriefProvider();
-  let model = member ? memberAI(userId).feedback : db2.debriefModel || "";
+  let model = member ? memberAI(userId).feedback : debriefOverride(prov);
   if (!model) {
     if (prov === "vertex") model = "gemini-3.8-flash";
     else if (prov === "openai") model = (openaiModels.find((m) => /^gpt-5(\.4)?$/i.test(m.slug)) || openaiModels.find((m) => /^gpt-4\.1$/i.test(m.slug)) || openaiModels[0])?.slug || "gpt-5.4";
     else if (prov === "gemini") model = (geminiModels.find((m) => /flash/i.test(m.slug)) || geminiModels[0])?.slug || "gemini-2.5-flash";
-    else model = modelList.some((x) => x.slug === db2.model) ? db2.model : modelList[0]?.slug || "";
+    else model = chatGPTModel();
   }
   if (prov === "vertex" && (!model || !DEFAULT_VERTEX_TEXT.includes(model))) model = "gemini-3.8-flash";
   const record = lookup(s);
@@ -32694,7 +32717,7 @@ async function ensureSessionDebrief(s, signal = null) {
       raw = await geminiGenerateText(keys.gemini, model, prompt, sig2, { maxOutputTokens: 8192, json: true, responseSchema: DEBRIEF_V4_SCHEMA });
     } else {
       if (!account?.sharing || !db2.creditCheck || !model) throw Error("Connect ChatGPT (or add a Vertex/OpenAI/Gemini key) to generate the missing v4 Debrief.");
-      raw = (await client.streamResponse({ ...prompt, model, signal: sig2 })).text;
+      raw = (await planResponse({ ...prompt, model, signal: sig2 }, "feedback")).text;
     }
     try {
       const checked = feedback(raw, s, record);
@@ -32714,7 +32737,7 @@ async function runForensicAutopsy({ feedbackName: feedbackName2, caseRecord, ses
   let repair = "";
   for (let attempt = 0; attempt < 2; attempt++) {
     const prompt = { ...base, instructions: base.instructions + repair };
-    const aiRes = await callEpisodeAI(prompt, provider, signal, { json: true, responseSchema: FORENSIC_AUTOPSY_SCHEMA, maxOutputTokens: 16384 });
+    const aiRes = await callEpisodeAI(prompt, provider, signal, { task: "forensic", json: true, responseSchema: FORENSIC_AUTOPSY_SCHEMA, maxOutputTokens: 16384 });
     try {
       const parsed = decodeLooseJson(aiRes.text);
       if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.microMoments) || !parsed.microMoments.length) {
@@ -32790,7 +32813,7 @@ async function runEpisodeUpgradeGen({ sessionId, length = "forensic", provider =
         episodeNumber: c.number
       });
     }
-    const aiRes = await callEpisodeAI(prompt, provider, useSig);
+    const aiRes = await callEpisodeAI(prompt, provider, useSig, { task: cleanLength === "forensic" ? "forensic" : "script" });
     const { script: rawScript, producerNotes } = splitProducerOutput(aiRes.text);
     const script = autoCleanScript(rawScript);
     const audit = validateEpisodeScript(script, {

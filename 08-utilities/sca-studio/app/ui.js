@@ -1987,8 +1987,12 @@ function render(next){
   updatePracticeView();
   $('account').textContent=state.connected?'Connected':state.session==='connected'?'Plan permission needed':'Disconnected';
   $('connect').textContent=state.connected?'Disconnect ChatGPT':'Sign in with ChatGPT';
-  const sel=$('model');sel.replaceChildren();if(!state.models.length)sel.append(new Option('Connect to load models',''));
-  for(const m of state.models)sel.append(new Option(m.displayName,m.slug));sel.value=state.model;
+  const sel=$('model');
+  sel.replaceChildren();
+  sel.disabled=!state.models.length;
+  if(sel.disabled)sel.append(new Option(state.connected?'No models loaded · refresh connection':'Connect ChatGPT to load models',''));
+  for(const m of state.models)sel.append(new Option(m.displayName||m.slug,m.slug));
+  if(!sel.disabled)sel.value=state.model;
   $('cap').checked=state.creditCheck;
   $('voice').value=state.voiceChoice||'auto';
   $('protectPlayback').checked=state.protectPlayback;
@@ -2874,7 +2878,10 @@ action('connect',async()=>{const b=$('connect');b.disabled=true;
 action('cancel',()=>call('cancelLogin'));
 action('refresh',async()=>render(await call('refresh')));action('usage',()=>call('usage'));
 $('cap').onchange=async()=>render(await call('settings',{creditCheck:$('cap').checked}));
-$('model').onchange=async()=>render(await call('settings',{model:$('model').value}));
+$('model').onchange=async()=>{
+  try{render(await call('settings',{model:$('model').value}));}
+  catch(e){render(state);warn(e.message);}
+};
 $('voice').onchange=async()=>render(await call('settings',{voiceChoice:$('voice').value}));
 $('recogniser').onchange=async()=>{render(await call('settings',{recogniser:$('recogniser').value}));call('warm').catch(e=>warn(e.message));};
 $('minutes').onchange=clock;
