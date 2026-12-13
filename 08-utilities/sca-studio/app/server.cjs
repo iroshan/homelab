@@ -87,54 +87,54 @@ var require_polyfills = __commonJS({
     }
     var chdir;
     module2.exports = patch;
-    function patch(fs6) {
+    function patch(fs7) {
       if (constants3.hasOwnProperty("O_SYMLINK") && process.version.match(/^v0\.6\.[0-2]|^v0\.5\./)) {
-        patchLchmod(fs6);
+        patchLchmod(fs7);
       }
-      if (!fs6.lutimes) {
-        patchLutimes(fs6);
+      if (!fs7.lutimes) {
+        patchLutimes(fs7);
       }
-      fs6.chown = chownFix(fs6.chown);
-      fs6.fchown = chownFix(fs6.fchown);
-      fs6.lchown = chownFix(fs6.lchown);
-      fs6.chmod = chmodFix(fs6.chmod);
-      fs6.fchmod = chmodFix(fs6.fchmod);
-      fs6.lchmod = chmodFix(fs6.lchmod);
-      fs6.chownSync = chownFixSync(fs6.chownSync);
-      fs6.fchownSync = chownFixSync(fs6.fchownSync);
-      fs6.lchownSync = chownFixSync(fs6.lchownSync);
-      fs6.chmodSync = chmodFixSync(fs6.chmodSync);
-      fs6.fchmodSync = chmodFixSync(fs6.fchmodSync);
-      fs6.lchmodSync = chmodFixSync(fs6.lchmodSync);
-      fs6.stat = statFix(fs6.stat);
-      fs6.fstat = statFix(fs6.fstat);
-      fs6.lstat = statFix(fs6.lstat);
-      fs6.statSync = statFixSync(fs6.statSync);
-      fs6.fstatSync = statFixSync(fs6.fstatSync);
-      fs6.lstatSync = statFixSync(fs6.lstatSync);
-      if (fs6.chmod && !fs6.lchmod) {
-        fs6.lchmod = function(path8, mode, cb) {
+      fs7.chown = chownFix(fs7.chown);
+      fs7.fchown = chownFix(fs7.fchown);
+      fs7.lchown = chownFix(fs7.lchown);
+      fs7.chmod = chmodFix(fs7.chmod);
+      fs7.fchmod = chmodFix(fs7.fchmod);
+      fs7.lchmod = chmodFix(fs7.lchmod);
+      fs7.chownSync = chownFixSync(fs7.chownSync);
+      fs7.fchownSync = chownFixSync(fs7.fchownSync);
+      fs7.lchownSync = chownFixSync(fs7.lchownSync);
+      fs7.chmodSync = chmodFixSync(fs7.chmodSync);
+      fs7.fchmodSync = chmodFixSync(fs7.fchmodSync);
+      fs7.lchmodSync = chmodFixSync(fs7.lchmodSync);
+      fs7.stat = statFix(fs7.stat);
+      fs7.fstat = statFix(fs7.fstat);
+      fs7.lstat = statFix(fs7.lstat);
+      fs7.statSync = statFixSync(fs7.statSync);
+      fs7.fstatSync = statFixSync(fs7.fstatSync);
+      fs7.lstatSync = statFixSync(fs7.lstatSync);
+      if (fs7.chmod && !fs7.lchmod) {
+        fs7.lchmod = function(path9, mode, cb) {
           if (cb) process.nextTick(cb);
         };
-        fs6.lchmodSync = function() {
+        fs7.lchmodSync = function() {
         };
       }
-      if (fs6.chown && !fs6.lchown) {
-        fs6.lchown = function(path8, uid, gid, cb) {
+      if (fs7.chown && !fs7.lchown) {
+        fs7.lchown = function(path9, uid, gid, cb) {
           if (cb) process.nextTick(cb);
         };
-        fs6.lchownSync = function() {
+        fs7.lchownSync = function() {
         };
       }
       if (platform === "win32") {
-        fs6.rename = typeof fs6.rename !== "function" ? fs6.rename : (function(fs$rename) {
+        fs7.rename = typeof fs7.rename !== "function" ? fs7.rename : (function(fs$rename) {
           function rename2(from, to, cb) {
             var start2 = Date.now();
             var backoff = 0;
             fs$rename(from, to, function CB(er) {
               if (er && (er.code === "EACCES" || er.code === "EPERM" || er.code === "EBUSY") && Date.now() - start2 < 6e4) {
                 setTimeout(function() {
-                  fs6.stat(to, function(stater, st) {
+                  fs7.stat(to, function(stater, st) {
                     if (stater && stater.code === "ENOENT")
                       fs$rename(from, to, CB);
                     else
@@ -150,9 +150,9 @@ var require_polyfills = __commonJS({
           }
           if (Object.setPrototypeOf) Object.setPrototypeOf(rename2, fs$rename);
           return rename2;
-        })(fs6.rename);
+        })(fs7.rename);
       }
-      fs6.read = typeof fs6.read !== "function" ? fs6.read : (function(fs$read) {
+      fs7.read = typeof fs7.read !== "function" ? fs7.read : (function(fs$read) {
         function read(fd, buffer, offset, length, position, callback_) {
           var callback;
           if (callback_ && typeof callback_ === "function") {
@@ -160,22 +160,22 @@ var require_polyfills = __commonJS({
             callback = function(er, _, __) {
               if (er && er.code === "EAGAIN" && eagCounter < 10) {
                 eagCounter++;
-                return fs$read.call(fs6, fd, buffer, offset, length, position, callback);
+                return fs$read.call(fs7, fd, buffer, offset, length, position, callback);
               }
               callback_.apply(this, arguments);
             };
           }
-          return fs$read.call(fs6, fd, buffer, offset, length, position, callback);
+          return fs$read.call(fs7, fd, buffer, offset, length, position, callback);
         }
         if (Object.setPrototypeOf) Object.setPrototypeOf(read, fs$read);
         return read;
-      })(fs6.read);
-      fs6.readSync = typeof fs6.readSync !== "function" ? fs6.readSync : /* @__PURE__ */ (function(fs$readSync) {
+      })(fs7.read);
+      fs7.readSync = typeof fs7.readSync !== "function" ? fs7.readSync : /* @__PURE__ */ (function(fs$readSync) {
         return function(fd, buffer, offset, length, position) {
           var eagCounter = 0;
           while (true) {
             try {
-              return fs$readSync.call(fs6, fd, buffer, offset, length, position);
+              return fs$readSync.call(fs7, fd, buffer, offset, length, position);
             } catch (er) {
               if (er.code === "EAGAIN" && eagCounter < 10) {
                 eagCounter++;
@@ -185,11 +185,11 @@ var require_polyfills = __commonJS({
             }
           }
         };
-      })(fs6.readSync);
-      function patchLchmod(fs7) {
-        fs7.lchmod = function(path8, mode, callback) {
-          fs7.open(
-            path8,
+      })(fs7.readSync);
+      function patchLchmod(fs8) {
+        fs8.lchmod = function(path9, mode, callback) {
+          fs8.open(
+            path9,
             constants3.O_WRONLY | constants3.O_SYMLINK,
             mode,
             function(err, fd) {
@@ -197,80 +197,80 @@ var require_polyfills = __commonJS({
                 if (callback) callback(err);
                 return;
               }
-              fs7.fchmod(fd, mode, function(err2) {
-                fs7.close(fd, function(err22) {
+              fs8.fchmod(fd, mode, function(err2) {
+                fs8.close(fd, function(err22) {
                   if (callback) callback(err2 || err22);
                 });
               });
             }
           );
         };
-        fs7.lchmodSync = function(path8, mode) {
-          var fd = fs7.openSync(path8, constants3.O_WRONLY | constants3.O_SYMLINK, mode);
+        fs8.lchmodSync = function(path9, mode) {
+          var fd = fs8.openSync(path9, constants3.O_WRONLY | constants3.O_SYMLINK, mode);
           var threw = true;
           var ret;
           try {
-            ret = fs7.fchmodSync(fd, mode);
+            ret = fs8.fchmodSync(fd, mode);
             threw = false;
           } finally {
             if (threw) {
               try {
-                fs7.closeSync(fd);
+                fs8.closeSync(fd);
               } catch (er) {
               }
             } else {
-              fs7.closeSync(fd);
+              fs8.closeSync(fd);
             }
           }
           return ret;
         };
       }
-      function patchLutimes(fs7) {
-        if (constants3.hasOwnProperty("O_SYMLINK") && fs7.futimes) {
-          fs7.lutimes = function(path8, at, mt, cb) {
-            fs7.open(path8, constants3.O_SYMLINK, function(er, fd) {
+      function patchLutimes(fs8) {
+        if (constants3.hasOwnProperty("O_SYMLINK") && fs8.futimes) {
+          fs8.lutimes = function(path9, at, mt, cb) {
+            fs8.open(path9, constants3.O_SYMLINK, function(er, fd) {
               if (er) {
                 if (cb) cb(er);
                 return;
               }
-              fs7.futimes(fd, at, mt, function(er2) {
-                fs7.close(fd, function(er22) {
+              fs8.futimes(fd, at, mt, function(er2) {
+                fs8.close(fd, function(er22) {
                   if (cb) cb(er2 || er22);
                 });
               });
             });
           };
-          fs7.lutimesSync = function(path8, at, mt) {
-            var fd = fs7.openSync(path8, constants3.O_SYMLINK);
+          fs8.lutimesSync = function(path9, at, mt) {
+            var fd = fs8.openSync(path9, constants3.O_SYMLINK);
             var ret;
             var threw = true;
             try {
-              ret = fs7.futimesSync(fd, at, mt);
+              ret = fs8.futimesSync(fd, at, mt);
               threw = false;
             } finally {
               if (threw) {
                 try {
-                  fs7.closeSync(fd);
+                  fs8.closeSync(fd);
                 } catch (er) {
                 }
               } else {
-                fs7.closeSync(fd);
+                fs8.closeSync(fd);
               }
             }
             return ret;
           };
-        } else if (fs7.futimes) {
-          fs7.lutimes = function(_a5, _b, _c, cb) {
+        } else if (fs8.futimes) {
+          fs8.lutimes = function(_a5, _b, _c, cb) {
             if (cb) process.nextTick(cb);
           };
-          fs7.lutimesSync = function() {
+          fs8.lutimesSync = function() {
           };
         }
       }
       function chmodFix(orig) {
         if (!orig) return orig;
         return function(target, mode, cb) {
-          return orig.call(fs6, target, mode, function(er) {
+          return orig.call(fs7, target, mode, function(er) {
             if (chownErOk(er)) er = null;
             if (cb) cb.apply(this, arguments);
           });
@@ -280,7 +280,7 @@ var require_polyfills = __commonJS({
         if (!orig) return orig;
         return function(target, mode) {
           try {
-            return orig.call(fs6, target, mode);
+            return orig.call(fs7, target, mode);
           } catch (er) {
             if (!chownErOk(er)) throw er;
           }
@@ -289,7 +289,7 @@ var require_polyfills = __commonJS({
       function chownFix(orig) {
         if (!orig) return orig;
         return function(target, uid, gid, cb) {
-          return orig.call(fs6, target, uid, gid, function(er) {
+          return orig.call(fs7, target, uid, gid, function(er) {
             if (chownErOk(er)) er = null;
             if (cb) cb.apply(this, arguments);
           });
@@ -299,7 +299,7 @@ var require_polyfills = __commonJS({
         if (!orig) return orig;
         return function(target, uid, gid) {
           try {
-            return orig.call(fs6, target, uid, gid);
+            return orig.call(fs7, target, uid, gid);
           } catch (er) {
             if (!chownErOk(er)) throw er;
           }
@@ -319,13 +319,13 @@ var require_polyfills = __commonJS({
             }
             if (cb) cb.apply(this, arguments);
           }
-          return options ? orig.call(fs6, target, options, callback) : orig.call(fs6, target, callback);
+          return options ? orig.call(fs7, target, options, callback) : orig.call(fs7, target, callback);
         };
       }
       function statFixSync(orig) {
         if (!orig) return orig;
         return function(target, options) {
-          var stats = options ? orig.call(fs6, target, options) : orig.call(fs6, target);
+          var stats = options ? orig.call(fs7, target, options) : orig.call(fs7, target);
           if (stats) {
             if (stats.uid < 0) stats.uid += 4294967296;
             if (stats.gid < 0) stats.gid += 4294967296;
@@ -354,16 +354,16 @@ var require_legacy_streams = __commonJS({
   "chatgpt-devkit/node_modules/graceful-fs/legacy-streams.js"(exports2, module2) {
     var Stream2 = require("stream").Stream;
     module2.exports = legacy;
-    function legacy(fs6) {
+    function legacy(fs7) {
       return {
         ReadStream,
         WriteStream
       };
-      function ReadStream(path8, options) {
-        if (!(this instanceof ReadStream)) return new ReadStream(path8, options);
+      function ReadStream(path9, options) {
+        if (!(this instanceof ReadStream)) return new ReadStream(path9, options);
         Stream2.call(this);
         var self = this;
-        this.path = path8;
+        this.path = path9;
         this.fd = null;
         this.readable = true;
         this.paused = false;
@@ -397,7 +397,7 @@ var require_legacy_streams = __commonJS({
           });
           return;
         }
-        fs6.open(this.path, this.flags, this.mode, function(err, fd) {
+        fs7.open(this.path, this.flags, this.mode, function(err, fd) {
           if (err) {
             self.emit("error", err);
             self.readable = false;
@@ -408,10 +408,10 @@ var require_legacy_streams = __commonJS({
           self._read();
         });
       }
-      function WriteStream(path8, options) {
-        if (!(this instanceof WriteStream)) return new WriteStream(path8, options);
+      function WriteStream(path9, options) {
+        if (!(this instanceof WriteStream)) return new WriteStream(path9, options);
         Stream2.call(this);
-        this.path = path8;
+        this.path = path9;
         this.fd = null;
         this.writable = true;
         this.flags = "w";
@@ -436,7 +436,7 @@ var require_legacy_streams = __commonJS({
         this.busy = false;
         this._queue = [];
         if (this.fd === null) {
-          this._open = fs6.open;
+          this._open = fs7.open;
           this._queue.push([this._open, this.path, this.flags, this.mode, void 0]);
           this.flush();
         }
@@ -471,7 +471,7 @@ var require_clone = __commonJS({
 // chatgpt-devkit/node_modules/graceful-fs/graceful-fs.js
 var require_graceful_fs = __commonJS({
   "chatgpt-devkit/node_modules/graceful-fs/graceful-fs.js"(exports2, module2) {
-    var fs6 = require("fs");
+    var fs7 = require("fs");
     var polyfills = require_polyfills();
     var legacy = require_legacy_streams();
     var clone = require_clone();
@@ -503,12 +503,12 @@ var require_graceful_fs = __commonJS({
         m = "GFS4: " + m.split(/\n/).join("\nGFS4: ");
         console.error(m);
       };
-    if (!fs6[gracefulQueue]) {
+    if (!fs7[gracefulQueue]) {
       queue = global[gracefulQueue] || [];
-      publishQueue(fs6, queue);
-      fs6.close = (function(fs$close) {
+      publishQueue(fs7, queue);
+      fs7.close = (function(fs$close) {
         function close(fd, cb) {
-          return fs$close.call(fs6, fd, function(err) {
+          return fs$close.call(fs7, fd, function(err) {
             if (!err) {
               resetQueue();
             }
@@ -520,48 +520,48 @@ var require_graceful_fs = __commonJS({
           value: fs$close
         });
         return close;
-      })(fs6.close);
-      fs6.closeSync = (function(fs$closeSync) {
+      })(fs7.close);
+      fs7.closeSync = (function(fs$closeSync) {
         function closeSync(fd) {
-          fs$closeSync.apply(fs6, arguments);
+          fs$closeSync.apply(fs7, arguments);
           resetQueue();
         }
         Object.defineProperty(closeSync, previousSymbol, {
           value: fs$closeSync
         });
         return closeSync;
-      })(fs6.closeSync);
+      })(fs7.closeSync);
       if (/\bgfs4\b/i.test(process.env.NODE_DEBUG || "")) {
         process.on("exit", function() {
-          debug(fs6[gracefulQueue]);
-          require("assert").equal(fs6[gracefulQueue].length, 0);
+          debug(fs7[gracefulQueue]);
+          require("assert").equal(fs7[gracefulQueue].length, 0);
         });
       }
     }
     var queue;
     if (!global[gracefulQueue]) {
-      publishQueue(global, fs6[gracefulQueue]);
+      publishQueue(global, fs7[gracefulQueue]);
     }
-    module2.exports = patch(clone(fs6));
-    if (process.env.TEST_GRACEFUL_FS_GLOBAL_PATCH && !fs6.__patched) {
-      module2.exports = patch(fs6);
-      fs6.__patched = true;
+    module2.exports = patch(clone(fs7));
+    if (process.env.TEST_GRACEFUL_FS_GLOBAL_PATCH && !fs7.__patched) {
+      module2.exports = patch(fs7);
+      fs7.__patched = true;
     }
-    function patch(fs7) {
-      polyfills(fs7);
-      fs7.gracefulify = patch;
-      fs7.createReadStream = createReadStream;
-      fs7.createWriteStream = createWriteStream;
-      var fs$readFile = fs7.readFile;
-      fs7.readFile = readFile;
-      function readFile(path8, options, cb) {
+    function patch(fs8) {
+      polyfills(fs8);
+      fs8.gracefulify = patch;
+      fs8.createReadStream = createReadStream;
+      fs8.createWriteStream = createWriteStream;
+      var fs$readFile = fs8.readFile;
+      fs8.readFile = readFile;
+      function readFile(path9, options, cb) {
         if (typeof options === "function")
           cb = options, options = null;
-        return go$readFile(path8, options, cb);
-        function go$readFile(path9, options2, cb2, startTime) {
-          return fs$readFile(path9, options2, function(err) {
+        return go$readFile(path9, options, cb);
+        function go$readFile(path10, options2, cb2, startTime) {
+          return fs$readFile(path10, options2, function(err) {
             if (err && (err.code === "EMFILE" || err.code === "ENFILE"))
-              enqueue([go$readFile, [path9, options2, cb2], err, startTime || Date.now(), Date.now()]);
+              enqueue([go$readFile, [path10, options2, cb2], err, startTime || Date.now(), Date.now()]);
             else {
               if (typeof cb2 === "function")
                 cb2.apply(this, arguments);
@@ -569,16 +569,16 @@ var require_graceful_fs = __commonJS({
           });
         }
       }
-      var fs$writeFile = fs7.writeFile;
-      fs7.writeFile = writeFile;
-      function writeFile(path8, data2, options, cb) {
+      var fs$writeFile = fs8.writeFile;
+      fs8.writeFile = writeFile;
+      function writeFile(path9, data2, options, cb) {
         if (typeof options === "function")
           cb = options, options = null;
-        return go$writeFile(path8, data2, options, cb);
-        function go$writeFile(path9, data3, options2, cb2, startTime) {
-          return fs$writeFile(path9, data3, options2, function(err) {
+        return go$writeFile(path9, data2, options, cb);
+        function go$writeFile(path10, data3, options2, cb2, startTime) {
+          return fs$writeFile(path10, data3, options2, function(err) {
             if (err && (err.code === "EMFILE" || err.code === "ENFILE"))
-              enqueue([go$writeFile, [path9, data3, options2, cb2], err, startTime || Date.now(), Date.now()]);
+              enqueue([go$writeFile, [path10, data3, options2, cb2], err, startTime || Date.now(), Date.now()]);
             else {
               if (typeof cb2 === "function")
                 cb2.apply(this, arguments);
@@ -586,17 +586,17 @@ var require_graceful_fs = __commonJS({
           });
         }
       }
-      var fs$appendFile = fs7.appendFile;
+      var fs$appendFile = fs8.appendFile;
       if (fs$appendFile)
-        fs7.appendFile = appendFile;
-      function appendFile(path8, data2, options, cb) {
+        fs8.appendFile = appendFile;
+      function appendFile(path9, data2, options, cb) {
         if (typeof options === "function")
           cb = options, options = null;
-        return go$appendFile(path8, data2, options, cb);
-        function go$appendFile(path9, data3, options2, cb2, startTime) {
-          return fs$appendFile(path9, data3, options2, function(err) {
+        return go$appendFile(path9, data2, options, cb);
+        function go$appendFile(path10, data3, options2, cb2, startTime) {
+          return fs$appendFile(path10, data3, options2, function(err) {
             if (err && (err.code === "EMFILE" || err.code === "ENFILE"))
-              enqueue([go$appendFile, [path9, data3, options2, cb2], err, startTime || Date.now(), Date.now()]);
+              enqueue([go$appendFile, [path10, data3, options2, cb2], err, startTime || Date.now(), Date.now()]);
             else {
               if (typeof cb2 === "function")
                 cb2.apply(this, arguments);
@@ -604,9 +604,9 @@ var require_graceful_fs = __commonJS({
           });
         }
       }
-      var fs$copyFile = fs7.copyFile;
+      var fs$copyFile = fs8.copyFile;
       if (fs$copyFile)
-        fs7.copyFile = copyFile;
+        fs8.copyFile = copyFile;
       function copyFile(src, dest, flags, cb) {
         if (typeof flags === "function") {
           cb = flags;
@@ -624,34 +624,34 @@ var require_graceful_fs = __commonJS({
           });
         }
       }
-      var fs$readdir = fs7.readdir;
-      fs7.readdir = readdir;
+      var fs$readdir = fs8.readdir;
+      fs8.readdir = readdir;
       var noReaddirOptionVersions = /^v[0-5]\./;
-      function readdir(path8, options, cb) {
+      function readdir(path9, options, cb) {
         if (typeof options === "function")
           cb = options, options = null;
-        var go$readdir = noReaddirOptionVersions.test(process.version) ? function go$readdir2(path9, options2, cb2, startTime) {
-          return fs$readdir(path9, fs$readdirCallback(
-            path9,
+        var go$readdir = noReaddirOptionVersions.test(process.version) ? function go$readdir2(path10, options2, cb2, startTime) {
+          return fs$readdir(path10, fs$readdirCallback(
+            path10,
             options2,
             cb2,
             startTime
           ));
-        } : function go$readdir2(path9, options2, cb2, startTime) {
-          return fs$readdir(path9, options2, fs$readdirCallback(
-            path9,
+        } : function go$readdir2(path10, options2, cb2, startTime) {
+          return fs$readdir(path10, options2, fs$readdirCallback(
+            path10,
             options2,
             cb2,
             startTime
           ));
         };
-        return go$readdir(path8, options, cb);
-        function fs$readdirCallback(path9, options2, cb2, startTime) {
+        return go$readdir(path9, options, cb);
+        function fs$readdirCallback(path10, options2, cb2, startTime) {
           return function(err, files) {
             if (err && (err.code === "EMFILE" || err.code === "ENFILE"))
               enqueue([
                 go$readdir,
-                [path9, options2, cb2],
+                [path10, options2, cb2],
                 err,
                 startTime || Date.now(),
                 Date.now()
@@ -666,21 +666,21 @@ var require_graceful_fs = __commonJS({
         }
       }
       if (process.version.substr(0, 4) === "v0.8") {
-        var legStreams = legacy(fs7);
+        var legStreams = legacy(fs8);
         ReadStream = legStreams.ReadStream;
         WriteStream = legStreams.WriteStream;
       }
-      var fs$ReadStream = fs7.ReadStream;
+      var fs$ReadStream = fs8.ReadStream;
       if (fs$ReadStream) {
         ReadStream.prototype = Object.create(fs$ReadStream.prototype);
         ReadStream.prototype.open = ReadStream$open;
       }
-      var fs$WriteStream = fs7.WriteStream;
+      var fs$WriteStream = fs8.WriteStream;
       if (fs$WriteStream) {
         WriteStream.prototype = Object.create(fs$WriteStream.prototype);
         WriteStream.prototype.open = WriteStream$open;
       }
-      Object.defineProperty(fs7, "ReadStream", {
+      Object.defineProperty(fs8, "ReadStream", {
         get: function() {
           return ReadStream;
         },
@@ -690,7 +690,7 @@ var require_graceful_fs = __commonJS({
         enumerable: true,
         configurable: true
       });
-      Object.defineProperty(fs7, "WriteStream", {
+      Object.defineProperty(fs8, "WriteStream", {
         get: function() {
           return WriteStream;
         },
@@ -701,7 +701,7 @@ var require_graceful_fs = __commonJS({
         configurable: true
       });
       var FileReadStream = ReadStream;
-      Object.defineProperty(fs7, "FileReadStream", {
+      Object.defineProperty(fs8, "FileReadStream", {
         get: function() {
           return FileReadStream;
         },
@@ -712,7 +712,7 @@ var require_graceful_fs = __commonJS({
         configurable: true
       });
       var FileWriteStream = WriteStream;
-      Object.defineProperty(fs7, "FileWriteStream", {
+      Object.defineProperty(fs8, "FileWriteStream", {
         get: function() {
           return FileWriteStream;
         },
@@ -722,7 +722,7 @@ var require_graceful_fs = __commonJS({
         enumerable: true,
         configurable: true
       });
-      function ReadStream(path8, options) {
+      function ReadStream(path9, options) {
         if (this instanceof ReadStream)
           return fs$ReadStream.apply(this, arguments), this;
         else
@@ -742,7 +742,7 @@ var require_graceful_fs = __commonJS({
           }
         });
       }
-      function WriteStream(path8, options) {
+      function WriteStream(path9, options) {
         if (this instanceof WriteStream)
           return fs$WriteStream.apply(this, arguments), this;
         else
@@ -760,22 +760,22 @@ var require_graceful_fs = __commonJS({
           }
         });
       }
-      function createReadStream(path8, options) {
-        return new fs7.ReadStream(path8, options);
+      function createReadStream(path9, options) {
+        return new fs8.ReadStream(path9, options);
       }
-      function createWriteStream(path8, options) {
-        return new fs7.WriteStream(path8, options);
+      function createWriteStream(path9, options) {
+        return new fs8.WriteStream(path9, options);
       }
-      var fs$open = fs7.open;
-      fs7.open = open2;
-      function open2(path8, flags, mode, cb) {
+      var fs$open = fs8.open;
+      fs8.open = open2;
+      function open2(path9, flags, mode, cb) {
         if (typeof mode === "function")
           cb = mode, mode = null;
-        return go$open(path8, flags, mode, cb);
-        function go$open(path9, flags2, mode2, cb2, startTime) {
-          return fs$open(path9, flags2, mode2, function(err, fd) {
+        return go$open(path9, flags, mode, cb);
+        function go$open(path10, flags2, mode2, cb2, startTime) {
+          return fs$open(path10, flags2, mode2, function(err, fd) {
             if (err && (err.code === "EMFILE" || err.code === "ENFILE"))
-              enqueue([go$open, [path9, flags2, mode2, cb2], err, startTime || Date.now(), Date.now()]);
+              enqueue([go$open, [path10, flags2, mode2, cb2], err, startTime || Date.now(), Date.now()]);
             else {
               if (typeof cb2 === "function")
                 cb2.apply(this, arguments);
@@ -783,20 +783,20 @@ var require_graceful_fs = __commonJS({
           });
         }
       }
-      return fs7;
+      return fs8;
     }
     function enqueue(elem) {
       debug("ENQUEUE", elem[0].name, elem[1]);
-      fs6[gracefulQueue].push(elem);
+      fs7[gracefulQueue].push(elem);
       retry();
     }
     var retryTimer;
     function resetQueue() {
       var now = Date.now();
-      for (var i = 0; i < fs6[gracefulQueue].length; ++i) {
-        if (fs6[gracefulQueue][i].length > 2) {
-          fs6[gracefulQueue][i][3] = now;
-          fs6[gracefulQueue][i][4] = now;
+      for (var i = 0; i < fs7[gracefulQueue].length; ++i) {
+        if (fs7[gracefulQueue][i].length > 2) {
+          fs7[gracefulQueue][i][3] = now;
+          fs7[gracefulQueue][i][4] = now;
         }
       }
       retry();
@@ -804,9 +804,9 @@ var require_graceful_fs = __commonJS({
     function retry() {
       clearTimeout(retryTimer);
       retryTimer = void 0;
-      if (fs6[gracefulQueue].length === 0)
+      if (fs7[gracefulQueue].length === 0)
         return;
-      var elem = fs6[gracefulQueue].shift();
+      var elem = fs7[gracefulQueue].shift();
       var fn = elem[0];
       var args = elem[1];
       var err = elem[2];
@@ -828,7 +828,7 @@ var require_graceful_fs = __commonJS({
           debug("RETRY", fn.name, args);
           fn.apply(null, args.concat([startTime]));
         } else {
-          fs6[gracefulQueue].push(elem);
+          fs7[gracefulQueue].push(elem);
         }
       }
       if (retryTimer === void 0) {
@@ -1263,10 +1263,10 @@ var require_mtime_precision = __commonJS({
   "chatgpt-devkit/node_modules/proper-lockfile/lib/mtime-precision.js"(exports2, module2) {
     "use strict";
     var cacheSymbol = /* @__PURE__ */ Symbol();
-    function probe(file, fs6, callback) {
-      const cachedPrecision = fs6[cacheSymbol];
+    function probe(file, fs7, callback) {
+      const cachedPrecision = fs7[cacheSymbol];
       if (cachedPrecision) {
-        return fs6.stat(file, (err, stat) => {
+        return fs7.stat(file, (err, stat) => {
           if (err) {
             return callback(err);
           }
@@ -1274,16 +1274,16 @@ var require_mtime_precision = __commonJS({
         });
       }
       const mtime = new Date(Math.ceil(Date.now() / 1e3) * 1e3 + 5);
-      fs6.utimes(file, mtime, mtime, (err) => {
+      fs7.utimes(file, mtime, mtime, (err) => {
         if (err) {
           return callback(err);
         }
-        fs6.stat(file, (err2, stat) => {
+        fs7.stat(file, (err2, stat) => {
           if (err2) {
             return callback(err2);
           }
           const precision = stat.mtime.getTime() % 1e3 === 0 ? "s" : "ms";
-          Object.defineProperty(fs6, cacheSymbol, { value: precision });
+          Object.defineProperty(fs7, cacheSymbol, { value: precision });
           callback(null, stat.mtime, precision);
         });
       });
@@ -1304,8 +1304,8 @@ var require_mtime_precision = __commonJS({
 var require_lockfile = __commonJS({
   "chatgpt-devkit/node_modules/proper-lockfile/lib/lockfile.js"(exports2, module2) {
     "use strict";
-    var path8 = require("path");
-    var fs6 = require_graceful_fs();
+    var path9 = require("path");
+    var fs7 = require_graceful_fs();
     var retry = require_retry2();
     var onExit = require_signal_exit();
     var mtimePrecision = require_mtime_precision();
@@ -1315,7 +1315,7 @@ var require_lockfile = __commonJS({
     }
     function resolveCanonicalPath(file, options, callback) {
       if (!options.realpath) {
-        return callback(null, path8.resolve(file));
+        return callback(null, path9.resolve(file));
       }
       options.fs.realpath(file, callback);
     }
@@ -1436,7 +1436,7 @@ var require_lockfile = __commonJS({
         update: null,
         realpath: true,
         retries: 0,
-        fs: fs6,
+        fs: fs7,
         onCompromised: (err) => {
           throw err;
         },
@@ -1480,7 +1480,7 @@ var require_lockfile = __commonJS({
     }
     function unlock(file, options, callback) {
       options = {
-        fs: fs6,
+        fs: fs7,
         realpath: true,
         ...options
       };
@@ -1502,7 +1502,7 @@ var require_lockfile = __commonJS({
       options = {
         stale: 1e4,
         realpath: true,
-        fs: fs6,
+        fs: fs7,
         ...options
       };
       options.stale = Math.max(options.stale || 0, 2e3);
@@ -1541,16 +1541,16 @@ var require_lockfile = __commonJS({
 var require_adapter = __commonJS({
   "chatgpt-devkit/node_modules/proper-lockfile/lib/adapter.js"(exports2, module2) {
     "use strict";
-    var fs6 = require_graceful_fs();
-    function createSyncFs(fs7) {
+    var fs7 = require_graceful_fs();
+    function createSyncFs(fs8) {
       const methods = ["mkdir", "realpath", "stat", "rmdir", "utimes"];
-      const newFs = { ...fs7 };
+      const newFs = { ...fs8 };
       methods.forEach((method) => {
         newFs[method] = (...args) => {
           const callback = args.pop();
           let ret;
           try {
-            ret = fs7[`${method}Sync`](...args);
+            ret = fs8[`${method}Sync`](...args);
           } catch (err) {
             return callback(err);
           }
@@ -1588,7 +1588,7 @@ var require_adapter = __commonJS({
     }
     function toSyncOptions(options) {
       options = { ...options };
-      options.fs = createSyncFs(options.fs || fs6);
+      options.fs = createSyncFs(options.fs || fs7);
       if (typeof options.retries === "number" && options.retries > 0 || options.retries && typeof options.retries.retries === "number" && options.retries.retries > 0) {
         throw Object.assign(new Error("Cannot use retries with the sync api"), { code: "ESYNC" });
       }
@@ -1693,9 +1693,11 @@ function speechUsd(engine, characters, seconds) {
   const pro = engine === "gemini_pro";
   return (characters / 4 * (pro ? 1 : 0.5) + seconds * 25 * (pro ? 20 : 10)) / 1e6;
 }
-function recordUsage(db3, user, usd, date) {
+function recordUsage(db3, user, usd, date, provider) {
   if (!Number.isFinite(usd) || usd <= 0) return;
   const units = Math.round(usd * gbpPerUsd * usageMultiplier * unitsPerPound);
+  if (provider) db3.prepare(`INSERT INTO provider_charges(user,day,provider,units) VALUES(?,?,?,?)
+    ON CONFLICT(user,day,provider) DO UPDATE SET units=units+excluded.units`).run(user, date, provider, units);
   db3.prepare(`INSERT INTO estimated_charges(user,day,units) VALUES(?,?,?)
     ON CONFLICT(user,day) DO UPDATE SET units=units+excluded.units`).run(user, date, units);
 }
@@ -1730,6 +1732,7 @@ function database() {
     "CREATE TABLE IF NOT EXISTS tokens(digest TEXT PRIMARY KEY, purpose TEXT, email TEXT COLLATE NOCASE, expires INTEGER, UNIQUE(purpose,email))",
     "CREATE TABLE IF NOT EXISTS sessions(digest TEXT PRIMARY KEY, user TEXT REFERENCES users(id), expires INTEGER)",
     "CREATE TABLE IF NOT EXISTS estimated_charges(user TEXT REFERENCES users(id), day TEXT, units INTEGER NOT NULL, PRIMARY KEY(user,day))",
+    "CREATE TABLE IF NOT EXISTS provider_charges(user TEXT REFERENCES users(id),day TEXT,provider TEXT,units INTEGER NOT NULL,PRIMARY KEY(user,day,provider))",
     "CREATE TABLE IF NOT EXISTS ai_defaults(id INTEGER PRIMARY KEY CHECK(id=1), config TEXT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS member_ai(user TEXT PRIMARY KEY REFERENCES users(id), quality TEXT NOT NULL, monthlyPence INTEGER)",
     "CREATE TABLE IF NOT EXISTS usage(user TEXT, day TEXT, kind TEXT, n INTEGER, PRIMARY KEY(user,day,kind))",
@@ -1767,14 +1770,14 @@ var initialAI = {
 };
 function aiDefaults() {
   const row = database().prepare("SELECT config FROM ai_defaults WHERE id=1").get();
-  return row ? JSON.parse(row.config) : initialAI;
+  return { standardPence: 500, enhancedPence: 1e3, ...row ? JSON.parse(row.config) : initialAI };
 }
 function memberAI(id) {
   const settings = aiDefaults();
   const row = database().prepare("SELECT quality,monthlyPence FROM member_ai WHERE user=?").get(id);
   const quality = row?.quality || "default";
   const effective = quality === "default" ? settings.quality : quality;
-  return { quality, effective, monthlyPence: row?.monthlyPence ?? null, paused: settings.paused, ...settings[effective] };
+  return { quality, effective, overridePence: row?.monthlyPence ?? null, monthlyPence: id === "owner" ? null : row?.monthlyPence ?? settings[effective + "Pence"], paused: settings.paused, ...settings[effective] };
 }
 function episodeAuthorizer(getHeaders) {
   let counted = false;
@@ -1812,8 +1815,8 @@ var mailFile = import_node_path.default.join(root || ".", "connection", "smtp.en
 
 // studio/server.mjs
 var import_node_net = __toESM(require("node:net"), 1);
-var import_node_path8 = __toESM(require("node:path"), 1);
-var import_node_fs6 = __toESM(require("node:fs"), 1);
+var import_node_path9 = __toESM(require("node:path"), 1);
+var import_node_fs7 = __toESM(require("node:fs"), 1);
 var import_node_crypto8 = __toESM(require("node:crypto"), 1);
 var import_node_zlib = require("node:zlib");
 var import_ws = require("ws");
@@ -3778,9 +3781,9 @@ var formatRequestDetails = (details) => {
     details.options = { ...details.options };
     delete details.options["headers"];
     if (details.options.path) {
-      const path8 = details.options.path;
-      const redacted = new URL(redactURL(new URL(path8, "https://redacted.invalid").href));
-      details.options.path = redacted.origin === "https://redacted.invalid" ? `${path8.startsWith("/") ? "/" : ""}${redacted.pathname.slice(1)}${redacted.search}` : redacted.href;
+      const path9 = details.options.path;
+      const redacted = new URL(redactURL(new URL(path9, "https://redacted.invalid").href));
+      details.options.path = redacted.origin === "https://redacted.invalid" ? `${path9.startsWith("/") ? "/" : ""}${redacted.pathname.slice(1)}${redacted.search}` : redacted.href;
     }
     if (details.options.query) {
       details.options.query = Object.fromEntries(Object.entries(details.options.query).map(([name, value]) => [
@@ -6531,8 +6534,8 @@ function getName(value, options) {
       return basename(url);
     }
   }
-  const path8 = "path" in value && value.path && String(value.path);
-  return path8 ? basename(path8) : void 0;
+  const path9 = "path" in value && value.path && String(value.path);
+  return path9 ? basename(path9) : void 0;
 }
 function basename(value) {
   return value.split(/[\\/]/).pop() || void 0;
@@ -6904,13 +6907,13 @@ function encodeURIPath(str) {
   return str.replace(/[^A-Za-z0-9\-._~!$&'()*+,;=:@]+/g, encodeURIComponent);
 }
 var EMPTY = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.create(null));
-var createPathTagFunction = (pathEncoder = encodeURIPath) => function path8(statics, ...params) {
+var createPathTagFunction = (pathEncoder = encodeURIPath) => function path9(statics, ...params) {
   if (statics.length === 1) {
     return statics[0];
   }
   let postPath = false;
   const invalidSegments = [];
-  let path9 = "";
+  let path10 = "";
   for (let index = 0; index < statics.length; index += 1) {
     if (index in statics) {
       const currentValue = statics[index];
@@ -6924,15 +6927,15 @@ var createPathTagFunction = (pathEncoder = encodeURIPath) => function path8(stat
       value.toString === Object.getPrototypeOf(Object.getPrototypeOf(value.hasOwnProperty ?? EMPTY) ?? EMPTY)?.toString)) {
         encoded = value + "";
         invalidSegments.push({
-          start: path9.length + currentValue.length,
+          start: path10.length + currentValue.length,
           length: encoded.length,
           error: `Value of type ${Object.prototype.toString.call(value).slice(8, -1)} is not a valid path parameter`
         });
       }
-      path9 += currentValue + (index === params.length ? "" : encoded);
+      path10 += currentValue + (index === params.length ? "" : encoded);
     }
   }
-  const pathOnly = path9.split(/[?#]/, 1)[0];
+  const pathOnly = path10.split(/[?#]/, 1)[0];
   const invalidSegmentPattern = /(?<=^|\/)(?:\.|%2e){1,2}(?=\/|$)/gi;
   let match;
   while ((match = invalidSegmentPattern.exec(pathOnly)) !== null) {
@@ -6954,10 +6957,10 @@ var createPathTagFunction = (pathEncoder = encodeURIPath) => function path8(stat
     }
     throw new OpenAIError(`Path parameters result in path with invalid segments:
 ${invalidSegments.map((e) => e.error).join("\n")}
-${path9}
+${path10}
 ${underline}`);
   }
-  return path9;
+  return path10;
 };
 var path2 = /* @__PURE__ */ createPathTagFunction(encodeURIPath);
 
@@ -23360,9 +23363,9 @@ var OpenAI = class {
     capture?.(this.apiKey);
     return true;
   }
-  buildURL(path8, query, defaultBaseURL) {
+  buildURL(path9, query, defaultBaseURL) {
     const baseURL = !__classPrivateFieldGet(this, _OpenAI_instances, "m", _OpenAI_baseURLOverridden).call(this) && defaultBaseURL || this.baseURL;
-    const url = isAbsoluteURL(path8) ? new URL(path8) : new URL(baseURL + (baseURL.endsWith("/") && path8.startsWith("/") ? path8.slice(1) : path8));
+    const url = isAbsoluteURL(path9) ? new URL(path9) : new URL(baseURL + (baseURL.endsWith("/") && path9.startsWith("/") ? path9.slice(1) : path9));
     const defaultQuery = this.defaultQuery();
     const pathQuery = Object.fromEntries(url.searchParams);
     if (!isEmptyObj(defaultQuery) || !isEmptyObj(pathQuery)) {
@@ -23389,24 +23392,24 @@ var OpenAI = class {
    */
   async prepareRequest(request2, { url, options }) {
   }
-  get(path8, opts) {
-    return this.methodRequest("get", path8, opts);
+  get(path9, opts) {
+    return this.methodRequest("get", path9, opts);
   }
-  post(path8, opts) {
-    return this.methodRequest("post", path8, opts);
+  post(path9, opts) {
+    return this.methodRequest("post", path9, opts);
   }
-  patch(path8, opts) {
-    return this.methodRequest("patch", path8, opts);
+  patch(path9, opts) {
+    return this.methodRequest("patch", path9, opts);
   }
-  put(path8, opts) {
-    return this.methodRequest("put", path8, opts);
+  put(path9, opts) {
+    return this.methodRequest("put", path9, opts);
   }
-  delete(path8, opts) {
-    return this.methodRequest("delete", path8, opts);
+  delete(path9, opts) {
+    return this.methodRequest("delete", path9, opts);
   }
-  methodRequest(method, path8, opts) {
+  methodRequest(method, path9, opts) {
     return this.request(Promise.resolve(opts).then((opts2) => {
-      return { method, path: path8, ...opts2 };
+      return { method, path: path9, ...opts2 };
     }));
   }
   request(options, remainingRetries = null) {
@@ -23762,8 +23765,8 @@ var OpenAI = class {
       startTime
     };
   }
-  getAPIList(path8, Page2, opts) {
-    return this.requestAPIList(Page2, opts && "then" in opts ? opts.then((opts2) => ({ method: "get", path: path8, ...opts2 })) : { method: "get", path: path8, ...opts });
+  getAPIList(path9, Page2, opts) {
+    return this.requestAPIList(Page2, opts && "then" in opts ? opts.then((opts2) => ({ method: "get", path: path9, ...opts2 })) : { method: "get", path: path9, ...opts });
   }
   requestAPIList(Page2, options) {
     const authentication = __classPrivateFieldGet(this, _OpenAI_x509Authentication, "f") ?? this._workloadIdentityAuth;
@@ -23918,8 +23921,8 @@ var OpenAI = class {
     }
     const x509ClientFetchOptions = x509Authentication ? snapshotX509RequestOptions(this.fetchOptions) : void 0;
     const x509RequestFetchOptions = x509Authentication ? snapshotX509RequestOptions(options.fetchOptions) : void 0;
-    const { method, path: path8, query, defaultBaseURL } = options;
-    const url = this.buildURL(path8, query, defaultBaseURL);
+    const { method, path: path9, query, defaultBaseURL } = options;
+    const url = this.buildURL(path9, query, defaultBaseURL);
     x509Authentication?.snapshotAPIURL(url);
     const explicitTimeout = "timeout" in options;
     if (explicitTimeout)
@@ -24171,10 +24174,10 @@ _a3 = OpenAI, _OpenAI_encoder = /* @__PURE__ */ new WeakMap(), _OpenAI_x509Authe
         const sanitized2 = [];
         seen.set(current2, sanitized2);
         assign(sanitized2);
-        const limit2 = Math.min(lengthDescriptor.descriptor.value, maxValues);
+        const limit3 = Math.min(lengthDescriptor.descriptor.value, maxValues);
         const firstDescriptor = getOwnLogDescriptor(current2, "0");
         const firstKey = !firstDescriptor.failed && firstDescriptor.descriptor && "value" in firstDescriptor.descriptor ? firstDescriptor.descriptor.value : void 0;
-        for (let index = 0; index < limit2; index += 1) {
+        for (let index = 0; index < limit3; index += 1) {
           const property = index === 0 ? firstDescriptor : getOwnLogDescriptor(current2, `${index}`);
           if (property.failed) {
             sanitized2[index] = "[REDACTED]";
@@ -24195,9 +24198,9 @@ _a3 = OpenAI, _OpenAI_encoder = /* @__PURE__ */ new WeakMap(), _OpenAI_x509Authe
             sanitized2[index] = entry;
           });
         }
-        sanitized2.length = limit2;
-        if (lengthDescriptor.descriptor.value > limit2)
-          sanitized2[limit2] = "[REDACTED]";
+        sanitized2.length = limit3;
+        if (lengthDescriptor.descriptor.value > limit3)
+          sanitized2[limit3] = "[REDACTED]";
         continue;
       }
       if (current2 instanceof globalThis.Map) {
@@ -26170,9 +26173,9 @@ function coachingDomains(report) {
     return [key, { ...details, statements: statementTags(report, key) }];
   }));
 }
-function topRecurringStatements(sessions, { limit: limit2 = 3, window: window2 = 12 } = {}) {
+function topRecurringStatements(sessions, { limit: limit3 = 3, window: window2 = 12 } = {}) {
   const span = Math.max(1, Math.floor(Number(window2) || 12));
-  const cap = Math.max(1, Math.floor(Number(limit2) || 3));
+  const cap = Math.max(1, Math.floor(Number(limit3) || 3));
   const ended = (Array.isArray(sessions) ? sessions : []).filter((x) => x && x.stage === "ended" && x.report);
   const recent = ended.slice(-span);
   const counts = /* @__PURE__ */ new Map();
@@ -29441,13 +29444,6 @@ function pruneEpisodeCache(cacheDir, { maxBytes = 300 * 1024 * 1024, maxAgeMs = 
   return { removed, freedBytes };
 }
 
-// studio/plan-effort.mjs
-function planReasoning(model, task) {
-  if (model !== "gpt-6.3-astra") return {};
-  const effort = task === "forensic" ? "high" : task === "quick" ? "low" : "medium";
-  return { reasoning: { effort } };
-}
-
 // studio/deepseek.mjs
 var models = ["deepseek-flash", "deepseek-v4-pro"];
 var tasks = ["feedback", "script", "forensic", "tutor", "coach", "patient", "ingest", "assets"];
@@ -29463,9 +29459,9 @@ function price(model, input, cached, output, date = /* @__PURE__ */ new Date()) 
   const [miss, hit, out] = model === models[0] ? [0.15, 3e-3, 0.6] : [0.66, 0.022, 1.98];
   return ((input - cached) * miss + cached * hit + output * out) * (peak ? 2 : 1) / 1e6;
 }
-async function request(key, path8, body, signal) {
+async function request(key, path9, body, signal) {
   if (!key) throw Error("Save a DeepSeek API key in Administration first.");
-  const res = await fetch("https://api.deepseek.com/" + path8, {
+  const res = await fetch("https://api.deepseek.com/" + path9, {
     method: body ? "POST" : "GET",
     redirect: "error",
     headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
@@ -29473,7 +29469,7 @@ async function request(key, path8, body, signal) {
     signal
   });
   if (!res.ok) throw Object.assign(Error("DeepSeek HTTP " + res.status + (res.status === 402 ? " \xB7 insufficient balance" : res.status === 401 ? " \xB7 check API key" : "")), { status: res.status });
-  if (path8 === "v1/tools/tts") return Buffer.from(await res.arrayBuffer());
+  if (path9 === "v1/tools/tts") return Buffer.from(await res.arrayBuffer());
   return res.json();
 }
 async function balance(key) {
@@ -29545,42 +29541,852 @@ async function complete({ db: db3, key, c, task, prompt, json, signal, track }) 
   return { text, model: c.model, provider: "deepseek", usd, input, output, cached, searched, effort: body.reasoning.effort };
 }
 
+// studio/budgets.mjs
+function limit2(label, spent, cap, symbol = "\xA3") {
+  if (cap == null) return null;
+  const level = spent >= cap ? 100 : spent >= cap * 0.9 ? 90 : spent >= cap * 0.75 ? 75 : 0;
+  const money = (n) => symbol ? symbol + n.toFixed(2) : String(n);
+  const prefix = level === 100 ? "Limit reached \xB7 " : level ? level + "% threshold \xB7 " : "";
+  return { level, text: prefix + label + " \xB7 " + money(Math.max(0, cap - spent)) + " of " + money(cap) + " left" };
+}
+function allowances(db3, id, settings) {
+  if (id === "owner") {
+    const rows = usage(db3);
+    const sum = (k) => rows.reduce((s, r) => s + r[k], 0);
+    return [limit2("DeepSeek today", sum("today"), settings.daily, "$"), limit2("DeepSeek this month", sum("usd"), settings.monthly, "$")].filter(Boolean);
+  }
+  const date = day();
+  const { daily } = db3.prepare("SELECT daily FROM users WHERE id=?").get(id);
+  const { spent } = db3.prepare("SELECT COALESCE(SUM(units),0)/1e9 spent FROM estimated_charges WHERE user=? AND day BETWEEN ? AND ?").get(id, date.slice(0, 7) + "-01", date);
+  const { calls } = db3.prepare("SELECT COALESCE(SUM(n),0) calls FROM usage WHERE user=? AND day=?").get(id, date);
+  return [limit2("This month", spent, memberAI(id).monthlyPence / 100), limit2("Requests today", calls, daily, "")].filter(Boolean);
+}
+function ownerSettings(data2) {
+  const c = data2?.deepseek || {};
+  return data2?.budgetV2 ? c : { ...c, daily: c.daily ?? 1, monthly: c.monthly ?? 10 };
+}
+
+// studio/plan-effort.mjs
+function planReasoning(model, task) {
+  if (model !== "gpt-6.3-astra") return {};
+  const effort = task === "forensic" ? "high" : task === "quick" ? "low" : "medium";
+  return { reasoning: { effort } };
+}
+
+// studio/station-numbers.json
+var station_numbers_default = {
+  "001_Bleeding_In_Pregnancy_Aimee_Drayton.md": 1,
+  "002_Abnormal_Liver_Function_Test_Andy_Goldman.md": 2,
+  "003_Ear_Discharge_in_a_Child_Connor_OSullivan.md": 3,
+  "004_Back_Pain_With_Abnormal_Blood_Test_Thomas_Hansford.md": 4,
+  "005_COPD_Flare_Up_in_a_Smoker_Mark_Anderson.md": 5,
+  "006_Insulin_Management_in_Type_2_Diabetes_Amir_Khan.md": 6,
+  "007_Abnormal_Thyroid_Function_Elizabeth_Newman.md": 7,
+  "008_Hair_Loss_in_Young_Female_Sabrina_Khan.md": 8,
+  "009_Drug_Abuse_in_Teenager_Chloe_Drinkwater.md": 9,
+  "010_Depression_And_Firearms_Barry_Martins.md": 10,
+  "011_Hypercalcaemia_in_Older_Female_with_Cancer_History_Margaret_English.md": 11,
+  "012_Polycystic_Kidney_Disease_in_a_Young_Adult_Jeffrey_Smith.md": 12,
+  "013_Jaundice_in_Returning_Traveller_Rishi_Punak.md": 13,
+  "014_Insomnia_In_A_Child_Ciaran_OSullivan.md": 14,
+  "015_Hyponatraemia_in_Older_Male_Nigel_Kent.md": 15,
+  "016_Rectal_Bleeding_in_Adult_with_Learning_Disability_Philip_Gorman.md": 16,
+  "017_Severe_Leg_Pain_in_Palliative_Patient_Paul_Callaway.md": 17,
+  "018_Domestic_Violence_In_A_Young_Female_Anastasia_Albescu.md": 18,
+  "019_Type_2_Diabetes_in_a_Gypsy_Traveller_Shawn_OLeary.md": 19,
+  "020_Young_Man_With_Hand_Lesion_Lee_Windebank.md": 20,
+  "021_Young_Adult_With_Blood_In_Semen_Adam_Walsh.md": 21,
+  "022_Teenager_Seeking_Abortion_Alisha_Shahid.md": 22,
+  "023_Obesity_in_a_child_Adam_Brinkman.md": 23,
+  "024_Middle_aged_man_with_Chronic_Cough_Fred_Alberta.md": 24,
+  "025_Duty_of_Candour_Amanda_Coleman_caller.md": 25,
+  "026_Mental_Health_Concerns_in_Military_Veteran_Joel_Plymouth.md": 26,
+  "027_Painful_Swollen_Toe_in_Diabetic_Patient_Emily_Overton.md": 27,
+  "028_Persistent_Fatigue_in_Young_Adult_Matilda_Williams.md": 28,
+  "029_Microcytic_Anaemia_in_an_Older_Adult_Ameera_Khan.md": 29,
+  "030_Sudden_Onset_Vertigo_in_Adult_Female_Chioma_Eze.md": 30,
+  "031_Sick_Note_Request_for_Skin_Condition_Rose_Ashburn.md": 31,
+  "032_Prescription_Request_After_Release_from_Prison_Jason_Stubbs.md": 32,
+  "033_Patient_Initiated_DNACPR_Request_Donald_Duke.md": 33,
+  "034_Medication_Request_in_Patient_with_Epilepsy_Michelle_Williams.md": 34,
+  "035_Low_Platelet_Count_in_a_Young_Adult_Micheal_Hollaway.md": 35,
+  "036_Enuresis_Adam_Leatherhead.md": 36,
+  "037_Uncontrolled_Asthma_in_a_Young_Adult_Adele_Anderson.md": 37,
+  "038_Visible_haematuria_in_Older_Adult_Leonard_Griffiths.md": 38,
+  "039_Recurrent_Fracture_in_Female_Athlete_Emily_Johnson.md": 39,
+  "040_Pregnant_Woman_With_Epilepsy_Sarah_Thompson.md": 40,
+  "041_Advanced_COPD_Steve_Hutchinson.md": 41,
+  "042_Elevated_Blood_Pressure_in_Middle_Aged_Man_Andrew_Coleman.md": 42,
+  "043_Safeguarding_Concerns_in_a_Child_Ciaran_Hughes.md": 43,
+  "044_Sudden_Onset_Neurological_Symptoms_in_Older_Adult_Rizwan_Khan.md": 44,
+  "045_Vitamin_B12_Deficiency_Sarah_Burkitt.md": 45,
+  "046_Electrolyte_Abnormalities_in_Unwell_Young_Woman_Laura_Green.md": 46,
+  "047_Confusion_And_Dehydration_In_Palliative_Patient_Pete_Barns.md": 47,
+  "048_Excessive_Sweating_in_a_Young_Adult_Anita_Bells.md": 48,
+  "049_Accidental_Overdose_in_Patient_with_Memory_Concerns_Fred_Callaway.md": 49,
+  "050_Headaches_in_a_Woman_on_the_Pill_Amanda_Walsh.md": 50,
+  "051_PSA_Blood_Test_Results_Adetokunbo_Ademola.md": 51,
+  "052_Acute_Chest_Pain_Micheal_Starmer.md": 52,
+  "053_Psychosis_in_a_Teenager_Peter_Drinkwater.md": 53,
+  "054_Deteriorating_Patient_with_Alcohol_History_David_Wimpey.md": 54,
+  "055_Transgender_Health_Lisa_Walters_previously_known_as_Andy_Walters.md": 55,
+  "056_Knee_X_ray_results_Mohammed_Khan.md": 56,
+  "057_Sexual_Headache_Micheal_Stevenson.md": 57,
+  "058_Syncopal_Episodes_in_Young_Adult_Sarah_Collins.md": 58,
+  "059_Itching_in_Pregnancy_Jasmine_Walker.md": 59,
+  "060_Abnormal_Liver_function_and_Vitamin_D_levels_Olusegun_Arinze.md": 60,
+  "061_Unexplained_Weight_Loss_And_Sweating_In_A_Female_Amanda_Bush.md": 61,
+  "062_Postherpetic_Neuralgia_John_Harris.md": 62,
+  "063_Dizzy_episodes_in_Older_Adult_Arun_Sharma.md": 63,
+  "064_Dizzy_episodes_in_Teenager_Emily_Taylor.md": 64,
+  "065_Abdominal_Migraine_Sophie_Johnson.md": 65,
+  "066_Request_to_Amend_Medical_Records_Raj_Patel.md": 66,
+  "067_Medically_Unexplained_Symptoms_Margaret_Collins.md": 67,
+  "068_Teenager_with_Gender_dysphoria_Jessica_Barratt_Previously_known_as_Noah_Barrat.md": 68,
+  "069_Unexplained_Rash_Queen_Roberts.md": 69,
+  "070_Abnormal_Thyroid_Function_Test_Priya_Patel.md": 70,
+  "071_Chronic_Cough_in_an_Older_adult_Dorothy_Evans.md": 71,
+  "072_Suspected_Lymes_disease_Emily_Barratt.md": 72,
+  "073_Poor_Pain_Control_in_Palliative_Patient_Edward_Brown.md": 73,
+  "074_Chronic_Cough_in_a_Gypsy_Traveller_Michael_ODonoghue.md": 74,
+  "075_Vasectomy_Counselling_Kevin_OBrien.md": 75,
+  "076_Recurrent_UTI_In_A_Child_Sophie_Walsh.md": 76,
+  "077_Haematuria_In_A_Young_Man_Damian_Brookes.md": 77,
+  "078_Gastroenteritis_Sabrina_Khan.md": 78,
+  "079_Urinary_Incontinence_In_Older_Female_Racheal_Thompson.md": 79,
+  "080_HIV_and_Death_Certificate_Robert_Jones.md": 80,
+  "081_Elbow_Pain_In_Young_Adult_Shaswar_Jamil.md": 81,
+  "082_Recurrent_Tinnitus_In_A_Young_Adult_Alex_Windfall.md": 82,
+  "083_Acute_Rash_In_An_Unwell_Child_Nikolai_Durov.md": 83,
+  "084_Depression_In_A_Teenager_Sarah_Thompson.md": 84,
+  "085_Unexplained_Weight_Loss_In_A_Young_Adult_James_Miller.md": 85,
+  "086_New_Diagnosis_Of_Type_2_Diabetes_Ahmed_Khan.md": 86,
+  "087_Reflux_Disease_Mandy_Windfield.md": 87,
+  "088_Safeguarding_Concern_In_Older_Adult_Mrs_Fiona_Williams.md": 88,
+  "089_Allergic_Reaction_After_Food_Ingestion_Gerald_Burke.md": 89,
+  "090_Male_Hair_Loss_Daniel_Parker.md": 90,
+  "091_Abortion_Due_To_Sex_Of_Child_Aisha_Khan.md": 91,
+  "092_Tremors_In_Young_Adult_Jenniffer_Wilson.md": 92,
+  "093_Unwell_Patient_On_Lithium_Karen_Miller.md": 93,
+  "094_HRT_Counselling_Sarah_Sunderland.md": 94,
+  "095_Polymyalgia_Rheumatica_Mary_Oldham.md": 95,
+  "096_Low_Mood_in_Younger_Adult_Ayesha_Malik.md": 96,
+  "097_Haemoptysis_In_Palliative_Care_Patient_John_Aldershot.md": 97,
+  "098_Penile_Curvature_in_Middle_Aged_Man_Adam_Hughes.md": 98,
+  "099_Hearing_Loss_Oliver_Ferguson.md": 99,
+  "100_Chronic_Cough_In_Young_Adult_Samira_Begum.md": 100,
+  "101_Recurrent_Finger_Discolouration_in_Young_Girl_Justina_Coleman.md": 101,
+  "102_Diazepam_request_in_Anxiety_patient_Abisola_Peters.md": 102,
+  "103_Haemochromatosis_Richard_Holmes.md": 103,
+  "104_Erectile_Dysfunction_In_Gay_Man_James_Peterson.md": 104,
+  "105_Eczema_Flare_In_A_Child_Kwame_Mensah.md": 105,
+  "106_Recurrent_Candida_In_A_Child_Anastasia_Petrenko.md": 106,
+  "107_Failure_To_Thrive_Lucas_Adamson.md": 107,
+  "108_Unexplained_Bloody_Nasal_Discharge_Patrick_OToole.md": 108,
+  "109_Urinary_Symptoms_In_Young_Adult_Male_Alex_Grange.md": 109,
+  "110_Abnormal_Thyroid_Function_Results_Sarah_Welsh.md": 110,
+  "111_Recurrent_Falls_In_Elderly_Female_Mary_Trafford.md": 111,
+  "112_Patients_Complaints_About_Your_Colleague_Elizabeth_Freeman.md": 112,
+  "113_Breathlessness_in_Known_COPD_Thomas_brown.md": 113,
+  "114_Severe_Headache_In_A_Young_Male_Daniel_Cooper.md": 114,
+  "115_Pregnant_woman_worried_about_Downs_Syndrome_Sarah_Olderman.md": 115,
+  "116_Pregnancy_and_Subclinical_Hypothyroidism_Emma_Harrison.md": 116,
+  "117_Suspected_Female_Genital_Mutilation_Yasmin_El_Tayeb.md": 117,
+  "118_Abnormal_Blood_Pressure_Readings_Adewale_Okonkwo.md": 118,
+  "119_Skin_Lump_In_African_Lady_Tatenda_Ndlovu.md": 119,
+  "120_Chronic_Kidney_Disease_George_Thompson.md": 120,
+  "121_Heart_Failure_Mary_Johnson.md": 121,
+  "122_Breathlessness_In_A_Young_Adult_Charlotte_Clarke.md": 122,
+  "123_Recurrent_Reflux_In_A_Child_Noah_Adams.md": 123,
+  "124_Uncontrolled_Asthma_Alfred_Coleman.md": 124,
+  "125_Eating_Disorder_Ava_Barnes.md": 125,
+  "126_Post_ICU_Syndrome_Peter_Collins.md": 126,
+  "127_Microcytic_Anaemia_In_A_Patient_On_Dual_Antiplatelet_Patrick_OSullivan.md": 127,
+  "128_Skin_Discolouration_on_Hands_in_Adult_Male_Kofi_Mensah.md": 128,
+  "129_Pleural_Effusion_on_Chest_Xray_Peter_Warrington.md": 129,
+  "130_DEXA_Scan_Results_Penelope_Armstrong.md": 130,
+  "131_Confusion_In_A_Nursing_Home_Resident_Edith_Hawthorne.md": 131,
+  "132_Medication_Error_In_A_Nursing_Home_Resident_Arthur_Wilkinson.md": 132,
+  "133_Abnormal_Calcium_Levels_In_Young_Adult_Youssef_Abdelrahman.md": 133,
+  "134_Recurrent_Dyspepsia_Andrew_Wiseman.md": 134,
+  "135_Emergency_Contraception_Request_In_Teenager_Aminah_Aljazeera.md": 135,
+  "136_Chronic_Constipation_in_Child_Sophie_Anderson.md": 136,
+  "137_Chronic_Cough_in_Young_Adult_Emma_Roberts.md": 137,
+  "138_Hirsutism_Olivia_Whiteley.md": 138,
+  "139_Syncopal_Episode_In_Young_Adult_Lily_Harrington.md": 139,
+  "140_Amenorrhea_In_A_Woman_On_Desogestrel_Samantha_Lewis.md": 140,
+  "141_Abnormal_ECG_Michael_Camden.md": 141,
+  "142_Restarting_Antipsychotic_Lukas_Schneider.md": 142,
+  "143_Sexual_Health_Swab_Results_Lucy_Adamson.md": 143,
+  "144_Isolated_Macrocytosis_in_a_Middle_Aged_Adult_Amira_Khan.md": 144,
+  "145_Generalised_itching_in_a_Young_Adult_David_Fletcher.md": 145,
+  "146_Recurrent_Abdominal_pain_in_Middle_Age_Woman_Rebecca_Harris.md": 146,
+  "147_Candida_swab_results_in_Male_James_Coleman.md": 147,
+  "148_Son_Concerned_About_Mums_Decline_Margaret_Lawson.md": 148,
+  "149_Weight_Management_Andrew_Hall.md": 149,
+  "150_Request_To_Withhold_Sensitive_Information_Emma_Hawthorne.md": 150,
+  "151_Gambling_Disorder_Steven_Bruce.md": 151,
+  "152_Bowel_Issues_In_Young_Adult_Frank_Fraser.md": 152,
+  "153_Diabetic_complication_in_Type_2_DM_Margaret_Walker.md": 153,
+  "154_Post_Partum_Hair_Loss_Sarah_Stevenson.md": 154,
+  "155_Breathing_Difficulties_In_A_Child_Ryan_OSullivan.md": 155,
+  "156_Acne_in_Young_Adult_Male_Kwame_Mensah.md": 156,
+  "157_Woman_Requesting_Sick_Note_Rachel_Morgan.md": 157,
+  "158_Pregnant_Lady_With_New_Onset_Headache_Priya_Sharma.md": 158,
+  "159_Flare_of_Ulcerative_Colitis_Adam_Reynolds.md": 159,
+  "160_New_Onset_Facial_Weakness_Daniel_Atkinson.md": 160,
+  "161_Crushing_Tablets_for_Elderly_Relative_Mrs_Karen_Camberwell.md": 161,
+  "162_Memory_screen_in_Older_Adult_David_Ward.md": 162,
+  "163_Opioid_Request_Stanislaw_Kowalski.md": 163,
+  "164_Methadone_Request_Leah_Hughes.md": 164,
+  "165_Behavioural_Concerns_in_a_Child_Leo_Carter.md": 165,
+  "166_Sensation_of_Lump_in_Throat_Hailey_Davies.md": 166,
+  "167_Abnormal_Cholesterol_Results_Daniel_White.md": 167,
+  "168_Methotrexate_Request_Thomas_Reid.md": 168,
+  "169_Struggling_with_Sex_After_Past_Trauma_Priya_Kapoor.md": 169,
+  "170_Flight_Anxiety_James_Nolan.md": 170,
+  "171_Abnormal_Hba1c_Result_Alan_Gregory.md": 171,
+  "172_Fibroids_on_Ultrasound_Scan_Aisha_Khan.md": 172,
+  "173_Paget_s_Disease_Benjamin_Turner.md": 173,
+  "174_Snoring_in_Young_Adult_James_Bennett.md": 174,
+  "175_Gout_Flare_Requesting_Medication_Richard_Palmer.md": 175,
+  "176_Unexplained_Hyperglycaemia_in_Adult_Sadiq_Mohammed.md": 176,
+  "177_Abnormal_Random_Blood_Glucose_Result_Farzana_Chowdhury.md": 177,
+  "178_Concern_About_Cousin_at_Risk_of_FGM_Faduma_Omar.md": 178,
+  "179_HIV_Test_Request_In_A_Teenager_Harry_Hackett.md": 179,
+  "180_Teenage_Pregnancy_Isla_Brown.md": 180,
+  "181_Poorly_Controlled_COPD_Damian_Downing.md": 181,
+  "182_Joint_Pain_After_Recent_Diarrhoeal_Illness_Oscar_Hughes.md": 182,
+  "183_Persistent_Back_Pain_in_Young_Female_Nusrat_Rahman.md": 183,
+  "184_Neonatal_Eye_Infection_Jack_Chambers.md": 184,
+  "185_Abnormal_Blood_Test_in_Blood_Donor_James_Ricketts.md": 185,
+  "186_Insomnia_in_Elderly_Woman_with_Dementia_Beatrice_Miller.md": 186,
+  "187_Aggression_in_Patient_with_Picks_Disease_Dorothy_Kirby.md": 187,
+  "188_HRT_Use_and_Breast_Cancer_Risk_Katie_Brown.md": 188,
+  "189_Intermittent_Diplopia_in_Young_Adult_Wayne_Jackson.md": 189,
+  "190_Abnormal_Thyroid_function_in_Patient_Taking_Carbimazole_Ann_Green.md": 190,
+  "191_Abnormal_Semen_Analysis_David_Longman.md": 191,
+  "192_Recurrent_Nasal_Symptoms_in_Young_Man_Trevor_Brown.md": 192,
+  "193_Painful_Rash_on_Back_in_Middle_Aged_Man_Koffi_Addo.md": 193,
+  "194_Preoperative_ECG_Showing_Incidental_Bradycardia_Jonathan_Fernsby.md": 194,
+  "195_Post_Hospitalisation_Diarrhoea_in_Older_Adult_William_Carlton.md": 195,
+  "196_Palliative_Care_in_a_Patient_with_Advanced_Motor_Neuron_Disease_Jack_McDonald.md": 196,
+  "197_UTI_in_a_Patient_with_Poorly_Controlled_Type_2_Diabetes_Elizabeth_Scott.md": 197,
+  "198_Unvaccinated_Child_with_Suspected_Whooping_Cough_David_Webster.md": 198,
+  "199_Medication_Review_Following_Recent_Myocardial_Infarction_Hilda_Henderson.md": 199,
+  "200_Fatigue_and_Microcytic_Anaemia_in_a_Middle_Aged_Woman_Sophie_Pearce.md": 200,
+  "201_Opioid_Induced_Constipation_Charles_West.md": 201,
+  "202_Eye_Lump_in_a_Middle_Aged_Woman_Paige_White.md": 202,
+  "203_Incidental_High_BP_and_Abnormal_Urinalysis_Divya_Balakrishnan.md": 203,
+  "204_Bisphosphonate_Related_Oesophagitis_Gwendoline_Matthews.md": 204,
+  "205_Request_for_Cervical_Screening_Tatyana_Bondarenko.md": 205,
+  "206_Suspected_Condom_Allergy_Maria_Popescu.md": 206,
+  "207_New_Back_Pain_and_Urinary_Symptoms_in_Middle_Aged_Man_Wesley_Winterbourne.md": 207,
+  "208_Persistent_Fatigue_After_Chemotherapy_Priscillia_Wong.md": 208,
+  "209_Incidental_Hypercalcaemia_on_Routine_Blood_Tests_Erin_Price.md": 209,
+  "210_Safeguarding_Concerns_in_a_Female_Child_Pheobe_Welsh.md": 210,
+  "211_Abnormal_Liver_Function_Tests_in_a_Young_male_Undergoing_DVLA_Assessment_Dylan_Alban.md": 211,
+  "212_Flare_of_Ankylosing_Spondylitis_Jack_Ramsay.md": 212,
+  "213_Recurrent_Abscesses_in_a_Patient_Rebecca_Falkner.md": 213,
+  "214_Parental_Request_for_Contraception_in_an_Adolescent_with_Learning_Disability_Charlotte_Barratt.md": 214,
+  "215_Type_2_Diabetes_with_Microalbuminuria_Azad_Barzani.md": 215,
+  "216_Recurrent_Hypoglycaemia_in_a_Patient_with_Type_2_Diabetes_Heather_Brady.md": 216,
+  "217_Chronic_Widespread_Pain_in_a_Military_Veteran_Peter_Clarkson.md": 217,
+  "218_Haematemesis_Following_Acute_Alcohol_Binge_Liam_Osborne.md": 218,
+  "219_Exertional_Chest_Pain_in_a_Middle_Aged_Adult_Emma_Swindon.md": 219,
+  "220_Parental_Anxiety_Following_Safeguarding_Referral_Toni_Beckham.md": 220,
+  "221_New_Onset_Anxiety_Symptoms_After_Prostate_Cancer_Treatment_Mark_Goldman.md": 221,
+  "222_Mental_Capacity_Assessment_in_a_Patient_with_Schizophrenia_Jeffrey_Sweeney.md": 222,
+  "223_Recurrent_Vomiting_in_a_Young_Adult_Bella_Beaconsfield.md": 223,
+  "224_Persistent_Headache_in_a_Middle_Aged_Adult_Catherine_Birchwood.md": 224,
+  "225_Young_Adult_with_Intermittent_Chest_Tightness_Leo_Gibbs.md": 225,
+  "226_Tiredness_in_a_Young_Adult_Male_Emeka_Obi.md": 226,
+  "227_Medication_Safety_Concern_in_a_Post_MI_Patient_Vikram_Chatterjee.md": 227,
+  "228_Medication_Induced_Urinary_Symptoms_Adam_Churchill.md": 228,
+  "229_Exertional_Calf_Pain_in_a_Smoker_Jeremy_Bryant.md": 229,
+  "230_Diagnosis_of_COPD_Following_Spirometry_Peter_Hunter.md": 230,
+  "231_Infected_Eczema_with_Possible_Head_Lice_Demi_Fowler.md": 231,
+  "232_Paramedic_Query_on_Palpitations_Management_Graham_Telford.md": 232,
+  "233_Parental_Request_for_Antidepressants_Sandra_Olderman.md": 233,
+  "234_Incidental_Pulmonary_Fibrosis_on_CT_Scan_Alice_Bedford.md": 234,
+  "235_Recurrent_Epistaxis_Juliana_Alban.md": 235,
+  "236_Sexual_Health_Advice_in_a_Lesbian_Patient_Victoria_Barnett.md": 236,
+  "237_Rectal_Bleeding_in_Young_Male_Nick_Parsons.md": 237,
+  "238_Iron_Deficiency_and_Low_Folate_Patrick_Perkins.md": 238,
+  "239_Heavy_and_Painful_Periods_in_an_Adolescent_Samantha_White.md": 239,
+  "240_Persistent_Menorrhagia_Despite_Treatment_Ashling_O_Brien.md": 240,
+  "241_Post_Partum_Breast_Pain_Olympia_Smith.md": 241,
+  "242_Confidentiality_in_a_Third_Party_Query_Elizabeth_Canterbury.md": 242,
+  "243_Headache_and_Request_for_Antibiotics_Hannah_Headington.md": 243,
+  "244_Suspected_Drug_Reaction_in_a_Patient_with_Gout_Richard_Brentwood.md": 244,
+  "245_Anxiety_About_Dying_in_a_Palliative_Patient_Kirsty_Wood.md": 245,
+  "246_Severe_Unilateral_Facial_Pain_Henry_Windsor.md": 246,
+  "254_Choking_in_a_Patient_with_Motor_Neurone_Disease_David_Church.md": 247,
+  "ADHD_Child_Justin_Greaves.md": 248,
+  "AF_Anticoagulation_Janice_Roberts.md": 249,
+  "A_couple_of_lows_Mark_Ellwood.md": 250,
+  "Abnormal_liver_tests_Sanjay_Mehta.md": 251,
+  "Achilles_Tendinopathy_Sharon_Kelly.md": 252,
+  "Acne_Self-care_Jess_Sleight.md": 253,
+  "Acne_Vulgaris_&_PCOS_Cindy_Ashton.md": 254,
+  "Actinic_Keratosis_Irvine_Palling.md": 255,
+  "Acute_Crisis_Diazepam_Sarah_Hodge.md": 256,
+  "Acute_Kidney_Injury_Emelda_Griffiths.md": 257,
+  "Acute_MI_1_Jack_Dawson.md": 258,
+  "Acute_MI_2_Ben_Barker.md": 259,
+  "Acute_Urticaria_Janice_Herbert.md": 260,
+  "Addison's_Disease_Crisis_Andrea_Adamson.md": 261,
+  "Alcohol_Misuse_Robert_Cole.md": 262,
+  "Alcohol_Misuse_Withdrawal_Olivia_Parker.md": 263,
+  "Allergic_Rhinitis_Gary_Barlow.md": 264,
+  "Alopecia_Areata_Amy_Bedford_.md": 265,
+  "Anabolic_Steroid_Abuse_Liam_Rowlands.md": 266,
+  "Anaemia_Iron_Deficiency_James_Patel.md": 267,
+  "Anaemia_result_Owen_Davies.md": 268,
+  "Androgenic_Alopecia_Jeremy_Crafter.md": 269,
+  "Angioedema_Follow_Up_Simone_Shelby.md": 270,
+  "Angry_Parent,_Health_Anxiety_Timothy_Barker.md": 271,
+  "Angry_Patient_Medication_Stopped_Aaron_Matthews.md": 272,
+  "Anorexia_Nervosa_Ellie_Ribbing.md": 273,
+  "Anterior_Uveitis_Samantha_Youell.md": 274,
+  "Anticholinergic_Burden_Geri_Ackermann.md": 275,
+  "Anxiety_Panic_Disorder_Elsie_Parker.md": 276,
+  "Aortic_Stenosis_New_John_Greenwood.md": 277,
+  "Appendicitis_Jana_Ivanov.md": 278,
+  "Assisted_Dying_Request_Bret_Gumming.md": 279,
+  "Asthma_5_11_yr_old_Simone_Regis.md": 280,
+  "Asthma_Concerns_over_Allergy_Emily_Johnson.md": 281,
+  "Asthma_New_Jake_Halliwell.md": 282,
+  "Asthma_Under_5_Daisy_Williams.md": 283,
+  "Atrial_Fibrillation_New_Diagnosis_John_Smith.md": 284,
+  "Autism_Harry_Lloyd.md": 285,
+  "Autistic_Stimming_Ethan_Taylor.md": 286,
+  "B12_'Deficiency'_Sarah_Jennings.md": 287,
+  "BCC_Peter_Donoghue.md": 288,
+  "Baby_Blues_Emily_Carter.md": 289,
+  "Back_Pain_-_Bereavement_David_Mercer.md": 290,
+  "Bacterial_Vaginosis_Imani_Yeboah.md": 291,
+  "Bad_headache_for_a_week_painkillers_not_working_Eileen_Voss.md": 292,
+  "Behavioural_Difficulties_Simon_Hargreaves.md": 293,
+  "Bell_s_Palsy_Valerie_Montgomery.md": 294,
+  "Bereavement_John_Smith.md": 295,
+  "Bilateral_shoulder_and_hip_pain_with_new_temporal_headache_and_jaw_ache_when_eating_Margaret_Sutherland.md": 296,
+  "Bipolar_Hypomania_John_Farrow.md": 297,
+  "Bladder_Cancer_Suspected_John_Fletcher.md": 298,
+  "Blepharitis_Brenda_Kettlewell.md": 299,
+  "Booked_a_routine_appointment_reception_note_says_a_small_personal_matter_not_urgent_Carol_Hutchinson.md": 300,
+  "Booked_a_telephone_appointment_to_discuss_blood_test_results_Meera_Patel.md": 301,
+  "Booked_for_a_painful_toe_David_Morgan.md": 302,
+  "Booked_for_fertility_advice_Priya_Shah.md": 303,
+  "Booked_medication_review_Adam_Clarke.md": 304,
+  "Booked_review_after_starting_sertraline_for_depression_Jamie_Foster.md": 305,
+  "Booked_to_discuss_ongoing_knee_pain_and_treatment_options_Evelyn_Grant.md": 306,
+  "Booked_to_discuss_ongoing_period_pain_after_an_ultrasound_Aisha_Hussain.md": 307,
+  "Booked_to_discuss_taking_over_her_ADHD_medication_prescriptions_Leah_Kowalski.md": 308,
+  "Booked_to_give_blood_results_Lauren_Hobbs.md": 309,
+  "Breast_Cancer_Genetics_Josephine_Jones.md": 310,
+  "Breastfeeding_&_Thrush_Sophie_Patel.md": 311,
+  "Brother_died_from_HCM_Daniel_Okoro.md": 312,
+  "CKD_New_Sarah_Nicholson.md": 313,
+  "CLL_Peter_Chan.md": 314,
+  "COPD_Exacerbation_in_a_Homeless_Patient_John_Doe.md": 315,
+  "CPR_Discussion_Jeffrey_Morgan.md": 316,
+  "CVD_Risk_Primary_Prevention_Joan_Phillips.md": 317,
+  "Can_t_sleep_need_something_to_help_Dominic_Reeve.md": 318,
+  "Cannabis_Abuse_Tyler_Matthews.md": 319,
+  "Care_Home_Nurse_Acute_Limb_Ischaemia_John_Dunn.md": 320,
+  "Carer_Breakdown_Safeguarding_Jane_Smith.md": 321,
+  "Carer_Strain_Affecting_Carer_Health_Roger_Smith.md": 322,
+  "Carpal_Tunnel_Syndrome_Jenna_Phelps.md": 323,
+  "Cauda_Equina_Syndrome_Jessica_Selby.md": 324,
+  "Cellulitis_Spider_Bite_Lucy_Harper.md": 325,
+  "Chest_Pain_Costochondritis_David_Williams.md": 326,
+  "Chest_X_ray_result_Lorraine_Pike.md": 327,
+  "Chest_tightness_on_exertion_for_4_weeks_worried_it_might_be_his_heart_Rajesh_Kumar.md": 328,
+  "Chickenpox_Pregnancy_Sarah_Williams.md": 329,
+  "Child_worse_after_review_Ruby_Bailey.md": 330,
+  "Childhood_Vaccine_Refusal_Belief_Mila_Kowalski.md": 331,
+  "Childhood_Vaccine_Refusal_Safeguarding_Maisie_Hartley.md": 332,
+  "Chronic_Fatigue_Syndrome_(CFS)_Carol_Heath.md": 333,
+  "Chronic_Gout_Urate_Lowering_Therapy_Johnathan_Makeley.md": 334,
+  "Chronic_Migraine_Leanne_Rhymes.md": 335,
+  "Chronic_Obstructive_Pulmonary_Disease_COPD_Alison_Fisher.md": 336,
+  "Chronic_Pain_Management_Jenny_Kale.md": 337,
+  "Chronic_Prostatitis_Mr._Thomas_\u201CTom\u201D_Lister.md": 338,
+  "Coeliac_Disease_Emily_Johnson.md": 339,
+  "Cold_Sore_(HSV-1)_Rebecca_Sealey.md": 340,
+  "Colorectal_Cancer_Suspected_Jenna_Jenkins.md": 341,
+  "Complaint_about_her_late_father_s_care_Dennis_Boyle.md": 342,
+  "Concerned_mother_son_becoming_isolated_and_hearing_voices_Adam_Khan.md": 343,
+  "Concerns_about_daughter_being_taken_abroad_Mariam_Al_Hashimi.md": 344,
+  "Constipation_Cerebral_Palsy_Alice_Mitchell.md": 345,
+  "Constipation_Toddler_Freya_Simmons.md": 346,
+  "Contraception_Emergency_&_Quick_Start_Fiona_Bruce.md": 347,
+  "Contraception_Emergency_(1)_Miranda_Kirk.md": 348,
+  "Contraception_Emergency_(2)_Amelia_Rhodes.md": 349,
+  "Contraception_GLP-1_Amelia_Khan.md": 350,
+  "Contraception_Later_Life_Geraldine_Adams.md": 351,
+  "Contraception_Post_Breast_Cancer_Sara_Williams.md": 352,
+  "Contraception_Teenager_Contraception_Teenager.md": 353,
+  "Contraception_Teenager_Lacey_Clarke.md": 354,
+  "Contraception_request_Chloe_Martin.md": 355,
+  "Cow_s_Milk_Protein_Allergy_Emily_Johnson.md": 356,
+  "Crohn's_Disease_Flare_up_Samantha_Robertson.md": 357,
+  "Cystic_Fibrosis_Lucy_Harper.md": 358,
+  "DNACPR_Disagreement_John_Calvert.md": 359,
+  "DVT_Risk_in_Travellers_Aisha_Morgan.md": 360,
+  "Dad_hasn_t_been_himself_since_mum_died_please_check_on_him_Frank_Caldwell.md": 361,
+  "Daughter_concerned_about_worsening_hallucinations_and_memory_Mrs_Farida_Ahmed.md": 362,
+  "Daughter_noticed_irregular_pulse_palpitations_and_breathlessness_Margaret_Collins.md": 363,
+  "De_Quervain's_Tenosynovitis_Sarah_Johnson.md": 364,
+  "Debriefing_ANP_Managing_Mistakes_Joanna_Gray.md": 365,
+  "Delay_Period_Liver_Disease_Emily_Carter.md": 366,
+  "Dementia_Driving_Concern_Margaret_Smith.md": 367,
+  "Dementia_Lewy_Body_Glenis_Steed.md": 368,
+  "Dementia_Likely_Diagnosis_John_Bishop.md": 369,
+  "Dementia_Managing_Aggression_Daphne_Docherty.md": 370,
+  "Dementia_Paramedic_Consultation_Delerium_Hilary_Rosebottom.md": 371,
+  "Dementia_Potential_Diagnosis_Edward_Phelps.md": 372,
+  "Dengue_Fever_Alex_Johnson.md": 373,
+  "Dental_Abscess_James_Smith.md": 374,
+  "Depression_Antenatal_Sarah_Wills.md": 375,
+  "Depression_John_Smith.md": 376,
+  "Depression_Lifestyle_Intervention_Janice_Porter.md": 377,
+  "Diabetes,_Insulin_and_Ramadan_Nisar_Ahmed.md": 378,
+  "Diabetes_advice_before_Ramadan_Halima_Begum.md": 379,
+  "Diabetes_review_following_blood_tests_Martin_Ellis.md": 380,
+  "Diabulimia_Janine_Shaw.md": 381,
+  "Diazepam_Addiction_Simone_Bately.md": 382,
+  "Disability_Discrimination_James_Arthur.md": 383,
+  "Disagreeing_with_Paramedic_PE_Elena_Morrison.md": 384,
+  "Diverticulitis_Beryl_Handerson.md": 385,
+  "Domestic_Abuse_Forced_Marriage_Aisha_Khan.md": 386,
+  "Domestic_Abuse_Joanna_Lumb.md": 387,
+  "Domestic_Abuse_from_a_Minor_Courtney_Green.md": 388,
+  "Down's_Syndrome_Behavioural_Change_Amy_Johnson.md": 389,
+  "Down\u2019s_Syndrome_Screening_Charlotte_Daws.md": 390,
+  "Drug_Use_At_School_Kelly_Rollins.md": 391,
+  "Dry_Eyes_Jane_Bloomer.md": 392,
+  "Dysuria_frequency_and_urgency_fourth_UTI_in_6_months_Carla_Mendes.md": 393,
+  "EOL_Care_End_Stage_COPD_Trevor_Bickerstaff.md": 394,
+  "Early_opioid_request_Daniel_Mercer.md": 395,
+  "Eczema_In_Children_Lottie_Brady.md": 396,
+  "Ehlers-Danlos_Syndrome_Charlotte_Davies.md": 397,
+  "Endometriosis_Sarah_Jones.md": 398,
+  "Epidermoid_Cyst_Horacio_Santos.md": 399,
+  "Epilepsy_medicine_ran_out_Samira_Haddad.md": 400,
+  "Episode_of_blood_in_urine_5_days_ago_now_resolved_nearly_didn_t_come_Alan_Bridges.md": 401,
+  "Erectile_Dysfunction_Michael_Johnson.md": 402,
+  "Erectile_dysfunction_would_like_to_discuss_treatment_Marcus_Whittaker.md": 403,
+  "Ethan_booked_an_appointment_to_discuss_his_skin_and_treatment_options_Ethan_Brooks.md": 404,
+  "Eustachian_Tube_Dysfunction_Samantha_Jane.md": 405,
+  "Faltering_Growth_Coeliac_Mia_Patel.md": 406,
+  "Familial_Adenomatous_Polyposis_Robert_Johnson.md": 407,
+  "Fatty_Liver_Jack_Porter.md": 408,
+  "Febrile_Seizure_Joanna_Smyth.md": 409,
+  "Female_Genital_Mutilation_Fatima_Yusuf.md": 410,
+  "Fibroids_Priya_Kavanagh.md": 411,
+  "Fibromyalgia_Carol_White.md": 412,
+  "First_Seizure_Cillian_Murphy.md": 413,
+  "Fit_Note_1_Phillip_Harrop.md": 414,
+  "Fit_Note_2_James_McVittie.md": 415,
+  "Fitness_to_Practise_Colleague_Sarah_Thompson.md": 416,
+  "Fluoroquinolones_Suicide_Risk_James_Morgan.md": 417,
+  "Follow_up_after_blood_tests_Bethan_Lewis.md": 418,
+  "Follow_up_appointment_to_discuss_blood_test_results_Nasima_Begum.md": 419,
+  "Follow_up_for_groin_rash_and_concern_about_a_colleague_Daniel_Okafor.md": 420,
+  "Fragility_Fracture_Gillian_Grace.md": 421,
+  "Fragility_fracture_please_assess_bone_health_and_treat_as_indicated_June_Aldridge.md": 422,
+  "Gambling_Disorder_Martin_Hoyland.md": 423,
+  "Gender_Dysphoria_Adolescent_James_Schofield.md": 424,
+  "Gender_Dysphoria_Bridging_Medication_Joseph_Humvey.md": 425,
+  "Gender_Dysphoria_Private_'Shared_Care'_Request_Rebecca_Spinney.md": 426,
+  "Generalised_itching_without_visible_rash_chronic_kidney_disease_Hassan_Al_Mansouri.md": 427,
+  "Genital_Herpes_Recurrent_Samantha_James.md": 428,
+  "Genital_Herpes_Sarah_Martindale.md": 429,
+  "Glandular_Fever_Jennifer_Thewell.md": 430,
+  "Glaucoma_James_Thompson.md": 431,
+  "Globus_Josephine_Riley.md": 432,
+  "Gone_downhill_over_the_weekend_Grace_Adeyemi.md": 433,
+  "Gout_Robert_Kerring.md": 434,
+  "Graves'_Disease_Emily_White.md": 435,
+  "Group_B_Strep_in_Pregnancy_Aisha_Khan.md": 436,
+  "Growing_Pains_Oliver_Greenway.md": 437,
+  "Gynaecomastia_Mark_Jacobs.md": 438,
+  "Gynaecomastia_Spironolactone_Gerald_Hickman.md": 439,
+  "HFpEF_Samantha_Jacobs.md": 440,
+  "HIV_Confidentiality_Patrick_Malone.md": 441,
+  "HIV_Teenager_HIV_Teenager.md": 442,
+  "HIV_Teenager_Josh_Evans.md": 443,
+  "HRT_Bleeding_Jennifer_Alderson.md": 444,
+  "HRT_Testosterone_Jennifer_Bowsden.md": 445,
+  "Haemochromatosis_Elouise_Brenner.md": 446,
+  "Haemophilia_Genetics_Emma_Fowler.md": 447,
+  "Haemorrhoids_Jack_Wilson.md": 448,
+  "Halitosis_Callum_Goody.md": 449,
+  "Hands_going_cold_and_changing_colour_Sarah_Mellor.md": 450,
+  "Headaches_getting_worse_worried_and_wants_to_discuss_Fiona_Brennan.md": 451,
+  "Health_Anxiety_Brian_Adams.md": 452,
+  "Heart_Failure_Deterioration_Margaret_Smith.md": 453,
+  "Heart_Failure_Moira_Fisher.md": 454,
+  "Heart_failure_review_after_recent_admission_Brenda_Kearsley.md": 455,
+  "Heavy_Periods_BMI_35_Erin_Buchanan_.md": 456,
+  "Heavy_Periods_Epilepsy_Katie_Gleeson.md": 457,
+  "Hepatitis_A_Jason_Young.md": 458,
+  "Hepatitis_B_Pregnancy_Amina_Ali.md": 459,
+  "Hepatitis_C_Test_Result_Jose_Fernandez.md": 460,
+  "Heroin_Abuse_Pregnancy_Sarah_Johnson.md": 461,
+  "Hoarding_John_Edwards.md": 462,
+  "Human_Bite_Blood_Borne_Infection_Risk_Michael_Turner.md": 463,
+  "Huntington's_Disease_David_Turner.md": 464,
+  "Husband_calling_wife_had_a_funny_turn_last_night_with_face_droop_and_arm_weakness_Dorothy_Haines.md": 465,
+  "Hyperactivity_and_difficulty_concentrating_Lucas_Turner.md": 466,
+  "Hypercalcaemia_Borderline_&_Asymptomatic_Simon_Clark.md": 467,
+  "Hypercalcaemia_Symptomatic_Joan_Humphries.md": 468,
+  "Hyperemesis_Gravidarum_Samantha_Gott.md": 469,
+  "Hyperhidrosis_Johnathan_Tiswick.md": 470,
+  "Hyperkalaemia_Peter_Walters.md": 471,
+  "Hypertension_Homeless_Michael_Thompson.md": 472,
+  "Hypertension_New_James_Turner.md": 473,
+  "Hypertension_Old_Margaret_Smith.md": 474,
+  "Hypertension_in_Pregnancy_Traveller_Community_Vadoma_Gray.md": 475,
+  "Hypothyroid_Sarah_Williams.md": 476,
+  "Hypothyroid_Treatment_Failure_Jane_Cook.md": 477,
+  "Iatrogenic_Fracture_Sophia_Martinez.md": 478,
+  "Inappropriate_Patient_Behaviour_Gerald_Houghton.md": 479,
+  "Incorrect_Prescribing_Duty_of_Candour_Margaret_Ellis.md": 480,
+  "Increased_breathlessness_and_ankle_swelling_Margaret_Davies.md": 481,
+  "Indigestion_since_this_morning_wants_something_stronger_Steve_Tanner.md": 482,
+  "Infant_Reflux_Sienna_Sykes.md": 483,
+  "Infant_Weight_Gain_Mia_Turner.md": 484,
+  "Infantile_Colic_Joan_Dempsey.md": 485,
+  "Infertility_Karen_Williams.md": 486,
+  "Influenza_John_Harrington.md": 487,
+  "Insomnia_Arthur_Wilson.md": 488,
+  "Insomnia_Child_Emily_Carter.md": 489,
+  "Insomnia_and_menopausal_symptoms_Patricia_Pat_Thompson.md": 490,
+  "Intermenstrual_Bleeding_Claire_Jefferies.md": 491,
+  "Intrusive_thoughts_about_germs_and_compulsive_rituals_Raj_Patel.md": 492,
+  "Irritable_Bowel_Syndrome_(IBS)_Jenna_Marcus.md": 493,
+  "Ischaemic_Heart_Disease_(Angina)_Robert_Smythe.md": 494,
+  "It_says_I_have_chronic_kidney_disease_nobody_ever_told_me_Gerald_Foss.md": 495,
+  "Itch_Haematological_Cancer_Sandra_Webb.md": 496,
+  "Juvenile_Idopathic_Arthritis_(JIA)_Oliver_McKay.md": 497,
+  "Ketamine_Bladder_Callum_Briggs.md": 498,
+  "Knee_pain_not_improving_Hannah_Collins.md": 499,
+  "LD_Constipation_&_Safeguarding_Megan_Louise_Harrington.md": 500,
+  "LD_Dental_&_Diazepam_Sian_Elin_Morgan.md": 501,
+  "LD_Reflux_in_a_Non_Verbal_Individual_Amir_Rahman.md": 502,
+  "LD_UTI_&_Sexual_Health_Gemma_Tilbury.md": 503,
+  "LUTS_Suspected_BPH_Bill_Morris.md": 504,
+  "Laryngeal_Cancer_Suspected_Eric_Daniels.md": 505,
+  "Latex_Allergy_Janice_Star.md": 506,
+  "Left_shoulder_pain_and_stiffness_affecting_work_and_sleep_Anita_Patel.md": 507,
+  "Lipid_Management_Secondary_Prevention_Jeremy_Hunt.md": 508,
+  "Low_Ferritin,_Poor_Diet_George_Harrison.md": 509,
+  "Low_Testosterone_Josh_Stathan.md": 510,
+  "Low_back_pain_for_3_weeks_with_intermittent_groin_numbness_Lee_Watkins.md": 511,
+  "Low_mood_3_months_postnatal_health_visitor_referral_Aiyana_Rodgers.md": 512,
+  "Lung_Cancer_Jenson_Ackerman.md": 513,
+  "Lymphadenopathy_Suspected_Cancer_Edith_Bollard.md": 514,
+  "MMRV_hesitancy_Matei_Ionescu.md": 515,
+  "MND_Bulbar_ALS_Arthur_Thompson.md": 516,
+  "MS_Incontinence_Emily_Chapman.md": 517,
+  "Mechanical_Back_Pain_Teenager_Brooklyn_James.md": 518,
+  "Medication_Overuse_Headache_Sammy_Fielding.md": 519,
+  "Medication_request_Mia_Callaghan.md": 520,
+  "Meningitis_Contact_Josephine_Raymond.md": 521,
+  "Meniscal_Tear_Mark_Adams.md": 522,
+  "Menopause_Diagnosis_&_Management_Margaret_Chessington.md": 523,
+  "Menopause_HRT_&_Contraception_Estelle_Morton.md": 524,
+  "Menopause_HRT_(Older)_Janine_Smith.md": 525,
+  "Menorrhagia_Maria_Hernandez.md": 526,
+  "Methotrexate_monitoring_bloods_flagged_raised_ALT_Margaret_Ellison.md": 527,
+  "Michelle_has_requested_a_same_day_telephone_call_about_her_son_wetting_the_bed_Jayden_Okafor.md": 528,
+  "Microscopic_Haematuria_Teen_Jacob_Galloway.md": 529,
+  "Migraine_Acute_Leanne_Ainscough.md": 530,
+  "Migraine_Social_Stress_Fiona_Schofield.md": 531,
+  "Migraine_in_Pregnancy_Jessica_Edmonds.md": 532,
+  "Mild_Dyskaryosis,_HPV_Positive_Suzy_Collins.md": 533,
+  "Minimal_Intervention_Antenatal_Care_Request_due_to_Religious_Beliefs_Samantha_Jane.md": 534,
+  "Molluscum_Contagiosum_Theo_Okonkwo.md": 535,
+  "Multiple_Sclerosis_Claire_Gerrard.md": 536,
+  "Multiple_Verrucae_Isla_Fairweather.md": 537,
+  "Mum_concerned_about_worsening_eczema_photo_sent_via_Accurx_Lily_Chen.md": 538,
+  "Myeloma_Candice_Bartholomew.md": 539,
+  "NHS_Health_Check_follow_up_elevated_blood_pressure_Mr_Marcus_Edwards.md": 540,
+  "Needle_Stick_Injury_Mark_Hewitt.md": 541,
+  "Neutropenia_Ethnic_Variation_Adewale_Okafor.md": 542,
+  "Newly_discovered_breast_lump_while_on_HRT_Claire_Mitchell.md": 543,
+  "Nocturnal_Enuresis_Desmopressin_Amelia_Addis.md": 544,
+  "Nocturnal_Enuresis_Isabella_Jacobs.md": 545,
+  "Not_sleeping_would_like_something_to_help_Pauline_Struthers.md": 546,
+  "Obsessive_Compulsive_Disorder_Ethan_Taylor.md": 547,
+  "Obstetric_Cholestasis_Catherine_Okafor.md": 548,
+  "Occupational_Asthma_Reece_Whitlock.md": 549,
+  "Oligospermia_Daniel_Harris.md": 550,
+  "Ongoing_COVID19_Mitch_Campbell.md": 551,
+  "Ongoing_abdo_pain_Megan_Hartley.md": 552,
+  "Osteoarthritis_Hip_Evelyn_Makin.md": 553,
+  "Osteoporosis_New_Jane_McMurty.md": 554,
+  "Osteoporosis_Review_Georgina_Hackney_.md": 555,
+  "Otitis_Media_with_Effusion_Ruby_Smith.md": 556,
+  "Ovarian_Cancer_Genetics_Lucy_Brown.md": 557,
+  "PMR_Flare_GCA_Brenda_Callaghan.md": 558,
+  "PSA_Request_John_Wainright.md": 559,
+  "PUPPP_Jennifer_Amberly.md": 560,
+  "Paediatric_Migraine_Jeremy_Roberts.md": 561,
+  "Paget_s_Disease_Kyle_Bennetton.md": 562,
+  "Pain_in_hip_worried_Alison_Merrick.md": 563,
+  "Palliative_Care_Islam_Ahmed_Khan.md": 564,
+  "Palliative_Care_Nausea_Mary_Thompson.md": 565,
+  "Palliative_Care_Nurse_Request_John_Riley.md": 566,
+  "Palpitations_at_night_with_work_stress_and_family_history_of_cardiac_disease_Sophie_Chambers.md": 567,
+  "Pancreatic_Cancer_Poor_Diabetic_Control_Jane_Morris.md": 568,
+  "Pancreatitis_Acute_Jonathan_Ellis.md": 569,
+  "Panic_Attack_Sarah_Ward.md": 570,
+  "Panic_attacks_with_breathing_difficulties_and_chest_tightness_Chloe_Park.md": 571,
+  "Paramedic_Consultation_Stroke_Derek_Lawson.md": 572,
+  "Parkinson_s_Disease_Philip_Mason.md": 573,
+  "Parvovirus_B19_Child_Emily_Ellison.md": 574,
+  "Parvovirus_B19_Pregnancy_Emily_Johnson.md": 575,
+  "Pathological_fracture_Gareth_Emmerson.md": 576,
+  "Pelvic_Inflammatory_Disease_Sarah_Lewis.md": 577,
+  "Periods_and_recent_blood_test_results_Amina_Rahman.md": 578,
+  "Peripheral_Arterial_Disease_Jeremy_Jones.md": 579,
+  "Personal_pregnancy_test_Chantelle_Brooks.md": 580,
+  "Pharmacist_calling_about_a_prescription_you_signed_Imran_Shah.md": 581,
+  "Phobia_Diazepam_Request_John_Carter.md": 582,
+  "Picky_Eater_Ellis_Parker.md": 583,
+  "Pityriasis_Rosea_James_Clarkson.md": 584,
+  "Plantar_Fasciitis_Janice_Roberts.md": 585,
+  "Polycystic_Kidney_Disease_Lucia_Fernandez_.md": 586,
+  "Polymyalgia_Rheumatica_Susan_Thompson.md": 587,
+  "Polyphagia_Margaret_Taylor.md": 588,
+  "Poor_weight_gain_mum_worried_after_nurse_review_Leo_Ahmed.md": 589,
+  "Possible_Cancer_Referral_Dilemma_Samantha_Barnes.md": 590,
+  "Post_A_E_follow_up_anaphylaxis_to_peanuts_mum_Lisa_Morgan_accompanying_Sophie_Morgan.md": 591,
+  "Post_Infections_Glomerulonephritis_Jade_Clarke.md": 592,
+  "Post_Menopausal_Bleeding_Mair_Winters.md": 593,
+  "Post_Myocardial_Infarction_Michael_Arnold.md": 594,
+  "Post_Partum_Psychosis_Angela_Joshua.md": 595,
+  "Post_Traumatic_Stress_Disorder_George_Sweeney.md": 596,
+  "Post_concussion_Syndrome_Domestic_Abuse_Vernon_Jones.md": 597,
+  "Postnatal_Depression_Hannah_Cooper.md": 598,
+  "Postpartum_Thyroiditis_Emily_Thompson.md": 599,
+  "Postpartum_calf_pain_and_breathlessness_Aisha_Khan.md": 600,
+  "Postural_Hypotension_and_Dehydration_Margaret_Grey.md": 601,
+  "Practice_nurse_asking_to_speak_urgently_and_privately_Siobhan_Kelly.md": 602,
+  "Pre-Diabetes_II_Gilbert_Metcalf.md": 603,
+  "Pre-Diabetes_I_John_Charles.md": 604,
+  "Pre_Eclampsia_Heidi_Patton.md": 605,
+  "Pre_pregnancy_advice_Amara_Nwosu.md": 606,
+  "Precocious_Puberty_Emily_Grant.md": 607,
+  "Premature_Ejaculation_Jacob_Arnold.md": 608,
+  "Premature_Ovarian_Failure_Hannah_Green.md": 609,
+  "Premenstrual_Dysphoric_Disorder_Raya_Clark.md": 610,
+  "Pressure_Sore_Safeguarding_James_Sampson.md": 611,
+  "Primary_Hyperaldosteronism_Liam_Carter.md": 612,
+  "Prison_release_Piotr_Kowalski.md": 613,
+  "Private_matter_Maisie_Turner.md": 614,
+  "Prophylactic_Antibiotic_Request_Jenny_Hammersmith.md": 615,
+  "Proxy_call_about_anticipatory_medicines_Margaret_Holt.md": 616,
+  "Psoriasis_Jason_Parker.md": 617,
+  "Psoriatic_Arthritis_Arjun_Kumar.md": 618,
+  "Pubertal_Delay_CDGP_James_Phillips.md": 619,
+  "Rachel_Carter_has_booked_to_discuss_her_son_Ben_s_bowel_problem_Ben_Carter.md": 620,
+  "Rash_and_reduced_oral_intake_phone_consultation_with_mother_Leo_Baxter.md": 621,
+  "Raynaud's_Juniper_Aeley_.md": 622,
+  "Recurrent_UTI_Age_Related_Margaret_Thompson.md": 623,
+  "Recurrent_UTI_Due_to_Sex_Sarah_Walker.md": 624,
+  "Recurrent_UTI_Male_Jeremy_Cartwright.md": 625,
+  "Recurrent_Viral_Infection_Faye_Gledhill.md": 626,
+  "Recurrent_Vulvovaginal_Candidiasis_Sarah_Whitfield.md": 627,
+  "Recurrent_falls_at_home_3_in_6_months_most_recent_yesterday_Edna_Whitfield.md": 628,
+  "Recurrent_tonsillitis_parent_requesting_tonsillectomy_Lucas_Thompson.md": 629,
+  "Red_eye_with_pain_and_photophobia_Sarah_Whitfield.md": 630,
+  "Reflux_Iatrogenic_2_Joan_Ellis.md": 631,
+  "Reflux_Iatrogenic_Sheila_Smith.md": 632,
+  "Renal_Colic_Rhys_Caldwell.md": 633,
+  "Repeat_contraceptive_pill_request_cervical_screening_overdue_Donna_Prescott.md": 634,
+  "Requested_an_appointment_for_poor_sleep_and_stress_Rebecca_Morgan.md": 635,
+  "Requesting_vasectomy_consultation_Daniel_Morris.md": 636,
+  "Requesting_weight_loss_injections_GLP_1_Gemma_Royle.md": 637,
+  "Restless_Legs_Pregnancy_Emily_Thompson.md": 638,
+  "Results_appointment_blood_tests_show_hypothyroidism_Sophie_Bennett.md": 639,
+  "Review_of_irregular_periods_and_fertility_related_blood_results_Zara_Mahmood.md": 640,
+  "Rheumatoid_Arthritis_Patricia_McLennon.md": 641,
+  "Rickets_Vitamin_D_Deficiency_Omar_Al-Hassan.md": 642,
+  "Rosacea_David_Palmer.md": 643,
+  "Rubella_Contact_Pregnancy_Anna_Smith.md": 644,
+  "STI_14_year_old_Penelope_Cruze.md": 645,
+  "STI_Prophylaxis_Ryan_Anderson.md": 646,
+  "STI_Transgender_Samantha_Jamie_Riley.md": 647,
+  "Safeguarding_Alcohol_Excess_Ronda_Jameson.md": 648,
+  "Safeguarding_Back_Pain_Jasmine_Smith.md": 649,
+  "Safeguarding_Maisie_Grey.md": 650,
+  "Sarcoidosis_Michael_Baptiste.md": 651,
+  "Scabies_Margaret_Smith.md": 652,
+  "Schizophrenia_Relapse_Ama_Okoye.md": 653,
+  "Sciatica_Complaint_James_Landis.md": 654,
+  "Sciatica_Kevin_McAllister.md": 655,
+  "Seeking_CT_Scan_as_Health_Check_Jure_Novak.md": 656,
+  "Seeking_Preferential_Treatment_Jeremy_Cartwright.md": 657,
+  "Serotonin_Syndrome_Ava_Brown.md": 658,
+  "Severe_headache_and_fever_Callum_Reid.md": 659,
+  "Sexual_health_question_Ryan_Calder.md": 660,
+  "Shingles_Jessica_Torres.md": 661,
+  "Shoulder_Impingement_Sarah_Dickinson.md": 662,
+  "Sickle_Cell_Crisis_Daniel_Okoro.md": 663,
+  "Sickle_cell_pain_Adeola_Okafor.md": 664,
+  "Skin_Picking_Tommy_Pickling.md": 665,
+  "Sleep_Apnoea_John_Roberts_.md": 666,
+  "Sleep_disturbance_with_snoring_and_daytime_drowsiness_David_Turner.md": 667,
+  "Smear_Refusal_Aisha_Hussain.md": 668,
+  "Smoking_Cessation_Charleen_Dillon.md": 669,
+  "Some_cramps_and_spotting_early_pregnancy_wants_advice_Sadia_Rahman.md": 670,
+  "Son_calling_to_discuss_mother_s_care_urgently_Mrs_Ruth_Morrison.md": 671,
+  "Staff_as_patient,_bullying_at_work_Georgianne_Leary.md": 672,
+  "Statin_discussion_after_NHS_health_check_QRISK3_14_Raymond_Okafor.md": 673,
+  "Sterile_Pyuria_STI_Naomi_Eduardo.md": 674,
+  "Sterile_Pyuria_Schistosomiasis_Naomi_Duarte.md": 675,
+  "Still_wetting_the_bed_most_nights_Nicola_Fenton.md": 676,
+  "Stop_smoking_help_Colin_Barrow.md": 677,
+  "Stress_Fracture_Low_BMI_Jane_Summers.md": 678,
+  "Stress_Neil_Gledhill.md": 679,
+  "Stress_can_t_sleep_fit_note_review_Jason_Cartwright.md": 680,
+  "Struggling_with_sleep_and_stress_wife_concerned_about_alcohol_intake_Steve_Hartley.md": 681,
+  "Subclinical_Hyperthyroidism_Maya_Patel.md": 682,
+  "Suboptimal_INR_Margaret_Thompson_.md": 683,
+  "Sudden_Cardiac_Death_Joseph_Mackevoy.md": 684,
+  "Sudden_confusion_Beatrice_Mensah.md": 685,
+  "Sudden_hearing_loss_Helen_Brooks.md": 686,
+  "Sudden_testicular_pain_Jack_Marshall.md": 687,
+  "Suspected_Lung_Ca_DOAC_Robert_\u201CBob\u201D_Hayes.md": 688,
+  "Suspected_Miscarriage_Jessica_Chen.md": 689,
+  "Suspected_Ovarian_Cancer_Claire_Hibbald.md": 690,
+  "Systemic_Sclerosis_(Scleroderma)_Adam_Cooper.md": 691,
+  "TB_John_Smith.md": 692,
+  "TB_Pott's_Disease_David_Johnson.md": 693,
+  "TIA_Jennifer_Goodling.md": 694,
+  "TMJ_Disorder_Daniel_Watson.md": 695,
+  "Telephone_appointment_for_dizziness_Margaret_Wilson.md": 696,
+  "Telephone_appointment_to_discuss_a_swab_result_Sophie_Bennett.md": 697,
+  "Telephone_consultation_concerned_about_husband_s_behaviour_Lakshmi_Reddy.md": 698,
+  "Tennis_Elbow_Johanna_Nash.md": 699,
+  "Termination_of_Pregnancy_Holly_Gaston.md": 700,
+  "Testosterone_Replacement_Therapy_Blade_Samson.md": 701,
+  "Thickened_Endometrium_Patricia_\u201CTrish\u201D_Bennett.md": 702,
+  "Third_Party_Information_Request_Jenny_Snow.md": 703,
+  "Thrombocytopenia_John_Smith.md": 704,
+  "Thrombocytosis_Lung_Ca_Martin_Rees.md": 705,
+  "Thrush_Vulvovaginitis_Emily_Watkin.md": 706,
+  "Thrush_in_Pregnancy_Hannah_Lewis.md": 707,
+  "Tinea_Pedis_Sarah_Jenkins.md": 708,
+  "Tinnitus_Nathaniel_Birkenstock.md": 709,
+  "Tired_all_the_time_gone_very_picky_with_food_Freya_Lund.md": 710,
+  "Tom_has_requested_a_telephone_call_about_a_mark_on_his_babys_arm_Oliver_Bennett.md": 711,
+  "Tonsillectomy_Request_Lilly_Evans.md": 712,
+  "Transient_Global_Amnesia_Robert_Jenkins.md": 713,
+  "Travel_advice_at_19_weeks_pregnancy_for_safari_in_malaria_area_Ella_Watson.md": 714,
+  "Travel_advice_going_to_Africa_Becca_Whitlow.md": 715,
+  "Trigeminal_Neuralgia_Margaret_Williams.md": 716,
+  "Trouble_sleeping_Ellie_Dawson.md": 717,
+  "Type_II_Diabetes_Diet_Dorothy_Bennet.md": 718,
+  "Type_II_Diabetes_New_John_Johnson.md": 719,
+  "Type_II_Diabetes_Review_Jeremy_Newsome.md": 720,
+  "Type_II_Diabetes_Social_Anna_Harding.md": 721,
+  "Type_I_Diabetes_DKA_Joss_Stone.md": 722,
+  "Ulcerative_Colitis_New_Diagnosis_Flavio_Stoneaker.md": 723,
+  "Ulcerative_colitis_flare_with_increased_bowel_frequency_Laura_Bennett.md": 724,
+  "Unstable_Angina_David_Thompson.md": 725,
+  "Urgent_appointment_requesting_to_speak_to_a_doctor_urgently_Colin_Harper.md": 726,
+  "Urgent_same_day_appointment_worsening_breathlessness_over_4_days_Derek_Hargreaves.md": 727,
+  "Urinary_Incontinence_Margery_Phillips.md": 728,
+  "Vaccine_Consent_Teenager_Casey_Jennings.md": 729,
+  "Vasectomy_Peter_Southers.md": 730,
+  "Very_worried_about_husband_s_mood_Kirsty_Mahon.md": 731,
+  "Vestibular_Neuronitis_ACP_Consultation_Michael_Stallone.md": 732,
+  "Viral_Exanthem_Charlie_Smith.md": 733,
+  "Viral_Gastroenteritis_Telephone_Assessment_Margaret_Maggie_Thompson.md": 734,
+  "Wants_to_change_contraception_keeps_forgetting_the_pill_Nia_Campbell.md": 735,
+  "Waterworks_finally_getting_it_seen_to_Sylvia_Trent.md": 736,
+  "Waterworks_trouble_and_I_want_that_prostate_blood_test_my_mate_had_Terry_Mullins.md": 737,
+  "Weight_Loss_Injections_Harriet_Jameson.md": 738,
+  "Wellbeing_Burnout_'Dr'_Mark_Richardson.md": 739,
+  "Wet_AMD_Mr._Frederick_Fred_Lawson_.md": 740,
+  "Whooping_Cough_Pertussis_Sarah_Mitchell.md": 741,
+  "Wife_concerned_about_a_changing_mole_photo_sent_via_Accurx_Graham_Moffat.md": 742,
+  "Workplace_harassment_from_a_new_GP_colleague_Priya_Malik.md": 743,
+  "Workplace_support_Jamal_Price.md": 744,
+  "Worried_about_dad_please_don_t_say_I_rang_Joanne_Barker.md": 745,
+  "Worsening_breathing_and_request_for_more_inhalers_Priya_Sharma.md": 746,
+  "Would_like_to_discuss_bowel_symptoms_Susan_Whitaker.md": 747,
+  "Wrist_Tendinitis_Noura_Benali.md": 748,
+  "Zopiclone_withdrawal_after_abrupt_cessation_of_sleep_medication_Leonardo_Alessi.md": 749
+};
+
+// studio/station-registry.mjs
+var import_node_fs6 = __toESM(require("node:fs"), 1);
+var import_node_path8 = __toESM(require("node:path"), 1);
+function numberStations(cases, data2) {
+  const dest = import_node_path8.default.join(data2, "station-numbers.json");
+  const extra = import_node_fs6.default.existsSync(dest) ? JSON.parse(import_node_fs6.default.readFileSync(dest, "utf8")) : {};
+  const ids = new Map(Object.entries({ ...station_numbers_default, ...extra }));
+  const used = new Set(ids.values());
+  if (used.size !== ids.size || Object.keys(extra).some((f) => Object.hasOwn(station_numbers_default, f)) || [...used].some((n) => !Number.isSafeInteger(n) || n < 1)) throw Error("Invalid station registry");
+  let last = Math.max(...used), dirty = false;
+  for (const c of cases) {
+    if (!ids.has(c.file)) {
+      extra[c.file] = ++last;
+      ids.set(c.file, last);
+      dirty = true;
+    }
+    c.number = ids.get(c.file);
+  }
+  if (dirty) {
+    import_node_fs6.default.writeFileSync(dest + ".tmp", JSON.stringify(extra), { mode: 384 });
+    import_node_fs6.default.renameSync(dest + ".tmp", dest);
+  }
+  return cases.sort((a, b) => a.number - b.number);
+}
+
 // studio/server.mjs
-var here = import_node_path8.default.resolve(process.env.STUDIO_APP_DIR || __dirname);
+var here = import_node_path9.default.resolve(process.env.STUDIO_APP_DIR || __dirname);
 var userId = process.env.STUDIO_USER_ID;
 var member = Boolean(userId && userId !== "owner");
-var data = import_node_path8.default.resolve(process.env.STUDIO_DATA_DIR || import_node_path8.default.join(here, "data"));
-var casesDir = import_node_path8.default.resolve(process.env.STUDIO_CASES_DIR || import_node_path8.default.join(here, "cases"));
+var data = import_node_path9.default.resolve(process.env.STUDIO_DATA_DIR || import_node_path9.default.join(here, "data"));
+var casesDir = import_node_path9.default.resolve(process.env.STUDIO_CASES_DIR || import_node_path9.default.join(here, "cases"));
 var port = Number(process.env.STUDIO_PORT || 3e3);
 var host = process.env.STUDIO_HOST || "0.0.0.0";
 var oauthPort = Number(process.env.STUDIO_OAUTH_PORT || 1455);
 var oauthRelayPort = Number(process.env.STUDIO_OAUTH_RELAY_PORT || 1456);
 var appVersion = (() => {
   try {
-    return JSON.parse(import_node_fs6.default.readFileSync(import_node_path8.default.join(here, "package.json"), "utf8")).version || "0.5.1";
+    return JSON.parse(import_node_fs7.default.readFileSync(import_node_path9.default.join(here, "package.json"), "utf8")).version || "0.5.1";
   } catch {
     return "0.5.1";
   }
 })();
 var buildInfo = (() => {
   try {
-    return JSON.parse(import_node_fs6.default.readFileSync(import_node_path8.default.join(here, "build-info.json"), "utf8"));
+    return JSON.parse(import_node_fs7.default.readFileSync(import_node_path9.default.join(here, "build-info.json"), "utf8"));
   } catch {
     return { version: appVersion, revision: "dev", builtAt: null };
   }
 })();
-var journal = import_node_path8.default.join(data, "practice.json");
-var customCasesDir = import_node_path8.default.join(data, "custom-cases");
-var cribSheetsDir = import_node_path8.default.join(data, "crib-sheets");
-var personaDir = import_node_path8.default.join(data, "persona-overlays");
-var episodesDir = import_node_path8.default.join(data, "episodes");
-var episodeItemsDir = import_node_path8.default.join(episodesDir, "items");
-var episodeCacheDir = import_node_path8.default.join(episodesDir, "cache");
-var episodeQueuePath = import_node_path8.default.join(episodesDir, "queue.json");
-var connDir = import_node_path8.default.join(data, "connection");
-var keysEncPath = import_node_path8.default.join(connDir, "api-keys.enc");
-var recordings = new ConsultRecordings(import_node_path8.default.join(data, "Consultations"), here);
-var speech = Object.fromEntries(["listen", "speak", "caption"].map((m) => [m, new SpeechWorker(m, import_node_path8.default.join(here, "speech.py"))]));
+var journal = import_node_path9.default.join(data, "practice.json");
+var customCasesDir = import_node_path9.default.join(data, "custom-cases");
+var cribSheetsDir = import_node_path9.default.join(data, "crib-sheets");
+var personaDir = import_node_path9.default.join(data, "persona-overlays");
+var episodesDir = import_node_path9.default.join(data, "episodes");
+var episodeItemsDir = import_node_path9.default.join(episodesDir, "items");
+var episodeCacheDir = import_node_path9.default.join(episodesDir, "cache");
+var episodeQueuePath = import_node_path9.default.join(episodesDir, "queue.json");
+var connDir = import_node_path9.default.join(data, "connection");
+var keysEncPath = import_node_path9.default.join(connDir, "api-keys.enc");
+var recordings = new ConsultRecordings(import_node_path9.default.join(data, "Consultations"), here);
+var speech = Object.fromEntries(["listen", "speak", "caption"].map((m) => [m, new SpeechWorker(m, import_node_path9.default.join(here, "speech.py"))]));
 var bank;
 var protocol;
 var client = null;
@@ -29627,31 +30433,31 @@ data: ${JSON.stringify(payload2 ?? {})}
   }
 }
 function currentCharges() {
-  return userId ? usageSummary(database(), userId, day()) : null;
+  return userId ? { ...usageSummary(database(), userId, day()), allowances: allowances(database(), userId, dsSettings()) } : null;
 }
-function trackCost(usd) {
+function trackCost(usd, provider = "Google Cloud") {
   if (!userId || !usd) return;
   try {
-    recordUsage(database(), userId, usd, day());
+    transaction(() => recordUsage(database(), userId, usd, day(), provider));
     broadcast("charges", currentCharges());
   } catch (error) {
     console.error("Usage counter unavailable", error.code);
   }
 }
 function makeKeyfileEncryption(dir) {
-  const keyPath = import_node_path8.default.join(dir, ".studio-key");
+  const keyPath = import_node_path9.default.join(dir, ".studio-key");
   const getKey = () => {
-    import_node_fs6.default.mkdirSync(dir, { recursive: true, mode: 448 });
-    if (!import_node_fs6.default.existsSync(keyPath)) {
+    import_node_fs7.default.mkdirSync(dir, { recursive: true, mode: 448 });
+    if (!import_node_fs7.default.existsSync(keyPath)) {
       const k2 = import_node_crypto8.default.randomBytes(32);
-      import_node_fs6.default.writeFileSync(keyPath, k2, { mode: 384 });
+      import_node_fs7.default.writeFileSync(keyPath, k2, { mode: 384 });
       try {
-        import_node_fs6.default.chmodSync(keyPath, 384);
+        import_node_fs7.default.chmodSync(keyPath, 384);
       } catch {
       }
       return k2;
     }
-    const k = import_node_fs6.default.readFileSync(keyPath);
+    const k = import_node_fs7.default.readFileSync(keyPath);
     if (k.length !== 32) throw Error("Invalid encryption key length.");
     return k;
   };
@@ -29684,11 +30490,11 @@ var cachedStoredKeys = null;
 function loadStoredKeys() {
   if (cachedStoredKeys !== null) return cachedStoredKeys;
   try {
-    if (!import_node_fs6.default.existsSync(keysEncPath)) {
+    if (!import_node_fs7.default.existsSync(keysEncPath)) {
       cachedStoredKeys = {};
       return cachedStoredKeys;
     }
-    const parsed = JSON.parse(keyCrypto.decrypt(import_node_fs6.default.readFileSync(keysEncPath)));
+    const parsed = JSON.parse(keyCrypto.decrypt(import_node_fs7.default.readFileSync(keysEncPath)));
     cachedStoredKeys = parsed && typeof parsed === "object" ? parsed : {};
     return cachedStoredKeys;
   } catch (e) {
@@ -29697,11 +30503,11 @@ function loadStoredKeys() {
   }
 }
 function saveStoredKeys(obj) {
-  import_node_fs6.default.mkdirSync(connDir, { recursive: true, mode: 448 });
+  import_node_fs7.default.mkdirSync(connDir, { recursive: true, mode: 448 });
   const enc = keyCrypto.encrypt(JSON.stringify(obj));
   const tmp = keysEncPath + ".tmp";
-  import_node_fs6.default.writeFileSync(tmp, enc, { mode: 384 });
-  import_node_fs6.default.renameSync(tmp, keysEncPath);
+  import_node_fs7.default.writeFileSync(tmp, enc, { mode: 384 });
+  import_node_fs7.default.renameSync(tmp, keysEncPath);
   cachedStoredKeys = { ...obj };
 }
 var cachedVertexToken = null;
@@ -29765,10 +30571,10 @@ function getApiKeys() {
   let stored;
   if (member) {
     stored = {};
-    const dir = import_node_path8.default.join(root, "connection");
-    const file = import_node_path8.default.join(dir, "api-keys.enc");
-    if (import_node_fs6.default.existsSync(file) && import_node_fs6.default.existsSync(import_node_path8.default.join(dir, ".studio-key"))) {
-      stored.vertexServiceAccount = JSON.parse(makeKeyfileEncryption(dir).decrypt(import_node_fs6.default.readFileSync(file))).vertexServiceAccount;
+    const dir = import_node_path9.default.join(root, "connection");
+    const file = import_node_path9.default.join(dir, "api-keys.enc");
+    if (import_node_fs7.default.existsSync(file) && import_node_fs7.default.existsSync(import_node_path9.default.join(dir, ".studio-key"))) {
+      stored.vertexServiceAccount = JSON.parse(makeKeyfileEncryption(dir).decrypt(import_node_fs7.default.readFileSync(file))).vertexServiceAccount;
     }
   } else stored = loadStoredKeys();
   const openai = member ? "" : (stored.openaiApiKey || "").trim() || (process.env.OPENAI_API_KEY || "").trim();
@@ -29781,8 +30587,8 @@ function getApiKeys() {
     if (stored.vertexServiceAccount) {
       vertexSA = parseVertexServiceAccount(stored.vertexServiceAccount);
       vertexSASource = "saved";
-    } else if (process.env.GOOGLE_APPLICATION_CREDENTIALS && import_node_fs6.default.existsSync(process.env.GOOGLE_APPLICATION_CREDENTIALS)) {
-      vertexSA = parseVertexServiceAccount(import_node_fs6.default.readFileSync(process.env.GOOGLE_APPLICATION_CREDENTIALS, "utf8"));
+    } else if (process.env.GOOGLE_APPLICATION_CREDENTIALS && import_node_fs7.default.existsSync(process.env.GOOGLE_APPLICATION_CREDENTIALS)) {
+      vertexSA = parseVertexServiceAccount(import_node_fs7.default.readFileSync(process.env.GOOGLE_APPLICATION_CREDENTIALS, "utf8"));
       vertexSASource = "env";
     }
   } catch {
@@ -29816,29 +30622,29 @@ var journalRevision = 0;
 var lastSaveError = "";
 function writeAtomic() {
   journalRevision++;
-  import_node_fs6.default.mkdirSync(data, { recursive: true });
+  import_node_fs7.default.mkdirSync(data, { recursive: true });
   const payload2 = JSON.stringify(db2);
   const tmp = journal + ".tmp";
-  const fd = import_node_fs6.default.openSync(tmp, "w");
+  const fd = import_node_fs7.default.openSync(tmp, "w");
   try {
-    import_node_fs6.default.writeSync(fd, payload2, 0, "utf8");
-    import_node_fs6.default.fsyncSync(fd);
+    import_node_fs7.default.writeSync(fd, payload2, 0, "utf8");
+    import_node_fs7.default.fsyncSync(fd);
   } finally {
-    import_node_fs6.default.closeSync(fd);
+    import_node_fs7.default.closeSync(fd);
   }
   try {
-    if (import_node_fs6.default.existsSync(journal)) import_node_fs6.default.copyFileSync(journal, journalBak);
+    if (import_node_fs7.default.existsSync(journal)) import_node_fs7.default.copyFileSync(journal, journalBak);
   } catch {
   }
-  import_node_fs6.default.renameSync(tmp, journal);
+  import_node_fs7.default.renameSync(tmp, journal);
   lastSaveError = "";
 }
 async function writeAtomicAsync() {
-  await import_node_fs6.default.promises.mkdir(data, { recursive: true });
+  await import_node_fs7.default.promises.mkdir(data, { recursive: true });
   const revision = journalRevision;
   const payload2 = JSON.stringify(db2);
   const tmp = journal + ".async.tmp";
-  const fh = await import_node_fs6.default.promises.open(tmp, "w");
+  const fh = await import_node_fs7.default.promises.open(tmp, "w");
   try {
     await fh.writeFile(payload2, "utf8");
     await fh.sync();
@@ -29846,14 +30652,14 @@ async function writeAtomicAsync() {
     await fh.close();
   }
   if (revision !== journalRevision) {
-    await import_node_fs6.default.promises.unlink(tmp);
+    await import_node_fs7.default.promises.unlink(tmp);
     return;
   }
   try {
-    if (import_node_fs6.default.existsSync(journal)) import_node_fs6.default.copyFileSync(journal, journalBak);
+    if (import_node_fs7.default.existsSync(journal)) import_node_fs7.default.copyFileSync(journal, journalBak);
   } catch {
   }
-  import_node_fs6.default.renameSync(tmp, journal);
+  import_node_fs7.default.renameSync(tmp, journal);
   lastSaveError = "";
 }
 function save(immediate = true) {
@@ -30152,7 +30958,7 @@ async function deepgramSpeak(text, kokoroVoice) {
 async function synthesizeSpeech(text, voice, scope = "reply") {
   if (tutorVoices.includes(voice)) {
     if (userId !== "owner" || !["preview", "tutor"].includes(scope)) throw Error("Administrator tutor voice only.");
-    const pcm = await speak({ db: database(), key: loadStoredKeys().deepseekApiKey, c: dsSettings(), text, voice, track: trackCost });
+    const pcm = await speak({ db: database(), key: loadStoredKeys().deepseekApiKey, c: dsSettings(), text, voice, track: (usd) => trackCost(usd, "DeepSeek") });
     return ensureWavBuffer(pcm, 24e3).toString("base64");
   }
   const isGoogleVoice = ALL_GOOGLE_TTS_VOICES.includes(voice);
@@ -30330,15 +31136,15 @@ function assetKey(file) {
   return String(file || "").replace(/[^a-zA-Z0-9._-]+/g, "_").replace(/\.md$/i, "") + ".json";
 }
 function assetPath(dir, file) {
-  const local = import_node_path8.default.join(dir, assetKey(file));
-  if (!member || import_node_fs6.default.existsSync(local) || !import_node_fs6.default.existsSync(import_node_path8.default.join(casesDir, import_node_path8.default.basename(file)))) return local;
-  return import_node_path8.default.join(root, import_node_path8.default.basename(dir), assetKey(file));
+  const local = import_node_path9.default.join(dir, assetKey(file));
+  if (!member || import_node_fs7.default.existsSync(local) || !import_node_fs7.default.existsSync(import_node_path9.default.join(casesDir, import_node_path9.default.basename(file)))) return local;
+  return import_node_path9.default.join(root, import_node_path9.default.basename(dir), assetKey(file));
 }
 function loadCribSheet(file) {
   try {
     const p = assetPath(cribSheetsDir, file);
-    if (!import_node_fs6.default.existsSync(p)) return null;
-    return JSON.parse(import_node_fs6.default.readFileSync(p, "utf8"));
+    if (!import_node_fs7.default.existsSync(p)) return null;
+    return JSON.parse(import_node_fs7.default.readFileSync(p, "utf8"));
   } catch {
     return null;
   }
@@ -30346,8 +31152,8 @@ function loadCribSheet(file) {
 function loadPersonaOverlay(file) {
   try {
     const p = assetPath(personaDir, file);
-    if (!import_node_fs6.default.existsSync(p)) return null;
-    return JSON.parse(import_node_fs6.default.readFileSync(p, "utf8"));
+    if (!import_node_fs7.default.existsSync(p)) return null;
+    return JSON.parse(import_node_fs7.default.readFileSync(p, "utf8"));
   } catch {
     return null;
   }
@@ -30358,21 +31164,21 @@ function getCribJsonSet() {
   if (now - cribSetCache.at < 3e4) return cribSetCache.set;
   let set = /* @__PURE__ */ new Set();
   try {
-    if (import_node_fs6.default.existsSync(cribSheetsDir)) set = new Set(import_node_fs6.default.readdirSync(cribSheetsDir));
+    if (import_node_fs7.default.existsSync(cribSheetsDir)) set = new Set(import_node_fs7.default.readdirSync(cribSheetsDir));
   } catch {
   }
   if (member) {
-    for (const c of bank) if (!c.custom && import_node_fs6.default.existsSync(assetPath(cribSheetsDir, c.file))) set.add(assetKey(c.file));
+    for (const c of bank) if (!c.custom && import_node_fs7.default.existsSync(assetPath(cribSheetsDir, c.file))) set.add(assetKey(c.file));
   }
   cribSetCache = { set, at: now };
   return set;
 }
 function saveAssetJson(dir, file, obj) {
-  import_node_fs6.default.mkdirSync(dir, { recursive: true });
-  const p = import_node_path8.default.join(dir, assetKey(file));
+  import_node_fs7.default.mkdirSync(dir, { recursive: true });
+  const p = import_node_path9.default.join(dir, assetKey(file));
   const tmp = p + ".tmp";
-  import_node_fs6.default.writeFileSync(tmp, JSON.stringify(obj, null, 2), "utf8");
-  import_node_fs6.default.renameSync(tmp, p);
+  import_node_fs7.default.writeFileSync(tmp, JSON.stringify(obj, null, 2), "utf8");
+  import_node_fs7.default.renameSync(tmp, p);
   if (dir === cribSheetsDir) cribSetCache.at = 0;
 }
 var assetJobs = /* @__PURE__ */ new Map();
@@ -30791,7 +31597,7 @@ function state2() {
     current: visible(s, episodeBySession),
     recurringStatements: topRecurringStatements(db2.sessions, { limit: 3, window: 12 }),
     history: db2.sessions.filter((x) => x.stage === "ended").slice().reverse().map((x) => {
-      return { id: x.id, number: catalogNumbers.get(x.file) ?? x.number, originalNumber: x.number, file: x.file, modality: x.modality || (lookup(x)?.telephone ? "telephone" : "video"), created: x.created, drill: studyReport(x)?.drill, safety: !!(x.report?.safetyId || x.report?.safetyCap), repeat: repeatDecision(x.report) === true, bands: x.report?.bands || null, overallBand: x.report?.overallBand || null, hasDebrief: x.report?.version === 4, hasDoctorTurns: Array.isArray(x.turns) && x.turns.some((t) => t.role === "doctor"), turnCount: (x.turns || []).length, estCostGbp: estimateAttemptGbp(x).gbp, topic: x.file.replace(/_/g, " ").replace(/\.md$/, "") };
+      return { id: x.id, number: catalogNumbers.get(x.file) ?? x.number, originalNumber: x.number, file: x.file, modality: x.modality || (lookup(x)?.telephone ? "telephone" : "video"), created: x.created, drill: studyReport(x)?.drill, safety: !!(x.report?.safetyId || x.report?.safetyCap), repeat: repeatDecision(x.report) === true, bands: x.report?.bands || null, overallBand: x.report?.overallBand || null, globalJudgement: x.report?.globalJudgement || null, hasDebrief: x.report?.version === 4, hasDoctorTurns: Array.isArray(x.turns) && x.turns.some((t) => t.role === "doctor"), turnCount: (x.turns || []).length, estCostGbp: estimateAttemptGbp(x).gbp, topic: x.file.replace(/_/g, " ").replace(/\.md$/, "") };
     })
   };
 }
@@ -31665,7 +32471,7 @@ async function createOpenAIRealtimeSession(s) {
   throw Error("Could not start OpenAI Realtime session. " + lastErr);
 }
 function dsSettings() {
-  return db2.deepseek || defaults2;
+  return { ...defaults2, ...ownerSettings(db2) };
 }
 function useDS(task) {
   return userId === "owner" && dsSettings().tasks.includes(task);
@@ -31677,7 +32483,7 @@ async function dsText(task, prompt, signal, { json = false, compare } = {}) {
   const c = { ...dsSettings() };
   if (compare) c.model = compare;
   try {
-    return await complete({ db: database(), key: loadStoredKeys().deepseekApiKey, c, task, prompt, json, signal, track: trackCost });
+    return await complete({ db: database(), key: loadStoredKeys().deepseekApiKey, c, task, prompt, json, signal, track: (usd) => trackCost(usd, "DeepSeek") });
   } catch (e) {
     if (compare || signal?.aborted || c.fallback !== "vertex" || ![402, 408, 429, 500, 502, 503, 504].includes(e.status) && !["TimeoutError", "TypeError"].includes(e.name)) throw e;
     lastFallback = (/* @__PURE__ */ new Date()).toISOString() + " \xB7 " + task + " \xB7 " + (e.status || e.name);
@@ -31700,10 +32506,11 @@ async function deepseekAdmin(op, a) {
     }
     if (next.tasks.length && !cur.deepseekApiKey) throw Error("Enter a DeepSeek key first.");
     if (a.clear || a.key) {
-      if (import_node_fs6.default.existsSync(keysEncPath) && cachedStoredKeys === null) throw Error("Existing credentials could not be read.");
+      if (import_node_fs7.default.existsSync(keysEncPath) && cachedStoredKeys === null) throw Error("Existing credentials could not be read.");
       saveStoredKeys(cur);
     }
     db2.deepseek = next;
+    db2.budgetV2 = true;
     save(true);
     if (lastSaveError) throw Error("Could not save DeepSeek settings.");
   }
@@ -31900,7 +32707,7 @@ async function handle(op, a = {}) {
       const old = current();
       check(old);
       if (["live", "paused"].includes(old?.stage)) throw Error("Finish the current station first.");
-      if (userId && import_node_fs6.default.statSync(casesDir).mtimeMs !== loadedCasesAt) bank = studioBank();
+      if (userId && import_node_fs7.default.statSync(casesDir).mtimeMs !== loadedCasesAt) bank = studioBank();
       const past = a.replay ? db2.sessions.find((s2) => s2.id === a.replay && s2.stage === "ended") : null;
       const targetPlan = a.file ? matchStudyPlan(a.file) : null;
       if (!past && targetPlan?.mockOrder >= 7 && mockBreakStatus().gatePart2) {
@@ -32021,16 +32828,16 @@ async function handle(op, a = {}) {
       if (!md || md.length > 8e4) throw Error("Case markdown is empty or too large.");
       const rawName = String(a.filename || "Custom_Case.md").trim();
       let safeName = rawName.endsWith(".md") ? sanitizeCaseFilename(rawName.slice(0, -3), "") : sanitizeCaseFilename(rawName, "");
-      if (import_node_fs6.default.existsSync(import_node_path8.default.join(casesDir, safeName))) {
+      if (import_node_fs7.default.existsSync(import_node_path9.default.join(casesDir, safeName))) {
         safeName = safeName.replace(/\.md$/, "_Custom.md");
       }
       const parsed = parseCaseMarkdown(md + "\n", safeName, bank.length + 1, true);
       if (!parsed.playable) throw Error("This case is not marked as a playable telephone or video consultation in Role Summary.");
-      import_node_fs6.default.mkdirSync(customCasesDir, { recursive: true });
-      const dest = import_node_path8.default.join(customCasesDir, safeName);
+      import_node_fs7.default.mkdirSync(customCasesDir, { recursive: true });
+      const dest = import_node_path9.default.join(customCasesDir, safeName);
       const tmp = dest + ".tmp";
-      import_node_fs6.default.writeFileSync(tmp, md.replace(/\r\n/g, "\n") + "\n", "utf8");
-      import_node_fs6.default.renameSync(tmp, dest);
+      import_node_fs7.default.writeFileSync(tmp, md.replace(/\r\n/g, "\n") + "\n", "utf8");
+      import_node_fs7.default.renameSync(tmp, dest);
       bank = studioBank();
       scheduleCaseAssets(safeName);
       if (a.openAfter && !["live", "paused"].includes(current()?.stage)) {
@@ -32044,11 +32851,11 @@ async function handle(op, a = {}) {
       return { savedFile: safeName, state: state2() };
     }
     case "deleteCustomCase": {
-      const file = import_node_path8.default.basename(String(a.file || ""));
+      const file = import_node_path9.default.basename(String(a.file || ""));
       if (!file.endsWith(".md")) throw Error("Invalid case filename.");
-      const target = import_node_path8.default.join(customCasesDir, file);
-      if (!import_node_fs6.default.existsSync(target)) throw Error("Only custom ingested cases can be deleted.");
-      import_node_fs6.default.unlinkSync(target);
+      const target = import_node_path9.default.join(customCasesDir, file);
+      if (!import_node_fs7.default.existsSync(target)) throw Error("Only custom ingested cases can be deleted.");
+      import_node_fs7.default.unlinkSync(target);
       bank = studioBank();
       return state2();
     }
@@ -32562,29 +33369,29 @@ function validEpisodeId(id) {
 function episodeDir(id) {
   const clean = validEpisodeId(id);
   if (userId && clean.startsWith("library-")) throw Error("Shared episodes are read-only.");
-  return import_node_path8.default.join(episodeItemsDir, clean);
+  return import_node_path9.default.join(episodeItemsDir, clean);
 }
 function readableEpisodeDir(id) {
   const clean = validEpisodeId(id);
-  return userId && clean.startsWith("library-") ? import_node_path8.default.join(shared("audio"), clean) : episodeDir(clean);
+  return userId && clean.startsWith("library-") ? import_node_path9.default.join(shared("audio"), clean) : episodeDir(clean);
 }
 function publishEpisode(id, publish) {
   if (userId !== "owner") throw Error("Administrator access required.");
   const source = episodeDir(id);
-  const dir = import_node_path8.default.join(shared("audio"), "library-" + id);
+  const dir = import_node_path9.default.join(shared("audio"), "library-" + id);
   if (!publish) {
-    import_node_fs6.default.rmSync(dir, { recursive: true, force: true });
+    import_node_fs7.default.rmSync(dir, { recursive: true, force: true });
     return { published: false };
   }
   const ep = readEpisodeMeta(id);
-  if (!ep || id === withdrawnEpisode || id.startsWith("upg-") || ep.sessionId || ep.isPersonalUpgrade || ep.hasAutopsy || String(ep.mode).startsWith("upgrade") || import_node_fs6.default.existsSync(import_node_path8.default.join(source, "autopsy.json")))
+  if (!ep || id === withdrawnEpisode || id.startsWith("upg-") || ep.sessionId || ep.isPersonalUpgrade || ep.hasAutopsy || String(ep.mode).startsWith("upgrade") || import_node_fs7.default.existsSync(import_node_path9.default.join(source, "autopsy.json")))
     throw Error("Personalised or withdrawn episodes cannot be published.");
   if (!ep.files?.mp3 && !ep.files?.m4b) throw Error("Render the episode first.");
-  import_node_fs6.default.mkdirSync(shared("audio"), { recursive: true });
-  const tmp = import_node_fs6.default.mkdtempSync(import_node_path8.default.join(shared("audio"), ".publishing-"));
+  import_node_fs7.default.mkdirSync(shared("audio"), { recursive: true });
+  const tmp = import_node_fs7.default.mkdtempSync(import_node_path9.default.join(shared("audio"), ".publishing-"));
   try {
     for (const format of ["mp3", "m4b"]) {
-      if (ep.files[format]) import_node_fs6.default.copyFileSync(import_node_path8.default.join(source, "episode." + format), import_node_path8.default.join(tmp, "episode." + format));
+      if (ep.files[format]) import_node_fs7.default.copyFileSync(import_node_path9.default.join(source, "episode." + format), import_node_path9.default.join(tmp, "episode." + format));
     }
     const { title, modality, chapters, engine, durationMs, files, caseFile } = ep;
     const meta = {
@@ -32597,27 +33404,27 @@ function publishEpisode(id, publish) {
       files,
       shared: true,
       status: "ready",
-      caseFile: caseFile && import_node_fs6.default.existsSync(import_node_path8.default.join(casesDir, caseFile)) ? caseFile : null,
+      caseFile: caseFile && import_node_fs7.default.existsSync(import_node_path9.default.join(casesDir, caseFile)) ? caseFile : null,
       createdAt: Date.now()
     };
-    writeAtomicFile(import_node_path8.default.join(tmp, "meta.json"), JSON.stringify(meta));
-    import_node_fs6.default.renameSync(tmp, dir);
+    writeAtomicFile(import_node_path9.default.join(tmp, "meta.json"), JSON.stringify(meta));
+    import_node_fs7.default.renameSync(tmp, dir);
   } finally {
-    import_node_fs6.default.rmSync(tmp, { recursive: true, force: true });
+    import_node_fs7.default.rmSync(tmp, { recursive: true, force: true });
   }
   return { published: true };
 }
 function writeAtomicFile(filePath, content) {
-  import_node_fs6.default.mkdirSync(import_node_path8.default.dirname(filePath), { recursive: true });
+  import_node_fs7.default.mkdirSync(import_node_path9.default.dirname(filePath), { recursive: true });
   const tmp = filePath + ".tmp-" + process.pid;
-  import_node_fs6.default.writeFileSync(tmp, content, "utf8");
-  import_node_fs6.default.renameSync(tmp, filePath);
+  import_node_fs7.default.writeFileSync(tmp, content, "utf8");
+  import_node_fs7.default.renameSync(tmp, filePath);
 }
 function readEpisodeMeta(id) {
   try {
-    const p = import_node_path8.default.join(readableEpisodeDir(id), "meta.json");
-    if (!import_node_fs6.default.existsSync(p)) return null;
-    return JSON.parse(import_node_fs6.default.readFileSync(p, "utf8"));
+    const p = import_node_path9.default.join(readableEpisodeDir(id), "meta.json");
+    if (!import_node_fs7.default.existsSync(p)) return null;
+    return JSON.parse(import_node_fs7.default.readFileSync(p, "utf8"));
   } catch {
     return null;
   }
@@ -32686,19 +33493,19 @@ function reportContent({ kind, sourceId, requestId, category, comment = "", posi
 }
 function listEpisodes() {
   const rows = [];
-  if (member && import_node_fs6.default.existsSync(shared("audio"))) {
-    for (const id of import_node_fs6.default.readdirSync(shared("audio"))) {
+  if (member && import_node_fs7.default.existsSync(shared("audio"))) {
+    for (const id of import_node_fs7.default.readdirSync(shared("audio"))) {
       if (!id.startsWith("library-")) continue;
       const meta = readEpisodeMeta(id);
       if (meta?.shared) rows.push(meta);
     }
   }
-  if (!import_node_fs6.default.existsSync(episodeItemsDir)) return rows;
-  for (const ent of import_node_fs6.default.readdirSync(episodeItemsDir, { withFileTypes: true })) {
+  if (!import_node_fs7.default.existsSync(episodeItemsDir)) return rows;
+  for (const ent of import_node_fs7.default.readdirSync(episodeItemsDir, { withFileTypes: true })) {
     if (!ent.isDirectory() || ent.name === withdrawnEpisode) continue;
     const meta = readEpisodeMeta(ent.name);
     if (meta) {
-      if (userId === "owner") meta.published = import_node_fs6.default.existsSync(import_node_path8.default.join(shared("audio"), "library-" + ent.name, "meta.json"));
+      if (userId === "owner") meta.published = import_node_fs7.default.existsSync(import_node_path9.default.join(shared("audio"), "library-" + ent.name, "meta.json"));
       rows.push(meta);
     }
   }
@@ -32751,12 +33558,12 @@ function getEpisodeDetail(id) {
   const meta = readEpisodeMeta(clean);
   if (!meta) return null;
   const dir = readableEpisodeDir(clean);
-  const script = import_node_fs6.default.existsSync(import_node_path8.default.join(dir, "script.txt")) ? import_node_fs6.default.readFileSync(import_node_path8.default.join(dir, "script.txt"), "utf8") : "";
-  const producerNotes = import_node_fs6.default.existsSync(import_node_path8.default.join(dir, "producer-notes.md")) ? import_node_fs6.default.readFileSync(import_node_path8.default.join(dir, "producer-notes.md"), "utf8") : "";
+  const script = import_node_fs7.default.existsSync(import_node_path9.default.join(dir, "script.txt")) ? import_node_fs7.default.readFileSync(import_node_path9.default.join(dir, "script.txt"), "utf8") : "";
+  const producerNotes = import_node_fs7.default.existsSync(import_node_path9.default.join(dir, "producer-notes.md")) ? import_node_fs7.default.readFileSync(import_node_path9.default.join(dir, "producer-notes.md"), "utf8") : "";
   let autopsy = null;
   try {
-    const ap = import_node_path8.default.join(dir, "autopsy.json");
-    if (import_node_fs6.default.existsSync(ap)) autopsy = JSON.parse(import_node_fs6.default.readFileSync(ap, "utf8"));
+    const ap = import_node_path9.default.join(dir, "autopsy.json");
+    if (import_node_fs7.default.existsSync(ap)) autopsy = JSON.parse(import_node_fs7.default.readFileSync(ap, "utf8"));
   } catch {
   }
   const c = meta.caseFile ? bank.find((x) => x.file === meta.caseFile) : null;
@@ -32766,15 +33573,15 @@ function getEpisodeDetail(id) {
 function deleteEpisode(id) {
   const dir = episodeDir(id);
   if (userId === "owner") publishEpisode(id, false);
-  if (import_node_fs6.default.existsSync(dir)) import_node_fs6.default.rmSync(dir, { recursive: true, force: true });
+  if (import_node_fs7.default.existsSync(dir)) import_node_fs7.default.rmSync(dir, { recursive: true, force: true });
   emitEpisodeUpdate({ type: "episode-deleted", episodeId: id });
 }
 var episodeQueue = { paused: false, items: [], logs: [] };
 var episodeWorkerRunning = false;
 function loadEpisodeQueue() {
   try {
-    if (import_node_fs6.default.existsSync(episodeQueuePath)) {
-      const q = JSON.parse(import_node_fs6.default.readFileSync(episodeQueuePath, "utf8"));
+    if (import_node_fs7.default.existsSync(episodeQueuePath)) {
+      const q = JSON.parse(import_node_fs7.default.readFileSync(episodeQueuePath, "utf8"));
       if (q && Array.isArray(q.items)) {
         episodeQueue = { paused: !!q.paused, items: q.items, logs: Array.isArray(q.logs) ? q.logs.slice(-60) : [] };
         let recovered = false;
@@ -32889,8 +33696,8 @@ async function runEpisodeScriptGen({ caseFile = null, rawCaseText = "", mode = "
     const audit = validateEpisodeScript(script, { expectedGender: c?.gender || null, expectedTag: patientVoiceTag, engine: member ? memberAI(userId).voice : existing?.engine || "gemini_flash" });
     const now = Date.now();
     const dir = episodeDir(id);
-    writeAtomicFile(import_node_path8.default.join(dir, "script.txt"), script);
-    writeAtomicFile(import_node_path8.default.join(dir, "producer-notes.md"), producerNotes || "");
+    writeAtomicFile(import_node_path9.default.join(dir, "script.txt"), script);
+    writeAtomicFile(import_node_path9.default.join(dir, "producer-notes.md"), producerNotes || "");
     const meta = {
       id,
       caseFile: c?.file || existing?.caseFile || null,
@@ -32913,7 +33720,7 @@ async function runEpisodeScriptGen({ caseFile = null, rawCaseText = "", mode = "
       createdAt: existing?.createdAt || now,
       updatedAt: now
     };
-    writeAtomicFile(import_node_path8.default.join(dir, "meta.json"), JSON.stringify(meta, null, 2));
+    writeAtomicFile(import_node_path9.default.join(dir, "meta.json"), JSON.stringify(meta, null, 2));
     emitEpisodeUpdate({ type: "script-ready", episodeId: id, meta });
     return { meta, script, producerNotes, audit };
   } finally {
@@ -33063,9 +33870,9 @@ async function runEpisodeUpgradeGen({ sessionId, length = "forensic", provider =
     });
     const now = Date.now();
     const dir = episodeDir(id);
-    writeAtomicFile(import_node_path8.default.join(dir, "script.txt"), script);
-    writeAtomicFile(import_node_path8.default.join(dir, "producer-notes.md"), producerNotes || "");
-    if (autopsy) writeAtomicFile(import_node_path8.default.join(dir, "autopsy.json"), JSON.stringify(autopsy, null, 2));
+    writeAtomicFile(import_node_path9.default.join(dir, "script.txt"), script);
+    writeAtomicFile(import_node_path9.default.join(dir, "producer-notes.md"), producerNotes || "");
+    if (autopsy) writeAtomicFile(import_node_path9.default.join(dir, "autopsy.json"), JSON.stringify(autopsy, null, 2));
     const meta = {
       id,
       sessionId: s.id,
@@ -33093,7 +33900,7 @@ async function runEpisodeUpgradeGen({ sessionId, length = "forensic", provider =
       createdAt: existing?.createdAt || now,
       updatedAt: now
     };
-    writeAtomicFile(import_node_path8.default.join(dir, "meta.json"), JSON.stringify(meta, null, 2));
+    writeAtomicFile(import_node_path9.default.join(dir, "meta.json"), JSON.stringify(meta, null, 2));
     emitEpisodeUpdate({ type: "script-ready", episodeId: id, meta });
     return { meta, script, producerNotes, audit, report, autopsy };
   } finally {
@@ -33110,8 +33917,8 @@ function importEpisodeScript({ script, producerNotes = "", caseFile = null, mode
   const audit = validateEpisodeScript(cleanScript, { expectedGender: c?.gender || null, expectedTag: patientVoiceTag, engine: member ? memberAI(userId).voice : existing?.engine || "gemini_flash" });
   const now = Date.now();
   const dir = episodeDir(id);
-  writeAtomicFile(import_node_path8.default.join(dir, "script.txt"), cleanScript);
-  writeAtomicFile(import_node_path8.default.join(dir, "producer-notes.md"), String(producerNotes || ""));
+  writeAtomicFile(import_node_path9.default.join(dir, "script.txt"), cleanScript);
+  writeAtomicFile(import_node_path9.default.join(dir, "producer-notes.md"), String(producerNotes || ""));
   const meta = {
     id,
     caseFile: c?.file || existing?.caseFile || null,
@@ -33134,7 +33941,7 @@ function importEpisodeScript({ script, producerNotes = "", caseFile = null, mode
     createdAt: existing?.createdAt || now,
     updatedAt: now
   };
-  writeAtomicFile(import_node_path8.default.join(dir, "meta.json"), JSON.stringify(meta, null, 2));
+  writeAtomicFile(import_node_path9.default.join(dir, "meta.json"), JSON.stringify(meta, null, 2));
   emitEpisodeUpdate({ type: "script-saved", episodeId: id, meta });
   return { meta, script: cleanScript, producerNotes: String(producerNotes || ""), audit };
 }
@@ -33145,8 +33952,8 @@ function saveEpisodeEdits({ id, script, producerNotes, engine }) {
   const c = detail.meta.caseFile ? bank.find((x) => x.file === detail.meta.caseFile) : null;
   const useEngine = member ? memberAI(userId).voice : engine || detail.meta.engine || "gemini_flash";
   const audit = validateEpisodeScript(script, { expectedGender: c?.gender || null, expectedTag: detail.meta.patientVoiceTag || null, engine: useEngine, mode: detail.meta.mode || null });
-  writeAtomicFile(import_node_path8.default.join(dir, "script.txt"), script);
-  if (typeof producerNotes === "string") writeAtomicFile(import_node_path8.default.join(dir, "producer-notes.md"), producerNotes);
+  writeAtomicFile(import_node_path9.default.join(dir, "script.txt"), script);
+  if (typeof producerNotes === "string") writeAtomicFile(import_node_path9.default.join(dir, "producer-notes.md"), producerNotes);
   const meta = {
     ...detail.meta,
     title: audit.stats?.title || detail.meta.title,
@@ -33157,7 +33964,7 @@ function saveEpisodeEdits({ id, script, producerNotes, engine }) {
     errorCount: audit.errors.length,
     updatedAt: Date.now()
   };
-  writeAtomicFile(import_node_path8.default.join(dir, "meta.json"), JSON.stringify(meta, null, 2));
+  writeAtomicFile(import_node_path9.default.join(dir, "meta.json"), JSON.stringify(meta, null, 2));
   emitEpisodeUpdate({ type: "script-saved", episodeId: id, meta });
   return { meta, script, producerNotes: typeof producerNotes === "string" ? producerNotes : detail.producerNotes, audit, autopsy: detail.autopsy || null };
 }
@@ -33227,7 +34034,7 @@ async function runEpisodeRenderJob({ episodeId, engine = "gemini_flash", formats
     totalBlocks: res.totalBlocks,
     updatedAt: Date.now()
   };
-  writeAtomicFile(import_node_path8.default.join(dir, "meta.json"), JSON.stringify(meta, null, 2));
+  writeAtomicFile(import_node_path9.default.join(dir, "meta.json"), JSON.stringify(meta, null, 2));
   emitEpisodeUpdate({ type: "render-done", episodeId, meta });
   return meta;
 }
@@ -33473,12 +34280,12 @@ function serveEpisodeFile(req, res, id, kind, download) {
     res.writeHead(404).end();
     return;
   }
-  const target = import_node_path8.default.join(dir, spec.file);
-  if (!import_node_fs6.default.existsSync(target)) {
+  const target = import_node_path9.default.join(dir, spec.file);
+  if (!import_node_fs7.default.existsSync(target)) {
     res.writeHead(404).end();
     return;
   }
-  const stat = import_node_fs6.default.statSync(target);
+  const stat = import_node_fs7.default.statSync(target);
   const headers = { "Content-Type": spec.mime, "Accept-Ranges": "bytes", "Cache-Control": "private, no-cache" };
   if (download || kind === "script" || kind === "notes") {
     headers["Content-Disposition"] = `attachment; filename="${stem}.${spec.ext}"`;
@@ -33496,14 +34303,14 @@ function serveEpisodeFile(req, res, id, kind, download) {
       res.end();
       return;
     }
-    import_node_fs6.default.createReadStream(target, { start: start2, end }).pipe(res);
+    import_node_fs7.default.createReadStream(target, { start: start2, end }).pipe(res);
   } else {
     res.writeHead(200, { ...headers, "Content-Length": stat.size });
     if (req.method === "HEAD") {
       res.end();
       return;
     }
-    import_node_fs6.default.createReadStream(target).pipe(res);
+    import_node_fs7.default.createReadStream(target).pipe(res);
   }
 }
 function readBody(req, maxBytes) {
@@ -33535,13 +34342,13 @@ function serveAudio(req, res, sid, download) {
     return;
   }
   const mp3 = recordings.output(st, status === "replay");
-  if (!import_node_fs6.default.existsSync(mp3)) {
+  if (!import_node_fs7.default.existsSync(mp3)) {
     res.writeHead(404).end();
     return;
   }
-  const stat = import_node_fs6.default.statSync(mp3);
+  const stat = import_node_fs7.default.statSync(mp3);
   const headers = { "Content-Type": "audio/mpeg", "Accept-Ranges": "bytes", "Cache-Control": "private, no-cache" };
-  if (download) headers["Content-Disposition"] = `attachment; filename="${import_node_path8.default.basename(mp3).replace(/"/g, "")}"`;
+  if (download) headers["Content-Disposition"] = `attachment; filename="${import_node_path9.default.basename(mp3).replace(/"/g, "")}"`;
   const range = req.headers.range;
   if (range) {
     const span = mediaByteRange(range, stat.size);
@@ -33551,10 +34358,10 @@ function serveAudio(req, res, sid, download) {
     }
     const { start: start2, end } = span;
     res.writeHead(206, { ...headers, "Content-Range": `bytes ${start2}-${end}/${stat.size}`, "Content-Length": end - start2 + 1 });
-    import_node_fs6.default.createReadStream(mp3, { start: start2, end }).pipe(res);
+    import_node_fs7.default.createReadStream(mp3, { start: start2, end }).pipe(res);
   } else {
     res.writeHead(200, { ...headers, "Content-Length": stat.size });
-    import_node_fs6.default.createReadStream(mp3).pipe(res);
+    import_node_fs7.default.createReadStream(mp3).pipe(res);
   }
 }
 function attachGeminiLiveProxy(server) {
@@ -33834,7 +34641,7 @@ function startOAuthRelay() {
 }
 var loadedCasesAt = 0;
 function studioBank() {
-  const stamp = import_node_fs6.default.statSync(casesDir).mtimeMs;
+  const stamp = import_node_fs7.default.statSync(casesDir).mtimeMs;
   const cases = loadBank(casesDir, customCasesDir);
   if (userId) {
     for (const entry of loadBank(shared("cases"))) {
@@ -33842,31 +34649,31 @@ function studioBank() {
     }
   }
   loadedCasesAt = stamp;
-  return cases;
+  return userId ? numberStations(cases, data) : cases;
 }
 async function start() {
-  import_node_fs6.default.mkdirSync(data, { recursive: true });
-  if (import_node_fs6.default.existsSync(journal)) {
+  import_node_fs7.default.mkdirSync(data, { recursive: true });
+  if (import_node_fs7.default.existsSync(journal)) {
     try {
-      db2 = JSON.parse(import_node_fs6.default.readFileSync(journal, "utf8"));
+      db2 = JSON.parse(import_node_fs7.default.readFileSync(journal, "utf8"));
     } catch {
       const backup = journal + ".corrupt-" + Date.now();
       try {
-        import_node_fs6.default.copyFileSync(journal, backup);
+        import_node_fs7.default.copyFileSync(journal, backup);
       } catch {
       }
       let recovered = false;
-      if (import_node_fs6.default.existsSync(journalBak)) {
+      if (import_node_fs7.default.existsSync(journalBak)) {
         try {
-          db2 = JSON.parse(import_node_fs6.default.readFileSync(journalBak, "utf8"));
+          db2 = JSON.parse(import_node_fs7.default.readFileSync(journalBak, "utf8"));
           recovered = true;
-          startupNotice = `Practice journal recovered from backup after read error (corrupt copy saved as ${import_node_path8.default.basename(backup)}).`;
+          startupNotice = `Practice journal recovered from backup after read error (corrupt copy saved as ${import_node_path9.default.basename(backup)}).`;
         } catch {
         }
       }
       if (!recovered) {
         db2 = { sessions: [], current: null, model: "", creditCheck: false };
-        startupNotice = `Your practice journal could not be read and was backed up to ${import_node_path8.default.basename(backup)}.`;
+        startupNotice = `Your practice journal could not be read and was backed up to ${import_node_path9.default.basename(backup)}.`;
       }
     }
   }
@@ -33883,8 +34690,13 @@ async function start() {
       trimmedLocked = true;
     }
   }
+  if (userId === "owner" && !db2.budgetV2 && !startupNotice) {
+    db2.deepseek = dsSettings();
+    db2.budgetV2 = true;
+    trimmedLocked = true;
+  }
   if (trimmedLocked) save(true);
-  protocol = import_node_fs6.default.readFileSync(import_node_path8.default.join(here, "actor.txt"), "utf8");
+  protocol = import_node_fs7.default.readFileSync(import_node_path9.default.join(here, "actor.txt"), "utf8");
   const s = current();
   if (s?.pending) {
     deliver(s, s.pending.id, s.pending.count, true);
@@ -33918,9 +34730,9 @@ async function start() {
   const relay = member ? null : startOAuthRelay();
   const staticCache = /* @__PURE__ */ new Map();
   for (const name of STATIC_ASSETS) {
-    const filePath = import_node_path8.default.join(here, name);
-    if (!import_node_fs6.default.existsSync(filePath)) continue;
-    let raw = import_node_fs6.default.readFileSync(filePath);
+    const filePath = import_node_path9.default.join(here, name);
+    if (!import_node_fs7.default.existsSync(filePath)) continue;
+    let raw = import_node_fs7.default.readFileSync(filePath);
     if (name === "index.html") {
       let html = raw.toString("utf8");
       html = html.replace('href="manifest.json"', 'href="/manifest.json"');
@@ -33938,7 +34750,7 @@ async function start() {
     }
     const etag = '"' + import_node_crypto8.default.createHash("sha256").update(raw).digest("hex").slice(0, 16) + '"';
     const gz = raw.length > 1024 ? (0, import_node_zlib.gzipSync)(raw, { level: 6 }) : null;
-    staticCache.set(name, { raw, gz, etag, mime: name === "manifest.json" ? MIME[".webmanifest"] : MIME[import_node_path8.default.extname(name)] || "application/octet-stream" });
+    staticCache.set(name, { raw, gz, etag, mime: name === "manifest.json" ? MIME[".webmanifest"] : MIME[import_node_path9.default.extname(name)] || "application/octet-stream" });
   }
   const sendJson = (req, res, obj) => {
     const raw = Buffer.from(JSON.stringify(obj), "utf8");
@@ -34041,23 +34853,23 @@ data: ${JSON.stringify(pendingAuth)}
           return;
         }
         const candidates = [
-          import_node_path8.default.join(casesDir, "images", rawName),
-          import_node_path8.default.join(customCasesDir, "images", rawName)
+          import_node_path9.default.join(casesDir, "images", rawName),
+          import_node_path9.default.join(customCasesDir, "images", rawName)
         ];
-        const found = candidates.find((f) => import_node_fs6.default.existsSync(f));
+        const found = candidates.find((f) => import_node_fs7.default.existsSync(f));
         if (!found) {
           res.writeHead(404).end("Image not found");
           return;
         }
-        const ext = import_node_path8.default.extname(found).toLowerCase();
+        const ext = import_node_path9.default.extname(found).toLowerCase();
         const imgMime = ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : ext === ".gif" ? "image/gif" : "image/jpeg";
-        const stat = import_node_fs6.default.statSync(found);
+        const stat = import_node_fs7.default.statSync(found);
         res.writeHead(200, { "Content-Type": imgMime, "Content-Length": stat.size, "Cache-Control": "public, max-age=86400" });
         if (req.method === "HEAD") {
           res.end();
           return;
         }
-        import_node_fs6.default.createReadStream(found).pipe(res);
+        import_node_fs7.default.createReadStream(found).pipe(res);
         return;
       }
       if ((req.method === "GET" || req.method === "HEAD") && p.startsWith("/episode-audio/")) {

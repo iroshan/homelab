@@ -1777,6 +1777,9 @@ html { scroll-padding-top: 80px; }
 #practiceHead { align-items: center; gap: 12px; margin-block: 12px 20px; }
 #practiceHead h1 { font-size: clamp(28px, 4vw, 40px); }
 .exam-date { color: var(--primary); font-size: 14px; font-weight: 600; text-align: right; white-space: normal; }
+#usageLimits:not([hidden]) { display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;margin-bottom:9px; }
+#usageLimits .budget75 {font-weight:600;}
+#usageLimits :is(.budget90,.budget100) {font-weight:700;color:var(--error, #b94232);}
 #usageCounter { background:var(--surface-container); border-radius:14px; margin:0 0 14px; padding:0 14px; }
 #usageCounter summary { cursor:pointer; min-height:44px; padding:11px 0; font-size:14px; font-weight:600; }
 #usageCounter summary span { float:right; margin-left:8px; color:var(--text-muted); font-weight:400; }

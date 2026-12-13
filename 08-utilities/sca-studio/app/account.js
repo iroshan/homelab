@@ -351,9 +351,15 @@ function adminPage(data){
   const controls=el('form');
   policy.append(el('p','These settings apply to members only. Live consultation quality stays the same. Your own advanced settings are separate.','meta'),controls);
   const paused=select(controls,'Member AI requests',{active:'Allow new requests',paused:'Pause new requests'},data.ai.paused?'paused':'active');
-  const newCap=field(controls,'Monthly limit for new members (£)','newMemberPence','number','off',data.ai.newMemberPence==null?'':String(data.ai.newMemberPence/100));
-  Object.assign(newCap,{required:false,min:'0',max:'10000',step:'0.01',placeholder:'Unlimited'});
-  controls.append(el('p','Applies when an invitation is accepted. Existing members keep their own limits.','meta'));
+  function tierLimit(key,label){
+    const n=field(controls,label+' monthly limit (£)',key,'number','off',String(data.ai[key]/100));
+    Object.assign(n,{min:'0',max:'10000',step:'0.01',required:true});
+    return n;
+  }
+  const standardCap=tierLimit('standardPence','Standard'),enhancedCap=tierLimit('enhancedPence','Enhanced');
+  const newCap=field(controls,'Optional new member override (£)','newMemberPence','number','off',data.ai.newMemberPence==null?'':String(data.ai.newMemberPence/100));
+  Object.assign(newCap,{required:false,min:'0',max:'10000',step:'0.01',placeholder:'Use tier limit'});
+  controls.append(el('p','Leave the override blank to follow the quality tier. A custom override stays fixed when the tier changes. New members get 25 requests a day.','meta'));
   const quality=select(controls,'Default quality',{standard:'Standard',enhanced:'Enhanced'},data.ai.quality);
   function preset(key,title){
     const box=el('details');
@@ -368,13 +374,19 @@ function adminPage(data){
   const standard=preset('standard','Standard');
   const enhanced=preset('enhanced','Enhanced');
   submit(controls,'Save AI settings',async()=>{
-    await request({action:'aiDefaults',config:{newMemberPence:newCap.value===''?null:Math.round(Number(newCap.value)*100),paused:paused.value==='paused',quality:quality.value,standard:standard(),enhanced:enhanced()}});
+    await request({action:'aiDefaults',config:{standardPence:Math.round(Number(standardCap.value)*100),enhancedPence:Math.round(Number(enhancedCap.value)*100),newMemberPence:newCap.value===''?null:Math.round(Number(newCap.value)*100),paused:paused.value==='paused',quality:quality.value,standard:standard(),enhanced:enhanced()}});
     await openPage();
     message('Member AI settings saved.');
   });
   const people=card('Members and usage');
+  const totals=new Map();
+  for(const person of data.people)for(const r of person.providers)totals.set(r.provider,(totals.get(r.provider)||0)+r.units);
+  const providerLine=rows=>rows.map(r=>r.provider+' £'+(r.units/1e9).toFixed(2)).join(' · ');
+  people.append(el('strong','Estimated charges this month · £'+([...totals.values()].reduce((s,n)=>s+n,0)/1e9).toFixed(2)),
+    el('p',providerLine([...totals].map(([provider,units])=>({provider,units})))||'No tracked usage yet.','meta'),
+    el('p','Provider tracking covers metered Studio requests. Plan subscriptions and separate background audits are excluded. DeepSeek limits use USD.','meta'));
   people.append(el('p','Daily limits count AI requests, including live connections. Each episode render using new audio counts once. Script generation counts separately. Limits reset at midnight UTC. Cached playback is free.','meta'));
-  people.append(el('p','Monthly limits use the estimated usage charge and reset on the first day of each month (UTC). Leave blank for unlimited. Requests already running can exceed the limit.','meta'));
+  people.append(el('p','Monthly limits use the estimated usage charge and reset on the first day of each month (UTC). Blank member overrides follow the tier limit. Requests already running can exceed the limit.','meta'));
   for(const person of data.people){
     const row=el('form','','person');
     const intro=el('div','','profile');
@@ -383,6 +395,8 @@ function adminPage(data){
       el('div',(person.journalError?'Station history unavailable':person.completed+' stations')+' · '+person.used+' requests today','meta'),
       el('div','Estimated usage charge · £'+person.charges.month+' this month · £'+person.charges.total+' since tracking began','meta'),
       el('div',person.id==='owner'?'Administrator':person.ai.monthlyPence===null?'No monthly limit':`Monthly limit £${(person.ai.monthlyPence/100).toFixed(2)} · £${Math.max(0,person.ai.monthlyPence/100-Number(person.charges.month)).toFixed(2)} remaining`,'meta'));
+    if(person.providers.length)intro.append(el('div',providerLine(person.providers),'meta'));
+    for(const a of person.allowances)intro.append(el(a.level?'strong':'div',a.text,a.level?'':'meta'));
     row.append(intro);
     if(person.id!=='owner'){
       const plan=select(row,'Plan',{free:'Free',premium:'Premium'},person.plan);
@@ -390,9 +404,9 @@ function adminPage(data){
       limit.min=0;
       limit.max=10000;
       const tier=select(row,'AI quality',{default:'Use default',standard:'Standard',enhanced:'Enhanced'},person.ai.quality);
-      const monthly=field(row,'Monthly limit (£)','monthly','number','off',person.ai.monthlyPence===null?'':String(person.ai.monthlyPence/100));
+      const monthly=field(row,'Monthly override (£)','monthly','number','off',person.ai.overridePence==null?'':String(person.ai.overridePence/100));
       monthly.required=false;
-      monthly.placeholder='Unlimited';
+      monthly.placeholder='Use tier limit';
       monthly.min='0';
       monthly.step='0.01';
       monthly.max='10000';

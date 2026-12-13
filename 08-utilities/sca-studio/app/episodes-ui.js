@@ -112,7 +112,8 @@
     for (const h of list) {
       const ep = appState?.episodeBySession?.[h.id];
       const mark = ep?.hasAudio ? ' [Upgrade Ready]' : ep ? ' [Upgrade Script]' : '';
-      const band = h.overallBand ? ` · ${h.overallBand.replace(/_/g, ' ')}` : '';
+      const judgement=h.globalJudgement||h.overallBand;
+      const band = judgement ? ' · '+judgement.split('_').map(w=>w[0].toUpperCase()+w.slice(1)).join(' ') : '';
       const dateStr = new Date(h.created).toLocaleDateString('en-GB');
       sel.append(new Option(`${String(h.number).padStart(3, '0')} · ${h.topic} (${dateStr}${band}, ${h.turnCount || '?'} turns)${mark}`, h.id));
     }

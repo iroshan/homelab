@@ -24,93 +24,15 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 // studio/gateway.mjs
 var import_node_http2 = __toESM(require("node:http"), 1);
 
-// studio/usage-cost.mjs
-var unitsPerPound = 1e9;
-function usageSummary(db3, user, date) {
-  const row = db3.prepare(`SELECT
-    SUM(CASE WHEN day=? THEN units ELSE 0 END) AS today,
-    SUM(CASE WHEN day>=? THEN units ELSE 0 END) AS month,
-    SUM(units) AS total, MIN(day) AS first
-    FROM estimated_charges WHERE user=? AND day<=?`).get(date, date.slice(0, 7) + "-01", user, date);
-  const pounds = (units) => (units / unitsPerPound).toFixed(2);
-  return { day: date, first: row.first, today: pounds(row.today), month: pounds(row.month), total: pounds(row.total) };
+// studio/deepseek.mjs
+var models = ["deepseek-flash", "deepseek-v4-pro"];
+var defaults = { model: models[1], effort: "auto", fallback: "off", daily: null, monthly: null, tasks: [] };
+function usage(db3) {
+  db3.exec("CREATE TABLE IF NOT EXISTS deepseek_usage(day TEXT,model TEXT,input INTEGER,cached INTEGER,output INTEGER,usd REAL,searched INTEGER)");
+  return db3.prepare(`SELECT model,COUNT(*) calls,SUM(input) input,SUM(output) output,SUM(cached) cached,SUM(usd) usd,
+    SUM(CASE WHEN day=date('now') THEN usd ELSE 0 END) today,SUM(searched) searches
+    FROM deepseek_usage WHERE day>=date('now','start of month') GROUP BY model`).all();
 }
-
-// studio/membership.mjs
-var import_node_http = __toESM(require("node:http"), 1);
-function syncRequest(socketPath2, emails) {
-  return new Promise((resolve, reject) => {
-    const req = import_node_http.default.request({ socketPath: socketPath2, path: "/sync", method: "POST", signal: AbortSignal.timeout(3e4) }, (res) => {
-      res.resume();
-      if (res.statusCode === 204) resolve();
-      else reject(Error("Policy sync unavailable"));
-    });
-    req.on("error", reject);
-    req.end(JSON.stringify(emails));
-  });
-}
-function membership(db3, send) {
-  let tail = Promise.resolve(), pending = false, checked = null, retryAt = 0, nextExpiry = 0;
-  function serial(fn) {
-    const run = tail.then(fn);
-    tail = run.catch(() => {
-    });
-    return run;
-  }
-  async function refresh(extra) {
-    if (!send) return true;
-    try {
-      if (!db3.prepare("SELECT 1 FROM users WHERE id='owner'").get()) throw Error("Owner missing");
-      const members = db3.prepare("SELECT email FROM users WHERE id!='owner' AND disabled=0").all();
-      const invites = db3.prepare("SELECT email,expires FROM tokens WHERE purpose='invite' AND expires>?").all(Date.now());
-      const emails = new Set([...members, ...invites].map((row) => row.email));
-      if (extra) emails.add(extra);
-      await send([...emails]);
-      pending = false;
-      checked = Date.now();
-      nextExpiry = Math.min(...invites.map((row) => row.expires), checked + 15 * 6e4);
-      return true;
-    } catch {
-      pending = true;
-      retryAt = Date.now() + 6e4;
-      console.error("Cloudflare membership pending. Automatic retry scheduled.");
-      return false;
-    }
-  }
-  function due() {
-    return send && Date.now() >= (pending ? retryAt : nextExpiry);
-  }
-  return {
-    status: () => send ? { pending, checked } : void 0,
-    tick: () => due() ? serial(() => due() && refresh()) : Promise.resolve(),
-    run: (action, body, authorize, mutate) => serial(async () => {
-      authorize();
-      if (action === "syncAccess") return { pending: !await refresh() };
-      const restoring = action === "manage" && body.disabled === false && db3.prepare("SELECT email FROM users WHERE id=? AND id!='owner' AND disabled=1").get(body.id);
-      const extra = action === "invite" ? body.email : restoring?.email;
-      if (extra && !await refresh(extra)) {
-        throw Object.assign(Error("Cloudflare access could not be verified. No invitation or reactivation was issued. Please retry."), { public: true });
-      }
-      try {
-        authorize();
-        const result2 = await mutate();
-        if (send && extra) {
-          nextExpiry = Math.min(nextExpiry, Date.now() + 6e4);
-        } else if (send && !await refresh()) result2.pending = true;
-        return result2;
-      } catch (error) {
-        if (extra) await refresh();
-        throw error;
-      }
-    })
-  };
-}
-
-// studio/gateway.mjs
-var import_node_fs2 = __toESM(require("node:fs"), 1);
-var import_node_path2 = __toESM(require("node:path"), 1);
-var import_node_crypto2 = __toESM(require("node:crypto"), 1);
-var import_node_child_process2 = require("node:child_process");
 
 // studio/accounts.mjs
 var import_node_fs = __toESM(require("node:fs"), 1);
@@ -138,6 +60,7 @@ function database() {
     "CREATE TABLE IF NOT EXISTS tokens(digest TEXT PRIMARY KEY, purpose TEXT, email TEXT COLLATE NOCASE, expires INTEGER, UNIQUE(purpose,email))",
     "CREATE TABLE IF NOT EXISTS sessions(digest TEXT PRIMARY KEY, user TEXT REFERENCES users(id), expires INTEGER)",
     "CREATE TABLE IF NOT EXISTS estimated_charges(user TEXT REFERENCES users(id), day TEXT, units INTEGER NOT NULL, PRIMARY KEY(user,day))",
+    "CREATE TABLE IF NOT EXISTS provider_charges(user TEXT REFERENCES users(id),day TEXT,provider TEXT,units INTEGER NOT NULL,PRIMARY KEY(user,day,provider))",
     "CREATE TABLE IF NOT EXISTS ai_defaults(id INTEGER PRIMARY KEY CHECK(id=1), config TEXT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS member_ai(user TEXT PRIMARY KEY REFERENCES users(id), quality TEXT NOT NULL, monthlyPence INTEGER)",
     "CREATE TABLE IF NOT EXISTS usage(user TEXT, day TEXT, kind TEXT, n INTEGER, PRIMARY KEY(user,day,kind))",
@@ -175,7 +98,7 @@ var initialAI = {
 };
 function aiDefaults() {
   const row = database().prepare("SELECT config FROM ai_defaults WHERE id=1").get();
-  return row ? JSON.parse(row.config) : initialAI;
+  return { standardPence: 500, enhancedPence: 1e3, ...row ? JSON.parse(row.config) : initialAI };
 }
 function setDefaults(config) {
   const valid = (p) => ["gemini-3.8-flash", "gemini-3.1-pro-preview"].includes(p?.feedback) && ["gemini-3.8-flash", "gemini-3.1-pro-preview"].includes(p.script) && ["gemini_flash", "gemini_pro", "chirp_hd"].includes(p.voice);
@@ -183,7 +106,9 @@ function setDefaults(config) {
   const pick = ({ feedback, script, voice }) => ({ feedback, script, voice });
   const newMemberPence = config.newMemberPence === void 0 ? aiDefaults().newMemberPence ?? null : config.newMemberPence;
   requireValid(newMemberPence === null || Number.isSafeInteger(newMemberPence) && newMemberPence >= 0 && newMemberPence <= 1e6, "Check the monthly limit.");
-  const safe = { newMemberPence, paused: config.paused, quality: config.quality, standard: pick(config.standard), enhanced: pick(config.enhanced) };
+  const { standardPence = aiDefaults().standardPence, enhancedPence = aiDefaults().enhancedPence } = config;
+  requireValid([standardPence, enhancedPence].every((n) => Number.isSafeInteger(n) && n >= 0 && n <= 1e6), "Check tier limits.");
+  const safe = { standardPence, enhancedPence, newMemberPence, paused: config.paused, quality: config.quality, standard: pick(config.standard), enhanced: pick(config.enhanced) };
   database().prepare("INSERT OR REPLACE INTO ai_defaults VALUES(1,?)").run(JSON.stringify(safe));
 }
 function memberAI(id) {
@@ -191,7 +116,7 @@ function memberAI(id) {
   const row = database().prepare("SELECT quality,monthlyPence FROM member_ai WHERE user=?").get(id);
   const quality = row?.quality || "default";
   const effective = quality === "default" ? settings.quality : quality;
-  return { quality, effective, monthlyPence: row?.monthlyPence ?? null, paused: settings.paused, ...settings[effective] };
+  return { quality, effective, overridePence: row?.monthlyPence ?? null, monthlyPence: id === "owner" ? null : row?.monthlyPence ?? settings[effective + "Pence"], paused: settings.paused, ...settings[effective] };
 }
 function tokenFor(purpose, email, lifetime) {
   const value = (purpose === "invite" && mailEnabled() ? "mail-" : "") + random();
@@ -259,7 +184,7 @@ async function redeem(body) {
       requireValid(!db.prepare("SELECT 1 FROM users WHERE username=? OR email=?").get(name, email), "Username or email already in use.");
       const owner = purpose === "owner";
       userId = owner ? "owner" : import_node_crypto.default.randomUUID();
-      db.prepare("INSERT INTO users(id,username,email,password,daily,verified) VALUES(?,?,?,?,?,?)").run(userId, name, email, digest, owner ? null : 100, Number(!owner && String(token).startsWith("mail-")));
+      db.prepare("INSERT INTO users(id,username,email,password,daily,verified) VALUES(?,?,?,?,?,?)").run(userId, name, email, digest, owner ? null : 25, Number(!owner && String(token).startsWith("mail-")));
       const cap = aiDefaults().newMemberPence;
       if (!owner && cap != null) db.prepare("INSERT INTO member_ai VALUES(?,'default',?)").run(userId, cap);
     }
@@ -378,7 +303,118 @@ function verifyEmail(token) {
   });
 }
 
+// studio/budgets.mjs
+function limit(label, spent, cap, symbol = "\xA3") {
+  if (cap == null) return null;
+  const level = spent >= cap ? 100 : spent >= cap * 0.9 ? 90 : spent >= cap * 0.75 ? 75 : 0;
+  const money = (n) => symbol ? symbol + n.toFixed(2) : String(n);
+  const prefix = level === 100 ? "Limit reached \xB7 " : level ? level + "% threshold \xB7 " : "";
+  return { level, text: prefix + label + " \xB7 " + money(Math.max(0, cap - spent)) + " of " + money(cap) + " left" };
+}
+function allowances(db3, id, settings) {
+  if (id === "owner") {
+    const rows = usage(db3);
+    const sum = (k) => rows.reduce((s, r) => s + r[k], 0);
+    return [limit("DeepSeek today", sum("today"), settings.daily, "$"), limit("DeepSeek this month", sum("usd"), settings.monthly, "$")].filter(Boolean);
+  }
+  const date = day();
+  const { daily } = db3.prepare("SELECT daily FROM users WHERE id=?").get(id);
+  const { spent } = db3.prepare("SELECT COALESCE(SUM(units),0)/1e9 spent FROM estimated_charges WHERE user=? AND day BETWEEN ? AND ?").get(id, date.slice(0, 7) + "-01", date);
+  const { calls } = db3.prepare("SELECT COALESCE(SUM(n),0) calls FROM usage WHERE user=? AND day=?").get(id, date);
+  return [limit("This month", spent, memberAI(id).monthlyPence / 100), limit("Requests today", calls, daily, "")].filter(Boolean);
+}
+function ownerSettings(data) {
+  const c = data?.deepseek || {};
+  return data?.budgetV2 ? c : { ...c, daily: c.daily ?? 1, monthly: c.monthly ?? 10 };
+}
+
+// studio/usage-cost.mjs
+var unitsPerPound = 1e9;
+function usageSummary(db3, user, date) {
+  const row = db3.prepare(`SELECT
+    SUM(CASE WHEN day=? THEN units ELSE 0 END) AS today,
+    SUM(CASE WHEN day>=? THEN units ELSE 0 END) AS month,
+    SUM(units) AS total, MIN(day) AS first
+    FROM estimated_charges WHERE user=? AND day<=?`).get(date, date.slice(0, 7) + "-01", user, date);
+  const pounds = (units) => (units / unitsPerPound).toFixed(2);
+  return { day: date, first: row.first, today: pounds(row.today), month: pounds(row.month), total: pounds(row.total) };
+}
+
+// studio/membership.mjs
+var import_node_http = __toESM(require("node:http"), 1);
+function syncRequest(socketPath2, emails) {
+  return new Promise((resolve, reject) => {
+    const req = import_node_http.default.request({ socketPath: socketPath2, path: "/sync", method: "POST", signal: AbortSignal.timeout(3e4) }, (res) => {
+      res.resume();
+      if (res.statusCode === 204) resolve();
+      else reject(Error("Policy sync unavailable"));
+    });
+    req.on("error", reject);
+    req.end(JSON.stringify(emails));
+  });
+}
+function membership(db3, send) {
+  let tail = Promise.resolve(), pending = false, checked = null, retryAt = 0, nextExpiry = 0;
+  function serial(fn) {
+    const run = tail.then(fn);
+    tail = run.catch(() => {
+    });
+    return run;
+  }
+  async function refresh(extra) {
+    if (!send) return true;
+    try {
+      if (!db3.prepare("SELECT 1 FROM users WHERE id='owner'").get()) throw Error("Owner missing");
+      const members = db3.prepare("SELECT email FROM users WHERE id!='owner' AND disabled=0").all();
+      const invites = db3.prepare("SELECT email,expires FROM tokens WHERE purpose='invite' AND expires>?").all(Date.now());
+      const emails = new Set([...members, ...invites].map((row) => row.email));
+      if (extra) emails.add(extra);
+      await send([...emails]);
+      pending = false;
+      checked = Date.now();
+      nextExpiry = Math.min(...invites.map((row) => row.expires), checked + 15 * 6e4);
+      return true;
+    } catch {
+      pending = true;
+      retryAt = Date.now() + 6e4;
+      console.error("Cloudflare membership pending. Automatic retry scheduled.");
+      return false;
+    }
+  }
+  function due() {
+    return send && Date.now() >= (pending ? retryAt : nextExpiry);
+  }
+  return {
+    status: () => send ? { pending, checked } : void 0,
+    tick: () => due() ? serial(() => due() && refresh()) : Promise.resolve(),
+    run: (action, body, authorize, mutate) => serial(async () => {
+      authorize();
+      if (action === "syncAccess") return { pending: !await refresh() };
+      const restoring = action === "manage" && body.disabled === false && db3.prepare("SELECT email FROM users WHERE id=? AND id!='owner' AND disabled=1").get(body.id);
+      const extra = action === "invite" ? body.email : restoring?.email;
+      if (extra && !await refresh(extra)) {
+        throw Object.assign(Error("Cloudflare access could not be verified. No invitation or reactivation was issued. Please retry."), { public: true });
+      }
+      try {
+        authorize();
+        const result2 = await mutate();
+        if (send && extra) {
+          nextExpiry = Math.min(nextExpiry, Date.now() + 6e4);
+        } else if (send && !await refresh()) result2.pending = true;
+        return result2;
+      } catch (error) {
+        if (extra) await refresh();
+        throw error;
+      }
+    })
+  };
+}
+
 // studio/gateway.mjs
+var import_node_fs2 = __toESM(require("node:fs"), 1);
+var import_node_path2 = __toESM(require("node:path"), 1);
+var import_node_crypto2 = __toESM(require("node:crypto"), 1);
+var import_node_child_process2 = require("node:child_process");
 var journalCounts = /* @__PURE__ */ new Map();
 process.umask(63);
 if (!root || !process.env.STUDIO_ORIGIN) throw Error("Set STUDIO_ACCOUNTS_DIR and STUDIO_ORIGIN.");
@@ -423,14 +459,14 @@ function fail(res, error) {
 function setCookie(res, value) {
   res.setHeader("Set-Cookie", "studio_session=" + value + "; Path=/; HttpOnly; SameSite=Lax; Max-Age=" + (value ? sessionSeconds : 0) + secure);
 }
-function throttle(key, limit, ms) {
+function throttle(key, limit2, ms) {
   const now = Date.now();
   let bucket = attempts.get(key);
   if (!bucket || bucket.until <= now) {
     bucket = { until: now + ms, n: 0 };
     attempts.set(key, bucket);
   }
-  requireValid(++bucket.n <= limit, "Too many attempts. Try again later.");
+  requireValid(++bucket.n <= limit2, "Too many attempts. Try again later.");
 }
 function requireOwner(user) {
   requireValid(user?.id === "owner", "Administrator access required.");
@@ -517,25 +553,42 @@ function dashboard(user) {
   details.mailbox = mailbox();
   details.access = access.status();
   details.people = db2.prepare("SELECT id,username,email,plan,verified,disabled,daily FROM users ORDER BY username").all().map((person) => {
-    let completed = 0, journalError = false;
+    let completed = 0, journalError = false, caps = ownerSettings();
     const journal = import_node_path2.default.join(accountDir(person.id), "practice.json");
     try {
       const stat = import_node_fs2.default.statSync(journal, { throwIfNoEntry: false, bigint: true });
       if (stat) {
         const version = [stat.ino, stat.mtimeNs, stat.ctimeNs, stat.size].join(":");
         const cached = journalCounts.get(person.id);
-        if (cached?.version === version) completed = cached.completed;
-        else {
+        if (cached?.version === version) {
+          completed = cached.completed;
+          caps = cached.caps;
+        } else {
           const data = JSON.parse(import_node_fs2.default.readFileSync(journal, "utf8"));
           completed = data.sessions.filter((station) => station.stage === "ended").length;
-          journalCounts.set(person.id, { version, completed });
+          const { daily, monthly } = ownerSettings(data);
+          caps = { daily, monthly };
+          journalCounts.set(person.id, { version, completed, caps });
         }
       } else journalCounts.delete(person.id);
     } catch {
       journalError = true;
       completed = null;
     }
-    return { ...usageFor(person), ai: memberAI(person.id), completed, journalError, charges: usageSummary(db2, person.id, day()) };
+    const date = day(), start = date.slice(0, 7) + "-01";
+    const providers = db2.prepare("SELECT provider,SUM(units) units FROM provider_charges WHERE user=? AND day BETWEEN ? AND ? GROUP BY provider").all(person.id, start, date);
+    const total = db2.prepare("SELECT COALESCE(SUM(units),0) units FROM estimated_charges WHERE user=? AND day BETWEEN ? AND ?").get(person.id, start, date).units;
+    const legacy = total - providers.reduce((s, r) => s + r.units, 0);
+    if (legacy > 0) providers.push({ provider: "Earlier usage without provider tags", units: legacy });
+    return {
+      ...usageFor(person),
+      ai: memberAI(person.id),
+      completed,
+      journalError,
+      providers,
+      allowances: journalError && person.id === "owner" ? [] : allowances(db2, person.id, caps),
+      charges: usageSummary(db2, person.id, date)
+    };
   });
   details.pending = db2.prepare("SELECT email,expires FROM tokens WHERE purpose='invite' AND expires>?").all(Date.now());
   details.review = db2.prepare("SELECT s.id,s.filename,s.content,u.username FROM submissions s JOIN users u ON s.author=u.id WHERE status='pending'").all();

@@ -885,6 +885,13 @@ function mountContentReport(kind,sourceId){
 function renderCharges(charges){
   if(!studioAccount || !charges)return;
   $('usageCounter').hidden=false;
+  const limits=$('usageLimits'),rows=charges.allowances||[];
+  const label=rows.map(a=>a.text).join(' | ');
+  if(limits.dataset.label!==label){
+    limits.dataset.label=label;
+    limits.replaceChildren(...rows.map(a=>Object.assign(node('div',a.text),{className:'budget'+a.level})));
+  }
+  limits.hidden=!rows.length;
   $('usageMonth').textContent='£'+charges.month;
   $('usageToday').textContent='£'+charges.today;
   const since=charges.first ? new Date(charges.first).toLocaleDateString('en-GB',{timeZone:'UTC',day:'numeric',month:'short',year:'numeric'}) : '';
@@ -1505,13 +1512,26 @@ document.addEventListener('keydown',e=>{
     closeModalWithFocus('cribModal');
   }
 });
+function reviewedTurn(t){
+  const raw=String(t.text||'');
+  let text=raw.replace(/\{\s*\}/g,' ');
+  if(t.role==='patient')text=text.replace(/\[(?:(?:mild|deep|long|soft|heavy)\s+)?sighs?(?: of tiredness)?\]/gi,' ');
+  const uncertain=/[\u0900-\u097f\u0c00-\u0c7f]/u.test(text);
+  if(text===raw&&!uncertain)return node('span',raw);
+  text=text.replace(/\s+/g,' ').trim();
+  const box=node('span',text||'[Unclear audio]');
+  const details=node('details','');
+  details.append(node('summary',uncertain?'Check transcription · Original':'Original transcription'),node('span',raw));
+  box.append(details);
+  return box;
+}
 function renderHistory(){
   const prog=$('progress'), past=$('past');
   if(!past||!state)return;
   const total=state.remote||0;
   const hist=state.history||[];
   const bandLabels={clear_pass:'Clear Pass (CP)',pass:'Pass (P)',borderline_pass:'Pass (P)',borderline_fail:'Fail (F)',fail:'Fail (F)',clear_fail:'Clear Fail (CF)'};
-  const bandShort={clear_pass:'CP',pass:'P',borderline_pass:'P',borderline_fail:'F',fail:'F',clear_fail:'CF'};
+  const verdict=h=>({pass:'Pass',bare_pass:'Bare Pass',bare_fail:'Bare Fail',fail:'Fail'})[h.globalJudgement]||bandLabels[h.overallBand]||h.overallBand;
   const revisitCount=hist.filter(h=>h.repeat).length;
   const pendingCount=hist.filter(h=>h.hasDoctorTurns&&!h.hasDebrief).length;
   const audioCount=hist.filter(h=>state.episodeBySession?.[h.id]?.hasAudio).length;
@@ -1599,9 +1619,9 @@ function renderHistory(){
       b.type='button';b.className='case-card-main';
       const top=document.createElement('div');top.className='case-card-top';
       top.append(Object.assign(node('span',`${String(h.number).padStart(3,'0')} · ${h.topic}`),{className:'case-card-title'}));
-      if(h.overallBand){
-        const cls=h.overallBand.includes('fail')?'safety':'done';
-        top.append(Object.assign(node('span',bandShort[h.overallBand]||h.overallBand),{className:'pill '+cls}));
+      if(verdict(h)){
+        const cls=(h.globalJudgement||h.overallBand).includes('fail')?'safety':'done';
+        top.append(Object.assign(node('span',verdict(h)),{className:'pill '+cls}));
       }else if(h.hasDoctorTurns&&!h.hasDebrief){
         top.append(Object.assign(node('span','Feedback pending'),{className:'pill mock'}));
       }
@@ -1615,8 +1635,8 @@ function renderHistory(){
       const idxInFile=sameFile.indexOf(h);
       const prevAttempt=idxInFile>=0&&idxInFile+1<sameFile.length?sameFile[idxInFile+1]:null;
       if(prevAttempt){
-        const prevBand=prevAttempt.overallBand?(bandLabels[prevAttempt.overallBand]||prevAttempt.overallBand):'Unmarked';
-        const curBand=h.overallBand?(bandLabels[h.overallBand]||h.overallBand):'Feedback pending';
+        const prevBand=verdict(prevAttempt)||'Unmarked';
+        const curBand=verdict(h)||'Feedback pending';
         const cmpTxt=`Repeat #${sameFile.length - idxInFile} · Prev (${new Date(prevAttempt.created).toLocaleDateString('en-GB')}): ${prevBand} -> ${curBand}${prevAttempt.drill?` · Target was: ${prevAttempt.drill}`:''}`;
         b.append(Object.assign(node('span',cmpTxt),{className:'hist-compare'}));
       }
@@ -2118,7 +2138,7 @@ function render(next){
     for(const [idx,t] of s.turns.entries()){
       const div=node('div','');
       div.className='turn '+(t.role==='doctor'?'gp':'pt');
-      div.append(node('b',`${t.role==='doctor'?'You · GP':'Patient'} · #${idx+1}`),node('span',t.text));
+      div.append(node('b',`${t.role==='doctor'?'You · GP':'Patient'} · #${idx+1}`),ended?reviewedTurn(t):node('span',t.text));
       $('turns').append(div);
     }
     if(live&&$('turns'))$('turns').scrollTop=$('turns').scrollHeight;
