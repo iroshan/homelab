@@ -1777,6 +1777,20 @@ html { scroll-padding-top: 80px; }
 #practiceHead { align-items: center; gap: 12px; margin-block: 12px 20px; }
 #practiceHead h1 { font-size: clamp(28px, 4vw, 40px); }
 .exam-date { color: var(--primary); font-size: 14px; font-weight: 600; text-align: right; white-space: normal; }
+ .learning-grid {display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px;margin:14px 0;}
+.learning-card {padding:16px;overflow-wrap:anywhere;min-width:0;font-size:14px;line-height:1.5;}
+.learning-card > strong,.learning-card summary {font-weight:700;font-size:16px;}
+.learning-card summary {cursor:pointer;}
+.learning-card span,.learning-card button strong {display:block;}
+.learning-card span {color:var(--text-muted);}
+.learning-card button {display:block;white-space:normal;max-width:100%;width:100%;height:auto;min-height:44px;margin:8px 0 0;text-align:left;padding:10px 12px;line-height:1.4;}
+.learning-card button span {font-size:13px;font-weight:400;margin-top:3px;}
+.learning-card details {margin-top:12px;}
+#readiness {grid-column:1/-1;}
+.learning-trend {margin:12px 0;}
+.learning-trend progress {display:block;width:100%;accent-color:var(--primary);height:10px;}
+#mockHandoff {margin:8px 0 12px;}
+@media(max-width:720px){.learning-grid {grid-template-columns:minmax(0,1fr);}}
 #usageLimits:not([hidden]) { display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;margin-bottom:9px; }
 #usageLimits .budget75 {font-weight:600;}
 #usageLimits :is(.budget90,.budget100) {font-weight:700;color:var(--error, #b94232);}

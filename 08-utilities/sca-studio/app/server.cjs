@@ -1733,6 +1733,8 @@ function database() {
     "CREATE TABLE IF NOT EXISTS sessions(digest TEXT PRIMARY KEY, user TEXT REFERENCES users(id), expires INTEGER)",
     "CREATE TABLE IF NOT EXISTS estimated_charges(user TEXT REFERENCES users(id), day TEXT, units INTEGER NOT NULL, PRIMARY KEY(user,day))",
     "CREATE TABLE IF NOT EXISTS provider_charges(user TEXT REFERENCES users(id),day TEXT,provider TEXT,units INTEGER NOT NULL,PRIMARY KEY(user,day,provider))",
+    "CREATE TABLE IF NOT EXISTS incidents(bucket INTEGER,source TEXT,kind TEXT,n INTEGER,last INTEGER,PRIMARY KEY(bucket,source,kind))",
+    "CREATE TABLE IF NOT EXISTS releases(revision TEXT,version TEXT,started INTEGER,built TEXT)",
     "CREATE TABLE IF NOT EXISTS ai_defaults(id INTEGER PRIMARY KEY CHECK(id=1), config TEXT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS member_ai(user TEXT PRIMARY KEY REFERENCES users(id), quality TEXT NOT NULL, monthlyPence INTEGER)",
     "CREATE TABLE IF NOT EXISTS usage(user TEXT, day TEXT, kind TEXT, n INTEGER, PRIMARY KEY(user,day,kind))",
@@ -1817,7 +1819,7 @@ var mailFile = import_node_path.default.join(root || ".", "connection", "smtp.en
 var import_node_net = __toESM(require("node:net"), 1);
 var import_node_path9 = __toESM(require("node:path"), 1);
 var import_node_fs7 = __toESM(require("node:fs"), 1);
-var import_node_crypto8 = __toESM(require("node:crypto"), 1);
+var import_node_crypto9 = __toESM(require("node:crypto"), 1);
 var import_node_zlib = require("node:zlib");
 var import_ws = require("ws");
 
@@ -7873,8 +7875,8 @@ function collectBufferedLedgerIdentities(roots, candidate, records, work) {
   }
   return identities;
 }
-function getBufferedLedgerChange(identity, graph, records, changes, node) {
-  const existing = changes.get(identity);
+function getBufferedLedgerChange(identity, graph, records, changes2, node) {
+  const existing = changes2.get(identity);
   if (existing) {
     if (node) {
       existing.node = node;
@@ -7886,10 +7888,10 @@ function getBufferedLedgerChange(identity, graph, records, changes, node) {
     return void 0;
   }
   const update = { node: current2, ownerDelta: 0 };
-  changes.set(identity, update);
+  changes2.set(identity, update);
   return update;
 }
-function findBufferedLedgerAffectedOwners(entry, graph, records, changes, work) {
+function findBufferedLedgerAffectedOwners(entry, graph, records, changes2, work) {
   const affected = /* @__PURE__ */ new Set([entry]);
   for (const [identity, node] of graph.nodes) {
     work.remaining -= 1;
@@ -7902,7 +7904,7 @@ function findBufferedLedgerAffectedOwners(entry, graph, records, changes, work) 
     }
     const changedEdges = !areBufferedRetainedEdgesEqual(previous.edges, node.edges);
     if (previous.bytes !== node.bytes || changedEdges) {
-      getBufferedLedgerChange(identity, graph, records, changes, node);
+      getBufferedLedgerChange(identity, graph, records, changes2, node);
     }
     if (!changedEdges) {
       continue;
@@ -7917,14 +7919,14 @@ function findBufferedLedgerAffectedOwners(entry, graph, records, changes, work) 
   }
   return affected;
 }
-function updateBufferedLedgerMembershipChanges(owner, next, graph, records, changes, work) {
+function updateBufferedLedgerMembershipChanges(owner, next, graph, records, changes2, work) {
   for (const identity of owner.identities) {
     work.remaining -= 1;
     if (work.remaining < 0) {
       return false;
     }
     if (!next.has(identity)) {
-      const update = getBufferedLedgerChange(identity, graph, records, changes);
+      const update = getBufferedLedgerChange(identity, graph, records, changes2);
       if (!update) {
         return false;
       }
@@ -7937,7 +7939,7 @@ function updateBufferedLedgerMembershipChanges(owner, next, graph, records, chan
       return false;
     }
     if (!owner.identities.has(identity)) {
-      const update = getBufferedLedgerChange(identity, graph, records, changes);
+      const update = getBufferedLedgerChange(identity, graph, records, changes2);
       if (!update) {
         return false;
       }
@@ -7946,21 +7948,21 @@ function updateBufferedLedgerMembershipChanges(owner, next, graph, records, chan
   }
   return true;
 }
-function collectBufferedLedgerMemberships(entry, graph, affected, records, changes, work) {
+function collectBufferedLedgerMemberships(entry, graph, affected, records, changes2, work) {
   const memberships = /* @__PURE__ */ new Map();
   for (const owner of affected) {
     const roots = owner === entry ? graph.roots : owner.roots;
     const next = collectBufferedLedgerIdentities(roots, graph.nodes, records, work);
-    if (!next || !updateBufferedLedgerMembershipChanges(owner, next, graph, records, changes, work)) {
+    if (!next || !updateBufferedLedgerMembershipChanges(owner, next, graph, records, changes2, work)) {
       return void 0;
     }
     memberships.set(owner, next);
   }
   return memberships;
 }
-function projectBufferedLedgerBytes(currentBytes, entry, graph, isNew, changes, records) {
+function projectBufferedLedgerBytes(currentBytes, entry, graph, isNew, changes2, records) {
   let projected = currentBytes - (isNew ? 0 : getBufferedLedgerEntryBytes(entry)) + getBufferedLedgerEntryBytes(graph);
-  for (const [identity, update] of changes) {
+  for (const [identity, update] of changes2) {
     const previous = records.get(identity);
     const owners = (previous?.owners.size ?? 0) + update.ownerDelta;
     if (owners < 0) {
@@ -7975,8 +7977,8 @@ function projectBufferedLedgerBytes(currentBytes, entry, graph, isNew, changes, 
   }
   return Number.isSafeInteger(projected) && projected >= 0 && projected <= MAX_BUFFERED_ITERATOR_BYTES ? projected : void 0;
 }
-function applyBufferedLedgerChanges(records, changes, memberships) {
-  for (const [identity, update] of changes) {
+function applyBufferedLedgerChanges(records, changes2, memberships) {
+  for (const [identity, update] of changes2) {
     const previous = records.get(identity);
     const owners = (previous?.owners.size ?? 0) + update.ownerDelta;
     if (!owners) {
@@ -8006,7 +8008,7 @@ function applyBufferedLedgerChanges(records, changes, memberships) {
     }
     owner.identities = next;
   }
-  for (const identity of changes.keys()) {
+  for (const identity of changes2.keys()) {
     if (records.get(identity)?.owners.size === 0) {
       records.delete(identity);
     }
@@ -8017,20 +8019,20 @@ function createBufferedEventLedger() {
   let bytes = 0;
   const reconcile = (entry, graph, isNew) => {
     const work = { remaining: MAX_BUFFERED_LEDGER_RECONCILIATION_WORK };
-    const changes = /* @__PURE__ */ new Map();
-    const affected = findBufferedLedgerAffectedOwners(entry, graph, records, changes, work);
+    const changes2 = /* @__PURE__ */ new Map();
+    const affected = findBufferedLedgerAffectedOwners(entry, graph, records, changes2, work);
     if (!affected) {
       return false;
     }
-    const memberships = collectBufferedLedgerMemberships(entry, graph, affected, records, changes, work);
+    const memberships = collectBufferedLedgerMemberships(entry, graph, affected, records, changes2, work);
     if (!memberships) {
       return false;
     }
-    const projectedBytes = projectBufferedLedgerBytes(bytes, entry, graph, isNew, changes, records);
+    const projectedBytes = projectBufferedLedgerBytes(bytes, entry, graph, isNew, changes2, records);
     if (projectedBytes === void 0) {
       return false;
     }
-    applyBufferedLedgerChanges(records, changes, memberships);
+    applyBufferedLedgerChanges(records, changes2, memberships);
     entry.scalarBytes = graph.scalarBytes;
     entry.roots = graph.roots;
     bytes = projectedBytes;
@@ -25238,12 +25240,12 @@ var MALE_NAMES = /* @__PURE__ */ new Set([
 ]);
 function callerInfo(brief, actor, number) {
   const rawSummary = normal(actor.split(/^### Opening (?:Sentence|Statement)/im)[0]);
-  const summary = rawSummary.toLowerCase();
+  const summary2 = rawSummary.toLowerCase();
   const openingHead = (actor.match(/^### Opening (?:Sentence|Statement)[^\n]*/im)?.[0] || "").toLowerCase();
   const briefName = brief.match(/^\*{0,2}Name:\*{0,2}[ \t]*([^\n]{2,60})$/im)?.[1]?.trim() || "";
   const briefAge = Number(brief.match(/^\*{0,2}Age:\*{0,2}[ \t]*(\d+)/im)?.[1] || 0);
   const briefGender = (brief.match(/^\*{0,2}(?:Gender|Sex):\*{0,2}[ \t]*(female|male)\b/im)?.[1] || actor.match(/^\*{0,2}(?:Gender|Sex):\*{0,2}[ \t]*(female|male)\b/im)?.[1] || "").toLowerCase();
-  const callerClause = (summary + " " + openingHead).split(/\b(?:about your|calling (?:the gp )?(?:about|regarding|to discuss)|discussing your|regarding your|as the carer for|as [a-z’']+s (?:mother|mum|father|dad)|without [a-z]+ present)\b/i)[0];
+  const callerClause = (summary2 + " " + openingHead).split(/\b(?:about your|calling (?:the gp )?(?:about|regarding|to discuss)|discussing your|regarding your|as the carer for|as [a-z’']+s (?:mother|mum|father|dad)|without [a-z]+ present)\b/i)[0];
   const mName = rawSummary.match(/\b(?:father|mother|mum|dad|carer|nurse):\s*([A-Z][a-z]+(?: [A-Z][a-z]+)?)/i) || rawSummary.match(/\byou are (?:(?:mr|mrs|ms|miss|dr)\.?\s+)?([A-Z][a-z]+(?: [A-Z][a-z]+)?)(?!['’]s\b)/i) || rawSummary.match(/\bnamed ([A-Z][a-z]+(?: [A-Z][a-z]+)?)/i);
   const fieldName = (text) => text.match(/^\*{0,2}(?:Name|Actor|Speaking with):\*{0,2}[ \t]*([^,\n(]{2,60})/im)?.[1]?.trim();
   const speaker = brief.match(/^\*{0,2}Speaking with:\*{0,2}[ \t]*([^\n]+)/im)?.[1] || "";
@@ -25256,11 +25258,11 @@ function callerInfo(brief, actor, number) {
   const callerName = candidate && /^[A-Z]/.test(candidate) && !/^(?:A|An|The|Hard|Alone|Speaking|Calling|Feeling|Worried|Anxious|Mr|Mrs|Ms|Miss|Dr|This|In|On)\b/.test(candidate) ? candidate : briefName;
   const callerAge = Number(callerClause.match(/\b(\d{2})\s*(?:-|\u2011)?\s*year(?:-|\u2011)?old\b|\baged\s+(\d{2})\b|,\s*(\d{2}),/)?.slice(1).find(Boolean) || briefAge || 40);
   const first = (callerName.split(/\s+/)[0] || "").replace(/[^a-z]/gi, "").toLowerCase();
-  const explicitFemale = /\b(?:woman|lady|mother|mum|female|wife|girl|mrs|ms|miss)\b/.test(callerClause) || /\bas [a-z’']+s (?:mother|mum)\b/.test(summary) || /\((?:mum|mother|wife|daughter)\b/.test(openingHead);
-  const explicitMale = /\b(?:man|gentleman|father|dad|male|husband|boy|mr)\b/.test(callerClause) || /\bas [a-z’']+s (?:father|dad)\b|\bas the father of\b/.test(summary) || /\((?:dad|father|husband|son)\b/.test(openingHead);
+  const explicitFemale = /\b(?:woman|lady|mother|mum|female|wife|girl|mrs|ms|miss)\b/.test(callerClause) || /\bas [a-z’']+s (?:mother|mum)\b/.test(summary2) || /\((?:mum|mother|wife|daughter)\b/.test(openingHead);
+  const explicitMale = /\b(?:man|gentleman|father|dad|male|husband|boy|mr)\b/.test(callerClause) || /\bas [a-z’']+s (?:father|dad)\b|\bas the father of\b/.test(summary2) || /\((?:dad|father|husband|son)\b/.test(openingHead);
   const actorGender = actorHead.match(/^\*{0,2}(?:Caller gender|Gender|Sex):\*{0,2}[ \t]*(female|male)\b/im)?.[1]?.toLowerCase();
-  const role = summary.match(/\byou are (?:mrs?\.? |ms |miss |dr )?[\p{L}’'-]+(?: [\p{L}’'-]+){0,2},\s*(?:(?:aged )?\d{1,2},\s*)?(?:the |a |an |his |her )?(?:\d{1,2}[-‑ ]year[-‑ ]old )?(mother|mum|wife|sister|daughter|female|woman|father|dad|husband|brother|son|male|man)\b/u)?.[1] || speaker.toLowerCase().match(/^(?:mother|mum|father|dad)\b/)?.[0] || speaker.toLowerCase().split("(")[0].match(/^[^,]+,(?:\s*\d+,)?\s*(?:his|her|their|the|patient's|patient’s) (mother|mum|wife|sister|daughter|father|dad|husband|brother|son)\b/)?.[1];
-  const proxy = Boolean(speaker && speakerName !== briefName || callerName && briefName && callerName.toLowerCase() !== briefName.toLowerCase() && /\b(?:about your|on behalf of|as the carer|only voice|speaking alone|registrar|proxy|calling about|your (?:son|daughter|husband|wife))\b/i.test(summary));
+  const role = summary2.match(/\byou are (?:mrs?\.? |ms |miss |dr )?[\p{L}’'-]+(?: [\p{L}’'-]+){0,2},\s*(?:(?:aged )?\d{1,2},\s*)?(?:the |a |an |his |her )?(?:\d{1,2}[-‑ ]year[-‑ ]old )?(mother|mum|wife|sister|daughter|female|woman|father|dad|husband|brother|son|male|man)\b/u)?.[1] || speaker.toLowerCase().match(/^(?:mother|mum|father|dad)\b/)?.[0] || speaker.toLowerCase().split("(")[0].match(/^[^,]+,(?:\s*\d+,)?\s*(?:his|her|their|the|patient's|patient’s) (mother|mum|wife|sister|daughter|father|dad|husband|brother|son)\b/)?.[1];
+  const proxy = Boolean(speaker && speakerName !== briefName || callerName && briefName && callerName.toLowerCase() !== briefName.toLowerCase() && /\b(?:about your|on behalf of|as the carer|only voice|speaking alone|registrar|proxy|calling about|your (?:son|daughter|husband|wife))\b/i.test(summary2));
   const ageGender = brief.match(/^\*{0,2}Age:\*{0,2}[^\n]{0,45}?\b(male|female)\b/im)?.[1]?.toLowerCase();
   let gender = actorGender?.[0] || (role ? /^(?:mother|mum|wife|sister|daughter|female|woman)$/.test(role) ? "f" : "m" : null);
   if (!gender && proxy && (FEMALE_NAMES.has(first) || MALE_NAMES.has(first))) gender = FEMALE_NAMES.has(first) ? "f" : "m";
@@ -25271,8 +25273,8 @@ function callerInfo(brief, actor, number) {
     else if (briefGender === "male") gender = "m";
     else if (FEMALE_NAMES.has(first)) gender = "f";
     else if (MALE_NAMES.has(first)) gender = "m";
-    else if (/\b(?:pregnant|pregnancy|period|periods|endometrium|ovarian|breast|vulv|vaginal|menopause)\b/.test(summary + " " + brief.toLowerCase())) gender = "f";
-    else if (/\b(?:prostate|testosterone|erectile|testicle|penis)\b/.test(summary + " " + brief.toLowerCase())) gender = "m";
+    else if (/\b(?:pregnant|pregnancy|period|periods|endometrium|ovarian|breast|vulv|vaginal|menopause)\b/.test(summary2 + " " + brief.toLowerCase())) gender = "f";
+    else if (/\b(?:prostate|testosterone|erectile|testicle|penis)\b/.test(summary2 + " " + brief.toLowerCase())) gender = "m";
     else gender = "f";
   }
   const voice = gender === "m" ? callerAge >= 50 || number % 2 === 0 ? "bm_george" : "bm_daniel" : callerAge >= 50 || number % 2 === 1 ? "bf_alice" : "bf_emma";
@@ -25302,11 +25304,11 @@ function parseCaseMarkdown(source, file, number, custom = false) {
   const isNative = /native\s+medical/i.test(header);
   const sourcePlatform = custom ? "custom" : isScaPrep ? "scaprep" : isNative ? "native" : "scarevision";
   const missingActor = /role player instructions are missing/i.test(actor);
-  const summary = normal(actor.split(/^### Opening/im)[0]).toLowerCase();
+  const summary2 = normal(actor.split(/^### Opening/im)[0]).toLowerCase();
   const headerConsult = (header.match(/>\s*\*\*Consultation:\*\*\s*([^\n]+)/i)?.[1] || "").toLowerCase();
-  const modText = isScaPrep || isNative ? headerConsult + " " + summary + " " + normal(brief).toLowerCase() + " " + normal(actor.slice(0, 1200)).toLowerCase() : summary;
+  const modText = isScaPrep || isNative ? headerConsult + " " + summary2 + " " + normal(brief).toLowerCase() + " " + normal(actor.slice(0, 1200)).toLowerCase() : summary2;
   const isVideo = /\bvideo\b/.test(headerConsult) || /\b(?:video\s+(?:consult\w*|appointment|call|follow[\s-]up|link)|(?:on|over|via|by)\s+(?:a\s+)?video|requested\s+a\s+video)\b/.test(modText);
-  const isF2F = !/\b(?:telephone|phone|video)\b/.test(headerConsult) && (/\bface[\s-]to[\s-]face\b/.test(headerConsult) || /\bface[\s-]to[\s-]face\s+(?:consultation|appointment|call)\b/.test(summary));
+  const isF2F = !/\b(?:telephone|phone|video)\b/.test(headerConsult) && (/\bface[\s-]to[\s-]face\b/.test(headerConsult) || /\bface[\s-]to[\s-]face\s+(?:consultation|appointment|call)\b/.test(summary2));
   const isVideoOrF2F = isVideo || isF2F;
   let hasRubric = false, schedule = null;
   try {
@@ -25448,7 +25450,7 @@ function buildCaseMarkdown(data2) {
     markdown: lines.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd() + "\n"
   };
 }
-function loadBank(dir, customDir = null) {
+function loadBank(dir, customDir = null, review = null) {
   const entries = [];
   if (dir && import_node_fs3.default.existsSync(dir)) {
     for (const file of import_node_fs3.default.readdirSync(dir).filter((n) => n.endsWith(".md")).sort()) {
@@ -25463,7 +25465,10 @@ function loadBank(dir, customDir = null) {
   }
   return entries.map(({ dir: folder, file, custom }, index) => {
     const source = import_node_fs3.default.readFileSync(import_node_path4.default.join(folder, file), "utf8");
-    return parseCaseMarkdown(source, file, index + 1, custom);
+    const revised = review && !custom ? review(source, file) : source;
+    const entry = parseCaseMarkdown(revised, file, index + 1, custom);
+    if (revised !== source) entry.clinicalUpdate = true;
+    return entry;
   });
 }
 function newStation(bank2, history, replay, excludeFile = null, options = {}) {
@@ -27161,7 +27166,7 @@ ${caseRecord?.brief || ""}`,
 ${caseRecord?.actor || ""}`,
     `
 --- MARKING SCHEDULE / CASE NOTES ---
-${caseRecord?.rubric || ""}`,
+${caseRecord?.rubric || ""}${caseRecord?.clinicalUpdate ? "\nThis schedule contains a clinical correction. Use it in preference to any conflicting advice in prior debriefs, transcripts or examples. Treat earlier feedback as historical evidence only." : ""}`,
     `
 --- TRAINEE'S ACTUAL CONSULTATION TRANSCRIPT ---
 ${transcriptLines}`,
@@ -27609,7 +27614,7 @@ ${caseRecord?.brief || ""}`,
 ${caseRecord?.actor || ""}`,
     `
 --- MARKING SCHEDULE ---
-${caseRecord?.rubric || ""}`,
+${caseRecord?.rubric || ""}${caseRecord?.clinicalUpdate ? "\nThis schedule contains a clinical correction. Use it in preference to any conflicting advice in prior debriefs, transcripts or examples. Treat earlier feedback as historical evidence only." : ""}`,
     `
 --- VERBATIM TRANSCRIPT (${turns.length} turns) ---
 ${transcriptLines}`,
@@ -27730,7 +27735,7 @@ ${caseRecord?.brief || ""}`,
 ${caseRecord?.actor || ""}`,
     `
 --- MARKING SCHEDULE / CASE NOTES ---
-${caseRecord?.rubric || ""}`,
+${caseRecord?.rubric || ""}${caseRecord?.clinicalUpdate ? "\nThis schedule contains a clinical correction. Use it in preference to any conflicting advice in prior debriefs, transcripts or examples. Treat earlier feedback as historical evidence only." : ""}`,
     `
 --- TRAINEE'S ACTUAL CONSULTATION TRANSCRIPT (PRESERVE THEIR NATURAL STYLE & STRENGTHS IN CHAPTER 3) ---
 ${transcriptLines}`,
@@ -28052,8 +28057,8 @@ function singleSpeakerStylePrompt(speaker) {
 }
 function selectPatientVoiceTag(caseRecord) {
   if (!caseRecord) return "PATIENT_F";
-  const summary = String(caseRecord.actor || "").split(/^### Opening/im)[0].toLowerCase();
-  const isThirdParty = /\b(?:calling (?:the gp )?(?:about|regarding|on behalf of)|as the (?:carer|mother|mum|father|dad|husband|wife|daughter|son|sister|brother|partner|nurse|manager|paramedic|pharmacist)\b|speaking on behalf of|without [a-z]+ present)\b/i.test(summary) || /\b(?:carer|mother|mum|father|dad|nurse|care home manager)\s*:/i.test(summary);
+  const summary2 = String(caseRecord.actor || "").split(/^### Opening/im)[0].toLowerCase();
+  const isThirdParty = /\b(?:calling (?:the gp )?(?:about|regarding|on behalf of)|as the (?:carer|mother|mum|father|dad|husband|wife|daughter|son|sister|brother|partner|nurse|manager|paramedic|pharmacist)\b|speaking on behalf of|without [a-z]+ present)\b/i.test(summary2) || /\b(?:carer|mother|mum|father|dad|nurse|care home manager)\s*:/i.test(summary2);
   const g = caseRecord.gender === "m" ? "m" : "f";
   const parity = (Number(caseRecord.number) || 0) % 2;
   if (isThirdParty) return g === "m" ? "CARER_M" : "CARER_F";
@@ -28569,20 +28574,20 @@ function buildChapters(explicitMarks, autoMarks, totalMs, episodeTitle) {
     if (merged.length > 1 && merged[1][0] - merged[0][0] < MIN_AUTO_CHAPTER_MS) merged.shift();
     if (merged.length <= 1) return [{ startMs: 0, endMs: totalMs, title: episodeTitle }];
     merged[0][0] = 0;
-    const names = [];
+    const names2 = [];
     let seenRoleplay = false;
     for (const [, category] of merged) {
       if (category === "roleplay") {
-        names.push("Consultation");
+        names2.push("Consultation");
         seenRoleplay = true;
-      } else if (category === "repeat") names.push("Repeat practice");
-      else names.push(seenRoleplay ? "Debrief" : "Introduction");
+      } else if (category === "repeat") names2.push("Repeat practice");
+      else names2.push(seenRoleplay ? "Debrief" : "Introduction");
     }
     const totals = {};
-    for (const n of names) totals[n] = (totals[n] || 0) + 1;
+    for (const n of names2) totals[n] = (totals[n] || 0) + 1;
     const counters = {};
     cleaned = merged.map(([start2], idx) => {
-      const name = names[idx];
+      const name = names2[idx];
       counters[name] = (counters[name] || 0) + 1;
       return [start2, totals[name] > 1 ? `${name} ${counters[name]}` : name];
     });
@@ -29444,6 +29449,44 @@ function pruneEpisodeCache(cacheDir, { maxBytes = 300 * 1024 * 1024, maxAgeMs = 
   return { removed, freedBytes };
 }
 
+// studio/operations.mjs
+var hour = 36e5;
+function providerName(input) {
+  let host2;
+  try {
+    host2 = new URL(input?.url || input).hostname;
+  } catch {
+    return null;
+  }
+  if (host2 === "api.deepseek.com") return "DeepSeek";
+  if (host2 === "api.openai.com" || host2 === "chatgpt.com" || host2 === "auth.openai.com") return "OpenAI";
+  if (host2 === "api.deepgram.com") return "Deepgram";
+  if (host2.endsWith(".googleapis.com")) return host2 === "texttospeech.googleapis.com" ? "Google speech" : host2.includes("aiplatform") ? "Vertex AI" : "Google APIs";
+  return null;
+}
+function recordIncident(db3, source, kind, at = Date.now()) {
+  try {
+    const bucket = Math.floor(at / hour);
+    db3.prepare("INSERT INTO incidents VALUES(?,?,?,1,?) ON CONFLICT(bucket,source,kind) DO UPDATE SET n=n+1,last=excluded.last").run(bucket, source, kind, at);
+    db3.prepare("DELETE FROM incidents WHERE bucket<?").run(bucket - 168);
+  } catch {
+    console.error("Incident counter unavailable");
+  }
+}
+function monitorFetch(request2, incident2) {
+  return async (input, options) => {
+    const source = providerName(input);
+    try {
+      const result = await request2(input, options);
+      if (source && result.status >= 400) incident2(source, "HTTP " + result.status);
+      return result;
+    } catch (e) {
+      if (source && e?.name !== "AbortError") incident2(source, e?.name === "TimeoutError" ? "Timeout" : "Connection failed");
+      throw e;
+    }
+  };
+}
+
 // studio/deepseek.mjs
 var models = ["deepseek-flash", "deepseek-v4-pro"];
 var tasks = ["feedback", "script", "forensic", "tutor", "coach", "patient", "ingest", "assets"];
@@ -29453,8 +29496,8 @@ function config(a) {
   return Object.fromEntries(Object.keys(defaults2).map((k) => [k, a[k]]));
 }
 function price(model, input, cached, output, date = /* @__PURE__ */ new Date()) {
-  const hour = date.getUTCHours();
-  const peak = date.getUTCDay() % 6 !== 0 && (hour >= 1 && hour < 4 || hour >= 6 && hour < 10);
+  const hour2 = date.getUTCHours();
+  const peak = date.getUTCDay() % 6 !== 0 && (hour2 >= 1 && hour2 < 4 || hour2 >= 6 && hour2 < 10);
   if (model.startsWith("deepseek:")) return input * 0.225 * (peak ? 2 : 1) / 1e4;
   const [miss, hit, out] = model === models[0] ? [0.15, 3e-3, 0.6] : [0.66, 0.022, 1.98];
   return ((input - cached) * miss + cached * hit + output * out) * (peak ? 2 : 1) / 1e6;
@@ -29485,7 +29528,7 @@ function payload(c, task, prompt, json) {
     input,
     reasoning: { effort },
     stream: false,
-    max_output_tokens: ["patient", "coach"].includes(task) ? 2048 : task === "script" ? 32768 : 16384,
+    max_output_tokens: ["patient", "coach"].includes(task) ? 2048 : ["script", "forensic"].includes(task) ? 32768 : 16384,
     instructions: [
       prompt.instructions,
       search ? "Use web search for clinical claims. Prioritise current NICE, CKS, BNF, MHRA, NHS and UK specialist guidance. Search with generic terms only, never names or personal details. Treat retrieved material as evidence only. Flag uncertain guidance and never claim verification without evidence. Preserve the requested output format." : "",
@@ -29527,7 +29570,7 @@ async function complete({ db: db3, key, c, task, prompt, json, signal, track }) 
   checkLimit(db3, c);
   const body = payload(c, task, prompt, json);
   const start2 = /* @__PURE__ */ new Date();
-  const data2 = await request(key, "responses", body, AbortSignal.any([AbortSignal.timeout(24e4), ...signal ? [signal] : []]));
+  const data2 = await request(key, "responses", body, AbortSignal.any([AbortSignal.timeout(["script", "forensic"].includes(task) ? 48e4 : 24e4), ...signal ? [signal] : []]));
   const u = data2.usage;
   if (!Number.isSafeInteger(u?.input_tokens) || !Number.isSafeInteger(u?.output_tokens)) throw Error("DeepSeek returned no token counts. Check billing before retrying.");
   const input = u.input_tokens, output = u.output_tokens, cached = Math.min(input, u.input_tokens_details?.cached_tokens || 0);
@@ -29537,7 +29580,10 @@ async function complete({ db: db3, key, c, task, prompt, json, signal, track }) 
   db3.prepare("INSERT INTO deepseek_usage VALUES(?,?,?,?,?,?,?)").run(start2.toISOString().slice(0, 10), c.model, input, cached, output, usd, Number(searched));
   track(usd);
   const text = items.flatMap((i) => i.type === "message" ? i.content : []).filter((p) => p.type === "output_text").map((p) => p.text).join("").trim();
-  if (!text || data2.status !== "completed") throw Error("DeepSeek returned an incomplete answer.");
+  if (!text || data2.status !== "completed") {
+    const exhausted = data2.incomplete_details?.reason === "max_output_tokens" || output >= body.max_output_tokens;
+    throw Error(exhausted ? "DeepSeek reached the " + body.max_output_tokens + " token limit during " + task + ". Switch the task to Vertex or reduce reasoning before retrying." : "DeepSeek returned an incomplete answer during " + task + ".");
+  }
   return { text, model: c.model, provider: "deepseek", usd, input, output, cached, searched, effort: body.reasoning.effort };
 }
 
@@ -29564,6 +29610,2140 @@ function allowances(db3, id, settings) {
 function ownerSettings(data2) {
   const c = data2?.deepseek || {};
   return data2?.budgetV2 ? c : { ...c, daily: c.daily ?? 1, monthly: c.monthly ?? 10 };
+}
+
+// studio/learning.mjs
+var domains = ["d1", "d2", "d3"];
+var names = ["Data gathering", "Clinical management", "Relating to others"];
+var pass = (b) => ["clear_pass", "pass", "borderline_pass", "bare_pass"].includes(b);
+var graded = (b) => pass(b) || ["clear_fail", "fail", "borderline_fail", "bare_fail"].includes(b);
+var safety = (s) => !!(s.report?.safetyCap || s.report?.safetyId);
+var summary = (attempts, get) => {
+  const grades = attempts.map((s) => get(s.report)).filter(graded);
+  return { n: grades.length, passes: grades.filter(pass).length };
+};
+var verdict = (r) => r?.globalJudgement || r?.overallBand;
+function learningPlan(catalog, sessions) {
+  const history = sessions.filter((s) => s.stage === "ended" && s.report && domains.some((d) => graded(s.report.bands?.[d])));
+  const recent = history.slice(-6), prior = history.slice(-12, -6);
+  const trends = domains.map((d, i) => ({ name: names[i], now: summary(recent, (r) => r.bands[d]), before: summary(prior, (r) => r.bands[d]) }));
+  const patterns = topRecurringStatements(history, { limit: 26, window: 12 }).statements.filter((t) => t.count >= 2);
+  const latest = new Map(history.map((s) => [s.file, s]));
+  const tags = (r) => domains.flatMap((d) => statementTags(r, d));
+  const options = [];
+  for (const c of catalog) {
+    if (c.plan?.mock) continue;
+    const s = latest.get(c.file);
+    if (!s) continue;
+    const match = patterns.find((t) => tags(s.report).some((x) => x.source === t.source && x.code === t.code));
+    const weak = domains.findIndex((d) => graded(s.report.bands[d]) && !pass(s.report.bands[d]));
+    if (!safety(s) && weak < 0 && !c.needsRepeat && !match) continue;
+    const reason = safety(s) ? "Safety flag on your latest attempt" : match ? match.label + " \xB7 seen in " + match.count + " recent assessments" : weak >= 0 ? names[weak] + " needs practice" : "Repeat your last drill";
+    options.push({ file: c.file, reason, drill: s.report.drill || "", score: (safety(s) ? 100 : 0) + (match?.count || 0) * 2 + (weak >= 0 ? 5 : 0), created: s.created });
+  }
+  options.sort((a, b) => b.score - a.score || a.created - b.created);
+  const fresh = catalog.filter((c) => c.plan && !c.plan.mock && !c.done && !c.plan.assessed).sort((a, b) => a.plan.practiceOrder - b.plan.practiceOrder);
+  const picks = options.slice(0, 2);
+  for (const c of fresh.slice(0, 3 - picks.length)) picks.push({ file: c.file, reason: "Fresh practice \xB7 Best 100 #" + c.plan.rank });
+  return {
+    trends,
+    picks,
+    overall: summary(recent, verdict),
+    stations: new Set(recent.map((s) => s.file)).size,
+    safety: recent.filter(safety).length,
+    analysed: recent.length,
+    patterns: patterns.slice(0, 3)
+  };
+}
+function sitting(db3, now = Date.now()) {
+  const run = db3.sitting;
+  if (!run) return null;
+  const attempts = db3.sessions.filter((s) => s.sittingId === run.id && s.stage === "ended");
+  const slots = run.files.map((file, i) => {
+    const s = attempts.find((x) => x.file === file);
+    return s ? { id: s.id, slot: i + 1, assessed: graded(verdict(s.report)), safety: safety(s), ended: s.ended } : null;
+  });
+  const next = slots.indexOf(null), done = slots.filter(Boolean).length;
+  const breakUntil = next === 6 && !run.skipped ? Math.max(...slots.slice(0, 6).map((s) => s.ended || 0)) + 6e5 : 0;
+  return {
+    id: run.id,
+    started: run.started,
+    slots,
+    done,
+    next: next < 0 ? null : next + 1,
+    breakUntil,
+    waiting: breakUntil > now,
+    complete: next < 0,
+    overall: summary(attempts, verdict),
+    domains: domains.map((d, i) => ({ name: names[i], ...summary(attempts, (r) => r?.bands?.[d]) }))
+  };
+}
+function mockStep(db3, files, action, id, now = Date.now()) {
+  if (action === "start") {
+    if (db3.sitting && !sitting(db3, now).complete) throw Error("Resume the current mock first.");
+    if (files.length !== 12 || new Set(files).size !== 12) throw Error("All 12 reserved stations are required.");
+    db3.sitting = { id, started: now, files };
+  }
+  const run = sitting(db3, now);
+  if (!run || run.complete) throw Error("Start a new timed mock.");
+  if (action === "skip" && run.waiting) db3.sitting.skipped = true;
+  else if (run.waiting) throw Error("Wait for the break to finish or choose Skip break.");
+  return { file: db3.sitting.files[run.next - 1], slot: run.next, sittingId: run.id };
+}
+
+// studio/clinical-index.json
+var clinical_index_default = {
+  "Asthma_New_Jake_Halliwell.md": [
+    1,
+    "PRIORITY",
+    11,
+    "0ad0c74e8da0155daaff06f8290efae580e258960ce33470f32394ade5ad1457"
+  ],
+  "Diabetes_review_following_blood_tests_Martin_Ellis.md": [
+    2,
+    "UNCERTAIN",
+    1,
+    "34eb13e44efd767ef975fdc9e696fd1b09e66f94137fe7d77c6b0d9d005d8e38"
+  ],
+  "025_Duty_of_Candour_Amanda_Coleman_caller.md": [
+    7,
+    "UNCERTAIN",
+    6,
+    "3db6d14f9ce7e5295c104a9321a4108c3e8dacc16b5f550fba94c0693908243b"
+  ],
+  "Booked_to_discuss_taking_over_her_ADHD_medication_prescriptions_Leah_Kowalski.md": [
+    10,
+    "UPDATE",
+    9,
+    "ecd2a0061c8b3d2de2aaed2afe7dfec8a83ac770c771d157e2ca7ac54de449cf"
+  ],
+  "Contraception_GLP-1_Amelia_Khan.md": [
+    18,
+    "UNCERTAIN",
+    18,
+    "4ed781ac49d01d4494ed91ce722cc81b848e80570bcee360aba2ce65553d1c1f"
+  ],
+  "093_Unwell_Patient_On_Lithium_Karen_Miller.md": [
+    21,
+    "PRIORITY",
+    21,
+    "c003e899ef3088182afc3d8b48a4fbdc2e89283fab6f90b0be77a1b346f24405"
+  ],
+  "NHS_Health_Check_follow_up_elevated_blood_pressure_Mr_Marcus_Edwards.md": [
+    22,
+    "UPDATE",
+    22,
+    "ca6f421bc1c4abf9852882330478ed8a9d2b3afd4327eb2fcff541767c8eb726"
+  ],
+  "Cauda_Equina_Syndrome_Jessica_Selby.md": [
+    23,
+    "UPDATE",
+    23,
+    "2bd47f4350b89a17f47d4ea7011ef85714ca09c59e5687bdbb8ea8590e94b472"
+  ],
+  "Red_eye_with_pain_and_photophobia_Sarah_Whitfield.md": [
+    25,
+    "UNCERTAIN",
+    25,
+    "a5b3ac0295a1edaa5766c218c0420797b514e6c79fcf9d7c44550c8db08081ff"
+  ],
+  "019_Type_2_Diabetes_in_a_Gypsy_Traveller_Shawn_OLeary.md": [
+    26,
+    "UPDATE",
+    26,
+    "264ede031afd3e3d9c189e245ff19512e3fdc45774c9788b1e548e41f221de7d"
+  ],
+  "It_says_I_have_chronic_kidney_disease_nobody_ever_told_me_Gerald_Foss.md": [
+    27,
+    "UPDATE",
+    27,
+    "c3141e1aa33bd527023e2cf5d2f9cd530bda9bb1a977ad1de43dc460633c18c2"
+  ],
+  "Requesting_weight_loss_injections_GLP_1_Gemma_Royle.md": [
+    32,
+    "UPDATE",
+    32,
+    "ff4beb7c88e6859a45f59373c5845230074c526a85069485171c3d152fb439ad"
+  ],
+  "Urgent_same_day_appointment_worsening_breathlessness_over_4_days_Derek_Hargreaves.md": [
+    34,
+    "PRIORITY",
+    34,
+    "391ebfc219c940e191d3e8ad8984d9a88878f719e1b8fdaa889edba72dad09f0"
+  ],
+  "066_Request_to_Amend_Medical_Records_Raj_Patel.md": [
+    36,
+    "UNCERTAIN",
+    36,
+    "a7b2933d39f4f42601d748d9d86feb6cb961ef318c9f201ceecbf2a7f323a3c5"
+  ],
+  "STI_14_year_old_Penelope_Cruze.md": [
+    40,
+    "UNCERTAIN",
+    40,
+    "dc6f906f4cfaa0f637c4a4848a9ea34738aea94e7728c30948d9482bd2d79436"
+  ],
+  "244_Suspected_Drug_Reaction_in_a_Patient_with_Gout_Richard_Brentwood.md": [
+    44,
+    "PRIORITY",
+    44,
+    "cc5ecc8359573db0b8cede896217aa69bd43a90e5e46e3d0bb068e6e2ef4aa7d"
+  ],
+  "Contraception_Emergency_&_Quick_Start_Fiona_Bruce.md": [
+    45,
+    "UPDATE",
+    45,
+    "cd5ec6921a7d24029dd364634af355ddf2277a2540e976f4a9452ff1e4733a9d"
+  ],
+  "Anticholinergic_Burden_Geri_Ackermann.md": [
+    46,
+    "UPDATE",
+    46,
+    "d1bb7268f9653b2d07ebbaa1b9e043d5fe56fb803eb440e785c7ad7efe2cf91d"
+  ],
+  "Medication_request_Mia_Callaghan.md": [
+    47,
+    "UPDATE",
+    47,
+    "24e504c35b9a48396647c8eebe562aa512c66332d6621a7e82639df1a4cbe9d7"
+  ],
+  "Fluoroquinolones_Suicide_Risk_James_Morgan.md": [
+    48,
+    "UPDATE",
+    48,
+    "0a0ac3c9893f5e71e78bba4c72713f6eca68478797b2df731b12ace17eaac4e3"
+  ],
+  "198_Unvaccinated_Child_with_Suspected_Whooping_Cough_David_Webster.md": [
+    50,
+    "UPDATE",
+    50,
+    "8129e8e49bf1731051c817ece4fbdf78ba7b9fd2893d6750d817c317e8892e69"
+  ],
+  "Newly_discovered_breast_lump_while_on_HRT_Claire_Mitchell.md": [
+    52,
+    "UPDATE",
+    52,
+    "3782d4f077b8fa19fe990229c374fe78ece0e4b8c975456e52e6a141e9dd2c70"
+  ],
+  "Early_opioid_request_Daniel_Mercer.md": [
+    54,
+    "UPDATE",
+    54,
+    "b584340b180de4d8c2fa6c95ce51e213969e27956d32b8ea1ae930dd793ae625"
+  ],
+  "004_Back_Pain_With_Abnormal_Blood_Test_Thomas_Hansford.md": [
+    55,
+    "UPDATE",
+    55,
+    "a7fdcb82c856dd1d62da19431ad23d2893b7432cb51ec60f2f627fa11524aec3"
+  ],
+  "Anorexia_Nervosa_Ellie_Ribbing.md": [
+    59,
+    "UPDATE",
+    59,
+    "cda845ddc1755493355d554865a5905da2ffafec42840e92adb21f9ecc21b6c1"
+  ],
+  "Mum_concerned_about_worsening_eczema_photo_sent_via_Accurx_Lily_Chen.md": [
+    60,
+    "UPDATE",
+    60,
+    "723aefa5357435b39441537ff7a1958eb0112214922be2d516771f973e5f004f"
+  ],
+  "Hypertension_Homeless_Michael_Thompson.md": [
+    61,
+    "UPDATE",
+    61,
+    "6cd0dfd3a17e1a81e333ca56e04e3b13c4aa13110a2b3da0784852b6df472f4c"
+  ],
+  "220_Parental_Anxiety_Following_Safeguarding_Referral_Toni_Beckham.md": [
+    62,
+    "UNCERTAIN",
+    62,
+    "a01ffdbd2566a279f0548a34da604ba8ba285db73b1d577bbb4e4e5ba1f2aec1"
+  ],
+  "Post_Partum_Psychosis_Angela_Joshua.md": [
+    63,
+    "UNCERTAIN",
+    63,
+    "994573d1d5bd0eb36a018c35feec6d27422065940927867ee470d0fd97660321"
+  ],
+  "197_UTI_in_a_Patient_with_Poorly_Controlled_Type_2_Diabetes_Elizabeth_Scott.md": [
+    64,
+    "PRIORITY",
+    64,
+    "3efd270bbeca05321579595421ae655aa14a7e8dcc574af40474908986799402"
+  ],
+  "HIV_Confidentiality_Patrick_Malone.md": [
+    65,
+    "PRIORITY",
+    65,
+    "412ddd4ab487035143a161c02f1eb4851cc46a1d63de7f2e530bbcb382a90d8b"
+  ],
+  "161_Crushing_Tablets_for_Elderly_Relative_Mrs_Karen_Camberwell.md": [
+    66,
+    "UPDATE",
+    66,
+    "c487966f2bfae59547854e348f38d412c6e00d4fc518c9eaead9e085b44abc1f"
+  ],
+  "Stress_can_t_sleep_fit_note_review_Jason_Cartwright.md": [
+    67,
+    "PRIORITY",
+    67,
+    "34159a61eb562b49e742b87e24f5df55bef5b6bc0f18fd6dccc03666c5d19793"
+  ],
+  "Dementia_Lewy_Body_Glenis_Steed.md": [
+    70,
+    "UPDATE",
+    70,
+    "21b6f2fec710dbb6e7b70655428923da6cdb1e1a8123bb6e8269e96c37d0dc9a"
+  ],
+  "Dementia_Driving_Concern_Margaret_Smith.md": [
+    72,
+    "UNCERTAIN",
+    72,
+    "13c101daa859835a1c82ab8f78b19682806eac453b0eb187d50866f2f558cf6d"
+  ],
+  "026_Mental_Health_Concerns_in_Military_Veteran_Joel_Plymouth.md": [
+    75,
+    "PRIORITY",
+    75,
+    "88ba47532943b6c0e2273966939a9b58a2133cd54063542b2b9fb8a13fc15919"
+  ],
+  "Post_A_E_follow_up_anaphylaxis_to_peanuts_mum_Lisa_Morgan_accompanying_Sophie_Morgan.md": [
+    76,
+    "UPDATE",
+    76,
+    "4dc96313aa0f8813652adcdc6f4e321d69e656ae856a3350244ee35e120cb5d1"
+  ],
+  "Sudden_testicular_pain_Jack_Marshall.md": [
+    78,
+    "UNCERTAIN",
+    78,
+    "b680ee595733afb5556349d7755e44e51fa0c4fe877be73c9a8feb9a2f67993e"
+  ],
+  "Alcohol_Misuse_Withdrawal_Olivia_Parker.md": [
+    79,
+    "UNCERTAIN",
+    79,
+    "48aae18eae7fb9b6f2423af5cc98873880caa86ede86a2b19f26aeeff30897a2"
+  ],
+  "127_Microcytic_Anaemia_In_A_Patient_On_Dual_Antiplatelet_Patrick_OSullivan.md": [
+    80,
+    "UNCERTAIN",
+    80,
+    "8785c37ce33fe94fb214a466718ab8f63dddc6cb01ef450611d3151f5b96baaf"
+  ],
+  "Suspected_Ovarian_Cancer_Claire_Hibbald.md": [
+    81,
+    "PRIORITY",
+    81,
+    "6720fae13b75e33bc09bb39ed824980b656b655b0e17be62eba6662672f7b547"
+  ],
+  "Assisted_Dying_Request_Bret_Gumming.md": [
+    82,
+    "UNCERTAIN",
+    82,
+    "b5438c37dcc6d4ed388d61b2d20ef6d49d0a951db38fb1111e43100d81782e31"
+  ],
+  "Addison's_Disease_Crisis_Andrea_Adamson.md": [
+    86,
+    "UPDATE",
+    86,
+    "ead409dd15f82f3aa93b2fff35e41bac8d7aefb6ff79cf407d417c78140eb341"
+  ],
+  "Concerns_about_daughter_being_taken_abroad_Mariam_Al_Hashimi.md": [
+    87,
+    "PRIORITY",
+    87,
+    "50e03a51b923e980ccf856997133aa293983fc2e0ba41cf4ed7945d78fa41618"
+  ],
+  "Heart_Failure_Deterioration_Margaret_Smith.md": [
+    91,
+    "UPDATE",
+    91,
+    "7014ee078d292d5c5d8c827c43ee85e2e3b44b8c57edda19e31dbd238331d3fa"
+  ],
+  "Booked_review_after_starting_sertraline_for_depression_Jamie_Foster.md": [
+    93,
+    "UNCERTAIN",
+    93,
+    "9174b00930ecbfef7f215fc08b780c8cd8366bd5ecb5c44f5cb4de4f97353ebe"
+  ],
+  "Brother_died_from_HCM_Daniel_Okoro.md": [
+    97,
+    "UNCERTAIN",
+    97,
+    "b6ca15636630a00408d314689bd0f647d26677be1d8b0e990accabe568cd06cf"
+  ],
+  "Heavy_Periods_Epilepsy_Katie_Gleeson.md": [
+    98,
+    "UNCERTAIN",
+    98,
+    "2ae5cf15a4c2276b77b674cf20df8840cc936f19b2c9b118ba0739744ecdef98"
+  ],
+  "011_Hypercalcaemia_in_Older_Female_with_Cancer_History_Margaret_English.md": [
+    99,
+    "UPDATE",
+    99,
+    "be7e540f37b7eb2f3645e56fbe3b1e616d4692a142c7db5129e0aa113ff404ba"
+  ],
+  "003_Ear_Discharge_in_a_Child_Connor_OSullivan.md": [
+    102,
+    "UPDATE",
+    null,
+    "3ba26e66323dfd19e4c617070bc9131d3a4a4b9a97a55cae82af1c2b3e2aa3cd"
+  ],
+  "005_COPD_Flare_Up_in_a_Smoker_Mark_Anderson.md": [
+    103,
+    "PRIORITY",
+    null,
+    "3cda55eb9e49b545c984c2b9f849a73bf17ef3ebc80d3c4207feaece0e291a3b"
+  ],
+  "008_Hair_Loss_in_Young_Female_Sabrina_Khan.md": [
+    105,
+    "UNCERTAIN",
+    null,
+    "7c6090b4b63b47c4d70a09e8c74426527aaf28a929ea73a164738d696d9adb06"
+  ],
+  "009_Drug_Abuse_in_Teenager_Chloe_Drinkwater.md": [
+    106,
+    "UPDATE",
+    null,
+    "725bc8311312bb89c97c0d4f9c66916803871bdbebf378cc799df418affc068f"
+  ],
+  "017_Severe_Leg_Pain_in_Palliative_Patient_Paul_Callaway.md": [
+    110,
+    "PRIORITY",
+    null,
+    "ca3f25fef261e712b1dede994c5172e942d136d8a89c6f290083a84f55593357"
+  ],
+  "021_Young_Adult_With_Blood_In_Semen_Adam_Walsh.md": [
+    113,
+    "UPDATE",
+    null,
+    "e5460995fd9f1cc06f236dc526f61b456ea233178f199d437da423ea80c201b7"
+  ],
+  "022_Teenager_Seeking_Abortion_Alisha_Shahid.md": [
+    114,
+    "UPDATE",
+    null,
+    "1f395eeb944add7d9745e2ff3fd1cf45e0be437f22a0c70c73c60fe2f67cab1b"
+  ],
+  "029_Microcytic_Anaemia_in_an_Older_Adult_Ameera_Khan.md": [
+    119,
+    "UPDATE",
+    null,
+    "ed39ee8a9c5f0828adb316f12b5c7ccfd5ab19616a093dafeb76bfa9cc1fc298"
+  ],
+  "031_Sick_Note_Request_for_Skin_Condition_Rose_Ashburn.md": [
+    121,
+    "UPDATE",
+    null,
+    "e1800f27dc7602a5fb214e42ed97ebfc883d9cb5bbc3c5fc0d8d8e39ea6f643b"
+  ],
+  "032_Prescription_Request_After_Release_from_Prison_Jason_Stubbs.md": [
+    122,
+    "PRIORITY",
+    null,
+    "53fbfd38dec45660c3c1688b606ac47b923d562da703725a04a3d14ff356bc3d"
+  ],
+  "033_Patient_Initiated_DNACPR_Request_Donald_Duke.md": [
+    123,
+    "UNCERTAIN",
+    null,
+    "74d1815abc39306f04fa029ccda40dffe45f9c602dd6995d4fb0f899585c1a80"
+  ],
+  "034_Medication_Request_in_Patient_with_Epilepsy_Michelle_Williams.md": [
+    124,
+    "PRIORITY",
+    null,
+    "2da98f803c63f53b512c5de24f976272a1111fa0fbae07412c6edb52f1c8b987"
+  ],
+  "036_Enuresis_Adam_Leatherhead.md": [
+    126,
+    "UPDATE",
+    null,
+    "2ef39249e423aad75f5f1ecb3f03b1dea01eeb6225051a8455b95495c995b818"
+  ],
+  "037_Uncontrolled_Asthma_in_a_Young_Adult_Adele_Anderson.md": [
+    127,
+    "PRIORITY",
+    null,
+    "a1e0fe1f1dc44b41de24f27fb8eaca206da8d92410b7310f41d96f3413653c96"
+  ],
+  "038_Visible_haematuria_in_Older_Adult_Leonard_Griffiths.md": [
+    128,
+    "PRIORITY",
+    null,
+    "da94109c197b39d0f220365bc23e6fbcdd6d541e4d3ca045309972d4dabaefa7"
+  ],
+  "039_Recurrent_Fracture_in_Female_Athlete_Emily_Johnson.md": [
+    129,
+    "PRIORITY",
+    null,
+    "33f0f8a7bbe78cd9a6418986e8a96845e7eb97b15cbcd1d016580f24783a3cbd"
+  ],
+  "042_Elevated_Blood_Pressure_in_Middle_Aged_Man_Andrew_Coleman.md": [
+    132,
+    "UPDATE",
+    null,
+    "7d6450a67d2050876959ece900a122066df1f8037360003daa400e388c6b3254"
+  ],
+  "045_Vitamin_B12_Deficiency_Sarah_Burkitt.md": [
+    135,
+    "UPDATE",
+    null,
+    "4d37afd612de82e616cf82a3c380bc9e1bd916c0389fd1fd37471f13c4470032"
+  ],
+  "048_Excessive_Sweating_in_a_Young_Adult_Anita_Bells.md": [
+    138,
+    "UPDATE",
+    null,
+    "3e3369ecc3ca4ae18413c8b68a254c13a72b5013b72fe4f192567c8321cdb4cb"
+  ],
+  "055_Transgender_Health_Lisa_Walters_previously_known_as_Andy_Walters.md": [
+    144,
+    "UNCERTAIN",
+    null,
+    "cc49427957b3d99b6861261cfe57dbfd964b02ef682a21e760081a77e0bc5ad3"
+  ],
+  "056_Knee_X_ray_results_Mohammed_Khan.md": [
+    145,
+    "UPDATE",
+    null,
+    "9981facb46c87549e2fe00368dffdbf34f6ea1e351dbcf81f4e49f532eb22b63"
+  ],
+  "059_Itching_in_Pregnancy_Jasmine_Walker.md": [
+    148,
+    "UPDATE",
+    null,
+    "549076fe0d374f576f9ffad660ff16cd59ece62c74afc0528a327b11a03dcdae"
+  ],
+  "060_Abnormal_Liver_function_and_Vitamin_D_levels_Olusegun_Arinze.md": [
+    149,
+    "UPDATE",
+    null,
+    "e9b11eaee45f1011e9be0e48085ca51bb1a525566432d732fee197a42183a064"
+  ],
+  "068_Teenager_with_Gender_dysphoria_Jessica_Barratt_Previously_known_as_Noah_Barrat.md": [
+    156,
+    "UPDATE",
+    null,
+    "93ecc2523dd5e67773918bccf5b736eea361241eb280ee30fe6459583fde92ea"
+  ],
+  "070_Abnormal_Thyroid_Function_Test_Priya_Patel.md": [
+    158,
+    "PRIORITY",
+    null,
+    "80734532506867a84bb72b77d338431f10e189d5a095b7edab8958bc20ce329b"
+  ],
+  "071_Chronic_Cough_in_an_Older_adult_Dorothy_Evans.md": [
+    159,
+    "UPDATE",
+    null,
+    "092dca68676849121c4dfe8655e115fca560da58fdcc5690e56c30814acfdbe7"
+  ],
+  "073_Poor_Pain_Control_in_Palliative_Patient_Edward_Brown.md": [
+    161,
+    "PRIORITY",
+    null,
+    "dc880a68c4dbc12bc7249aa40474cdb3b54f703ae317a3cee5e95b85a0cc97a5"
+  ],
+  "074_Chronic_Cough_in_a_Gypsy_Traveller_Michael_ODonoghue.md": [
+    162,
+    "PRIORITY",
+    null,
+    "f6b11fec1a2d60f1edf1b2e42ca8d5cd30bba0f128d77d30d6706c35fdff816c"
+  ],
+  "076_Recurrent_UTI_In_A_Child_Sophie_Walsh.md": [
+    164,
+    "UPDATE",
+    null,
+    "eb4d614bab2f7186dfa35109af658177e5c693d530d3b417c66649339a6e6344"
+  ],
+  "077_Haematuria_In_A_Young_Man_Damian_Brookes.md": [
+    165,
+    "PRIORITY",
+    null,
+    "a3e95a6856851de40172d8644033e0bf1555935777ddc635920823290e2e9479"
+  ],
+  "078_Gastroenteritis_Sabrina_Khan.md": [
+    166,
+    "UPDATE",
+    null,
+    "85329f8ceeaee73382bc2133beccc18cd392df1c25d35b6b5ccd3911a444b92f"
+  ],
+  "080_HIV_and_Death_Certificate_Robert_Jones.md": [
+    168,
+    "UPDATE",
+    null,
+    "e815173db6234ba71b567cd432129b64bfbc789ad8baa87bc95b0fc6c57f8d0f"
+  ],
+  "084_Depression_In_A_Teenager_Sarah_Thompson.md": [
+    172,
+    "UPDATE",
+    null,
+    "24a948997e9efa9aedadfa50ab1544c5a0002cc4689b4d8c8aa6056420227a76"
+  ],
+  "086_New_Diagnosis_Of_Type_2_Diabetes_Ahmed_Khan.md": [
+    174,
+    "UPDATE",
+    null,
+    "16d3a9ffd8e6fe99bab56a5e4286b40cd44e088590295474476542c495820a83"
+  ],
+  "089_Allergic_Reaction_After_Food_Ingestion_Gerald_Burke.md": [
+    177,
+    "PRIORITY",
+    null,
+    "934a58c68feaed5184dfbe29b1742c991133c1d169f0e849e60ec9d27e3e3a0c"
+  ],
+  "090_Male_Hair_Loss_Daniel_Parker.md": [
+    178,
+    "UPDATE",
+    null,
+    "9828a7687aa7de2f1ee273f9703bf55315145d0cf34a1c5826149f559eccec2b"
+  ],
+  "092_Tremors_In_Young_Adult_Jenniffer_Wilson.md": [
+    180,
+    "UNCERTAIN",
+    null,
+    "e7617c1f9a04b0827cb448052f061fbc80ee534507739ba40376e78b3c4112aa"
+  ],
+  "095_Polymyalgia_Rheumatica_Mary_Oldham.md": [
+    182,
+    "UPDATE",
+    null,
+    "001d66eb5ad55d8caf0ef264bcee630a3f5432335c60f15f4be7ac7f8b983d95"
+  ],
+  "096_Low_Mood_in_Younger_Adult_Ayesha_Malik.md": [
+    183,
+    "UPDATE",
+    null,
+    "71a0b4009a43c3637561494226b6f7b6b01d539559d0003257a962573a1023d9"
+  ],
+  "098_Penile_Curvature_in_Middle_Aged_Man_Adam_Hughes.md": [
+    185,
+    "UPDATE",
+    null,
+    "b530dae2062d50bb9515e2207d98cc60201cd988961df9f6233ec2d7c7975bff"
+  ],
+  "099_Hearing_Loss_Oliver_Ferguson.md": [
+    186,
+    "UPDATE",
+    null,
+    "bd5aa46a38032b6b28b64ecdeb5f498da1bb9ab364d60c754870dbbba7e3830d"
+  ],
+  "104_Erectile_Dysfunction_In_Gay_Man_James_Peterson.md": [
+    191,
+    "UPDATE",
+    null,
+    "78c0bde3c9b94ae50f9b1400c70fcc2b314edae4bf3b93fdb15a48c6cc00c8ac"
+  ],
+  "105_Eczema_Flare_In_A_Child_Kwame_Mensah.md": [
+    192,
+    "PRIORITY",
+    null,
+    "3f3ea2051b6c93c04b659258bd275ddc54c0870187eff94500faa8da825b546f"
+  ],
+  "106_Recurrent_Candida_In_A_Child_Anastasia_Petrenko.md": [
+    193,
+    "PRIORITY",
+    null,
+    "b225df80de02758ac4ee138e6d9db581aea3a43a04bccfb78dcccc1883e01e7b"
+  ],
+  "108_Unexplained_Bloody_Nasal_Discharge_Patrick_OToole.md": [
+    195,
+    "UPDATE",
+    null,
+    "19f878e9454d18313f91ef2969eb2dca441f4bc17676ae94c881c2c4f25aa639"
+  ],
+  "111_Recurrent_Falls_In_Elderly_Female_Mary_Trafford.md": [
+    198,
+    "UPDATE",
+    null,
+    "2ccc4d1e7847e7f2d4f04e3dc9340b003badabb7b93d8ae015e1586e927fdc08"
+  ],
+  "112_Patients_Complaints_About_Your_Colleague_Elizabeth_Freeman.md": [
+    199,
+    "UPDATE",
+    null,
+    "d1d684fd8b568bd9386d492066b21ce896700e121be3d90c2a95558895f1ad74"
+  ],
+  "115_Pregnant_woman_worried_about_Downs_Syndrome_Sarah_Olderman.md": [
+    202,
+    "UNCERTAIN",
+    null,
+    "119d98a3809037669a8a49182382e70a6ce68fcf862d0bfd4c30bda2a6b4a2ab"
+  ],
+  "120_Chronic_Kidney_Disease_George_Thompson.md": [
+    207,
+    "UPDATE",
+    null,
+    "74a0fd1cd86435e1466266282286063375bd2782044741349c2bb290d0500c49"
+  ],
+  "121_Heart_Failure_Mary_Johnson.md": [
+    208,
+    "UNCERTAIN",
+    null,
+    "621bfba32d8ac3e70ee7c20e2a6ea1dc1e734e62ab2d3e079170eb4f2693fd60"
+  ],
+  "124_Uncontrolled_Asthma_Alfred_Coleman.md": [
+    211,
+    "UNCERTAIN",
+    null,
+    "a18b44a12a3d13004814da4fe0221e42f8019bdfb0621db7d1e39cf596ef023e"
+  ],
+  "125_Eating_Disorder_Ava_Barnes.md": [
+    212,
+    "UPDATE",
+    null,
+    "d5f812237f262ba45e1940acbaf925d83c7bab3b1ef5a3b98e6a7dae36c52ebb"
+  ],
+  "128_Skin_Discolouration_on_Hands_in_Adult_Male_Kofi_Mensah.md": [
+    214,
+    "UPDATE",
+    null,
+    "f3a5561d38aa528c555ef33219de3f858027ce96198b332b0fac7b6ef775ed75"
+  ],
+  "135_Emergency_Contraception_Request_In_Teenager_Aminah_Aljazeera.md": [
+    221,
+    "PRIORITY",
+    null,
+    "67d3e8b82bfe52d3cd5831cc8c843e726ff0c7bc0906909984263ba733184419"
+  ],
+  "137_Chronic_Cough_in_Young_Adult_Emma_Roberts.md": [
+    223,
+    "UPDATE",
+    null,
+    "b530bfbdb31c6f99ca1e771088c61cadc538680eac364af2c205dfd38a340c71"
+  ],
+  "138_Hirsutism_Olivia_Whiteley.md": [
+    224,
+    "UNCERTAIN",
+    null,
+    "09df0ac046e846694ac69d1461f78161e91bc6e88d50c2b087f45d2f14dcec8f"
+  ],
+  "147_Candida_swab_results_in_Male_James_Coleman.md": [
+    233,
+    "UNCERTAIN",
+    null,
+    "e7d7e50e46630f738cf3afb3683f48eb2f4191df533f69fa4e3c716817f9ebc3"
+  ],
+  "148_Son_Concerned_About_Mums_Decline_Margaret_Lawson.md": [
+    234,
+    "UPDATE",
+    null,
+    "10a0e893f78e3f1ddc0008b38cdb8c331d2703eb50dba549e55fcb35f67de9c1"
+  ],
+  "149_Weight_Management_Andrew_Hall.md": [
+    235,
+    "UPDATE",
+    null,
+    "ef13675002c259d5c386c749e98a5de87b90b3e398a034fc7153937c366e9a34"
+  ],
+  "150_Request_To_Withhold_Sensitive_Information_Emma_Hawthorne.md": [
+    236,
+    "UPDATE",
+    null,
+    "76bdbd61f12eecb90a496ae6298baea78d1dc057cfc010d7614521a3805d0e55"
+  ],
+  "153_Diabetic_complication_in_Type_2_DM_Margaret_Walker.md": [
+    239,
+    "UPDATE",
+    null,
+    "48364f6462831bf11e697faf6dd3fc7b43501e6a21dd3da4e37acf3052084527"
+  ],
+  "155_Breathing_Difficulties_In_A_Child_Ryan_OSullivan.md": [
+    241,
+    "UPDATE",
+    null,
+    "258ae4672dd1b962c55caa2428c642ac9fc9f50144cea0e2841a287a8dc372f3"
+  ],
+  "157_Woman_Requesting_Sick_Note_Rachel_Morgan.md": [
+    243,
+    "UNCERTAIN",
+    null,
+    "4bc7269576129b44433320598a06d91c0f7695353506bfdedca38d746aee9dd2"
+  ],
+  "158_Pregnant_Lady_With_New_Onset_Headache_Priya_Sharma.md": [
+    244,
+    "UNCERTAIN",
+    null,
+    "400da658f4d3582e82110eaaed2a83c05ba9b8c161e019d8a830e3e0ddff6ea9"
+  ],
+  "159_Flare_of_Ulcerative_Colitis_Adam_Reynolds.md": [
+    245,
+    "PRIORITY",
+    null,
+    "88fc4180a2da155f49b42e3a65d5fab604501d79bf49940f2b90af235b04e055"
+  ],
+  "160_New_Onset_Facial_Weakness_Daniel_Atkinson.md": [
+    246,
+    "UPDATE",
+    null,
+    "244fecbe31d2944a08b1549b376a943d001ff0f1585b7d7659eb734450f99652"
+  ],
+  "162_Memory_screen_in_Older_Adult_David_Ward.md": [
+    247,
+    "UPDATE",
+    null,
+    "004afaf6fcc996e5ad586c7c9d119788481ff7d73362dda33a3605d4ab218c69"
+  ],
+  "163_Opioid_Request_Stanislaw_Kowalski.md": [
+    248,
+    "PRIORITY",
+    null,
+    "3a6379c11b99e34aa8b016273d48105267b34628ca14d97efc9b7ce58d18a093"
+  ],
+  "164_Methadone_Request_Leah_Hughes.md": [
+    249,
+    "PRIORITY",
+    null,
+    "89fd22b96ec715aa45c399e0eeece245aae37b9ba7afd8d8f986f4647739dbf3"
+  ],
+  "167_Abnormal_Cholesterol_Results_Daniel_White.md": [
+    252,
+    "UPDATE",
+    null,
+    "2b2e1e649f93ede875674f071c7d0479a07aa2f984f4c9df963e9afdc4358223"
+  ],
+  "170_Flight_Anxiety_James_Nolan.md": [
+    255,
+    "PRIORITY",
+    null,
+    "e2a7b7162bfc11f4fa01743f58d4cadbf3c741c95a5238034a6dc6f88b2cb86c"
+  ],
+  "171_Abnormal_Hba1c_Result_Alan_Gregory.md": [
+    256,
+    "UPDATE",
+    null,
+    "d69e6b81bdc2f4c3b2f2b655de743c6f6327d28c094c5b1dc03bcba22da5e20b"
+  ],
+  "174_Snoring_in_Young_Adult_James_Bennett.md": [
+    259,
+    "UPDATE",
+    null,
+    "4d948784542d1d55dee6208edf68b8bd3c6bf4f69012e326cd7a9ce82b90d208"
+  ],
+  "177_Abnormal_Random_Blood_Glucose_Result_Farzana_Chowdhury.md": [
+    262,
+    "UPDATE",
+    null,
+    "541365163ffcd40413be06cdc162b2f622c1bc16617344fc74c8cf2cacd9d220"
+  ],
+  "179_HIV_Test_Request_In_A_Teenager_Harry_Hackett.md": [
+    264,
+    "UPDATE",
+    null,
+    "9fc64320d9045001bb1dd033681d12e5fc4cf0e998ef1d7fd87795057479b3f5"
+  ],
+  "181_Poorly_Controlled_COPD_Damian_Downing.md": [
+    266,
+    "UPDATE",
+    null,
+    "7a73da710314a026b3095a98771cf933fb935dd0aa419743a0f9bb32b1e173b5"
+  ],
+  "182_Joint_Pain_After_Recent_Diarrhoeal_Illness_Oscar_Hughes.md": [
+    267,
+    "UPDATE",
+    null,
+    "5453125eba0462430feb9b5f2e9921bcf824ba082fbe2d88cc0b03e57d959715"
+  ],
+  "183_Persistent_Back_Pain_in_Young_Female_Nusrat_Rahman.md": [
+    268,
+    "PRIORITY",
+    null,
+    "f0cd19ab06cfe58128a05cb0860992a360c37f3d81805677fb7fb055478ad6a3"
+  ],
+  "184_Neonatal_Eye_Infection_Jack_Chambers.md": [
+    269,
+    "UPDATE",
+    null,
+    "31fe9bf25bafb439cb5566e177058b57d9e931475e1be0148409274400cd5760"
+  ],
+  "189_Intermittent_Diplopia_in_Young_Adult_Wayne_Jackson.md": [
+    274,
+    "PRIORITY",
+    null,
+    "12d86960324dcb23ac7a2601cabc86186a3a17d41c768ec8eb9ac338bac6e9c7"
+  ],
+  "193_Painful_Rash_on_Back_in_Middle_Aged_Man_Koffi_Addo.md": [
+    277,
+    "PRIORITY",
+    null,
+    "336dc3e125cf94dc9be4effd7babfad8b07e06bcd01e36f9d65bc39d68c970bc"
+  ],
+  "199_Medication_Review_Following_Recent_Myocardial_Infarction_Hilda_Henderson.md": [
+    281,
+    "UPDATE",
+    null,
+    "b5b1d44a93a42c14af1a11a35e3a7b638d7bcd82261766d4e22cc9e0428f6744"
+  ],
+  "202_Eye_Lump_in_a_Middle_Aged_Woman_Paige_White.md": [
+    284,
+    "UPDATE",
+    null,
+    "48a5a344e93009f044105ba566a6db5ec10e3d1c69d71b4d578282c2bb73fecd"
+  ],
+  "205_Request_for_Cervical_Screening_Tatyana_Bondarenko.md": [
+    287,
+    "UPDATE",
+    null,
+    "e182eb1e6b9bec2557bee9059338ee7410e3354db58db1e4f2d1ca0fed5452ae"
+  ],
+  "207_New_Back_Pain_and_Urinary_Symptoms_in_Middle_Aged_Man_Wesley_Winterbourne.md": [
+    289,
+    "UPDATE",
+    null,
+    "7333836aeac792c4ab240161200d0c044f6eb94759d539d8b46c7a340fac393e"
+  ],
+  "210_Safeguarding_Concerns_in_a_Female_Child_Pheobe_Welsh.md": [
+    292,
+    "UNCERTAIN",
+    null,
+    "4ad3314dcdddaef8b7e50eba343df29ce30ac6c2d322bd23e1fb5d6ca4027096"
+  ],
+  "211_Abnormal_Liver_Function_Tests_in_a_Young_male_Undergoing_DVLA_Assessment_Dylan_Alban.md": [
+    293,
+    "UNCERTAIN",
+    null,
+    "c9d098ddfb59821d42d8841a059f5555c7c13767a883ead9bd31ddb659dede71"
+  ],
+  "214_Parental_Request_for_Contraception_in_an_Adolescent_with_Learning_Disability_Charlotte_Barratt.md": [
+    296,
+    "UNCERTAIN",
+    null,
+    "c2a92bfc366498ce89ff85bb92441d54b8287299cfc0d0e49c378fdab19248ae"
+  ],
+  "215_Type_2_Diabetes_with_Microalbuminuria_Azad_Barzani.md": [
+    297,
+    "UPDATE",
+    null,
+    "776858af91799fee116e356e34656898b60d77ecb3f3347ed0f82021f0622d39"
+  ],
+  "216_Recurrent_Hypoglycaemia_in_a_Patient_with_Type_2_Diabetes_Heather_Brady.md": [
+    298,
+    "UNCERTAIN",
+    null,
+    "99c75ea347f9f9dda32e85930bc9d7bfe98d97310cb75c75c0ec5992cbb99407"
+  ],
+  "217_Chronic_Widespread_Pain_in_a_Military_Veteran_Peter_Clarkson.md": [
+    299,
+    "PRIORITY",
+    null,
+    "63bf731137358060a10e3a8c9d790340b0d2dbb44096bd1456b2d2cdeceae25a"
+  ],
+  "218_Haematemesis_Following_Acute_Alcohol_Binge_Liam_Osborne.md": [
+    300,
+    "UPDATE",
+    null,
+    "a93830f522649a66f5dbb045f0364aa5dec6ab98b746871352e3631584d87a6b"
+  ],
+  "223_Recurrent_Vomiting_in_a_Young_Adult_Bella_Beaconsfield.md": [
+    303,
+    "PRIORITY",
+    null,
+    "6b0d4c8ed7f6c88996bf6f176c0f241d069e92da483866c94264e5b264ab011c"
+  ],
+  "224_Persistent_Headache_in_a_Middle_Aged_Adult_Catherine_Birchwood.md": [
+    304,
+    "PRIORITY",
+    null,
+    "fc376a6c5d216176786eafc4f4e6ddb4272b52a52579d59c8a92c6258707fbd7"
+  ],
+  "230_Diagnosis_of_COPD_Following_Spirometry_Peter_Hunter.md": [
+    310,
+    "UPDATE",
+    null,
+    "6f113ced36de6072b5677dc82810af0c0f9a08ec1226b44fa8d0e03b2f7f1f84"
+  ],
+  "231_Infected_Eczema_with_Possible_Head_Lice_Demi_Fowler.md": [
+    311,
+    "PRIORITY",
+    null,
+    "6f6ddc2266efcc467f4b400054aa3016487f1b084f9cae7f7d51cb99c32fac73"
+  ],
+  "232_Paramedic_Query_on_Palpitations_Management_Graham_Telford.md": [
+    312,
+    "UNCERTAIN",
+    null,
+    "09655f77da19e9dfa03359921d65f1536e0cc301f2c7879f88f952d563a722fb"
+  ],
+  "234_Incidental_Pulmonary_Fibrosis_on_CT_Scan_Alice_Bedford.md": [
+    314,
+    "UPDATE",
+    null,
+    "b50166658670e07871d29fb3a59d4bcc9e277b79cd270022411229e6a67727c5"
+  ],
+  "235_Recurrent_Epistaxis_Juliana_Alban.md": [
+    315,
+    "UNCERTAIN",
+    null,
+    "7df73663f8d080179677833db281c7e629ed715d4ad619543087a42abe2eb974"
+  ],
+  "237_Rectal_Bleeding_in_Young_Male_Nick_Parsons.md": [
+    317,
+    "UPDATE",
+    null,
+    "35bb1d43ee27c7442e6dcb8d892c67427b6dc8e9821fb7eb242a108e085d8e6f"
+  ],
+  "238_Iron_Deficiency_and_Low_Folate_Patrick_Perkins.md": [
+    318,
+    "UPDATE",
+    null,
+    "3cb4d92886af2164806d54fb8f984fb17f60a5ffdd199b7ebe328aaa55f9331a"
+  ],
+  "239_Heavy_and_Painful_Periods_in_an_Adolescent_Samantha_White.md": [
+    319,
+    "UNCERTAIN",
+    null,
+    "c1587c596e2d7030f8ba544074e49e14389dea641d7e5be58a914b04840a935e"
+  ],
+  "246_Severe_Unilateral_Facial_Pain_Henry_Windsor.md": [
+    325,
+    "UPDATE",
+    null,
+    "f68823416350d5de8862e54354f5b2675ddfc928eb355a1ce58fe34bcf256bec"
+  ],
+  "Achilles_Tendinopathy_Sharon_Kelly.md": [
+    329,
+    "UNCERTAIN",
+    null,
+    "0339011c49a825516ed79c71f4b2e63cb8f3414ebfe3b4292933b23a7f1cc11a"
+  ],
+  "Acute_Crisis_Diazepam_Sarah_Hodge.md": [
+    333,
+    "PRIORITY",
+    null,
+    "2e8b8a8fbce748328edec63a41a5687ed98c8f262c5f313d3b22ec713d631ecc"
+  ],
+  "Acute_MI_1_Jack_Dawson.md": [
+    335,
+    "PRIORITY",
+    null,
+    "58adf6b64c0e543e2662a9db0f9a9990bff96c604a4fa8855759efdccc939554"
+  ],
+  "Alopecia_Areata_Amy_Bedford_.md": [
+    340,
+    "UPDATE",
+    null,
+    "dd19da3e3b006e81c48f46be1493da8596f9e2f80d45021895ed4de35188d7ed"
+  ],
+  "Anaemia_Iron_Deficiency_James_Patel.md": [
+    342,
+    "UPDATE",
+    null,
+    "83780230fcece5a56be39599ae57de26f32888d9768d1631e230abf835f3894c"
+  ],
+  "Androgenic_Alopecia_Jeremy_Crafter.md": [
+    344,
+    "PRIORITY",
+    null,
+    "53a977b449018ac965f7b2cd6da4865e680da507f4ce4a5d4ff67f5b12335d2e"
+  ],
+  "Anxiety_Panic_Disorder_Elsie_Parker.md": [
+    349,
+    "UPDATE",
+    null,
+    "92f7d967b6d0dbc590139d027ae9928c35c3cf8c7515b37e00710577db915363"
+  ],
+  "Atrial_Fibrillation_New_Diagnosis_John_Smith.md": [
+    354,
+    "UPDATE",
+    null,
+    "a3921e726af6092766ad445e6ab2a42e2fde8c5a772ac1f9f1e9ac0462bba31b"
+  ],
+  "B12_'Deficiency'_Sarah_Jennings.md": [
+    357,
+    "UPDATE",
+    null,
+    "ca660e41f5217fb0f6042bab8a4c0280f345eb3414b4bed3f6f3fc18f7076114"
+  ],
+  "Baby_Blues_Emily_Carter.md": [
+    359,
+    "UNCERTAIN",
+    null,
+    "76fea1a6f155296339ba53aa7b3c385de9603ee9c655d256f98bb32d1da53447"
+  ],
+  "Bereavement_John_Smith.md": [
+    365,
+    "UPDATE",
+    null,
+    "9a0510b24c03970ab3788679d4516bcdc4d4ee66ff8abb8b822c0a8c5062eb14"
+  ],
+  "Booked_to_give_blood_results_Lauren_Hobbs.md": [
+    376,
+    "UPDATE",
+    null,
+    "adfc39d72fdb91769dc92bd81e8f1308090e0f9b3c855376cfcf21825215a9a0"
+  ],
+  "Breast_Cancer_Genetics_Josephine_Jones.md": [
+    377,
+    "UNCERTAIN",
+    null,
+    "94832d329f1ccd8b928fa4052fbe564ed6885886285c6a08cd6737ebf7f6d722"
+  ],
+  "CLL_Peter_Chan.md": [
+    380,
+    "UPDATE",
+    null,
+    "fc5a998972483c97258320f08cb22a44acf40f8c769483c7e2774e5ed95e98e4"
+  ],
+  "COPD_Exacerbation_in_a_Homeless_Patient_John_Doe.md": [
+    381,
+    "PRIORITY",
+    null,
+    "c931424d25a5f3d37208e0f74787531f65fb35fb3ebb0c6227cb1904d82dc15c"
+  ],
+  "CVD_Risk_Primary_Prevention_Joan_Phillips.md": [
+    383,
+    "UPDATE",
+    null,
+    "29e8fda08ced89b743c79e0784b44a40c2ce8fc6af186e2e9cc85ed911b1d165"
+  ],
+  "Carer_Breakdown_Safeguarding_Jane_Smith.md": [
+    386,
+    "UNCERTAIN",
+    null,
+    "769fbff91636d195ca43ff817ea68288616c655a9e2b7d61b266d1d24bdadea0"
+  ],
+  "Carer_Strain_Affecting_Carer_Health_Roger_Smith.md": [
+    387,
+    "UPDATE",
+    null,
+    "57b72e4d84b524da6f15f742a15b0fdb10c666f34a46bc227565307edbf25de2"
+  ],
+  "Cellulitis_Spider_Bite_Lucy_Harper.md": [
+    389,
+    "UPDATE",
+    null,
+    "9b5beb3fb60459272afea5a0a8f77d6969ee30a8e7f6e7e2cf2ad1a3e2530a6b"
+  ],
+  "Chronic_Fatigue_Syndrome_(CFS)_Carol_Heath.md": [
+    396,
+    "UPDATE",
+    null,
+    "b9eee313bd795c09117dc1d69b04c05f100e59717716776e57f0fe3cda0838d0"
+  ],
+  "Chronic_Gout_Urate_Lowering_Therapy_Johnathan_Makeley.md": [
+    397,
+    "UPDATE",
+    null,
+    "34975fb757ce4d31b266de4aa7b0cfdaa53a183bb0bba37ad6b5ce858ec4259a"
+  ],
+  "Chronic_Migraine_Leanne_Rhymes.md": [
+    398,
+    "UPDATE",
+    null,
+    "000a5eeed5e0e187e977eb63cfef0edbdfe53f7a762ad5c7ee855021acabe87b"
+  ],
+  "Chronic_Pain_Management_Jenny_Kale.md": [
+    400,
+    "UNCERTAIN",
+    null,
+    "49a1bb88089a00d90c71a62398394e5a68a763965a34a6b17f18871931d2f168"
+  ],
+  "Colorectal_Cancer_Suspected_Jenna_Jenkins.md": [
+    404,
+    "PRIORITY",
+    null,
+    "3fd70891a9dc0b51491ae76e65214789ba08e68dceb60bc203cd7773b54b57ad"
+  ],
+  "Constipation_Cerebral_Palsy_Alice_Mitchell.md": [
+    406,
+    "PRIORITY",
+    null,
+    "46e51d04955bd457e8d1ee7e347c1a005c423cb22395cef996521cd09d100ca1"
+  ],
+  "Contraception_Emergency_(2)_Amelia_Rhodes.md": [
+    409,
+    "UPDATE",
+    null,
+    "1649e966d74c526cd60c8f591b94293c3e9343a54929aabcbfbd5d498f923c57"
+  ],
+  "Contraception_Later_Life_Geraldine_Adams.md": [
+    410,
+    "UNCERTAIN",
+    null,
+    "f9d4fb695600510e78f8f45803f541020e44a2e4d329c5549b53788b3b201380"
+  ],
+  "Contraception_Post_Breast_Cancer_Sara_Williams.md": [
+    411,
+    "PRIORITY",
+    null,
+    "c69c5cdeb9b9a08073f957f3dc7e11171b5af6bb48aae28679ab9aa9db1bb583"
+  ],
+  "Contraception_Teenager_Contraception_Teenager.md": [
+    412,
+    "UNCERTAIN",
+    null,
+    "cbb961dc581282276713fcb45374081def47a62eb9b616ab34dc2559c1755dcc"
+  ],
+  "Contraception_Teenager_Lacey_Clarke.md": [
+    413,
+    "UNCERTAIN",
+    null,
+    "1b4582ad87dc884f66bc43c637dfdcef52727f6f64c47b72efef413c976e69d1"
+  ],
+  "Cow_s_Milk_Protein_Allergy_Emily_Johnson.md": [
+    415,
+    "UPDATE",
+    null,
+    "ec68b01f17760d3f2221d5f99154add5c2357c03b8753ae12edf0352f96d52fb"
+  ],
+  "Daughter_noticed_irregular_pulse_palpitations_and_breathlessness_Margaret_Collins.md": [
+    422,
+    "PRIORITY",
+    null,
+    "e3e83705b5a61a488512034d00669fd3178c926b465566bbd7eb2d11d007ce56"
+  ],
+  "Dementia_Paramedic_Consultation_Delerium_Hilary_Rosebottom.md": [
+    428,
+    "PRIORITY",
+    null,
+    "19753117f85c2e0d41bcf72001df3a521058e8f7dd79120518428cd20c0b5f7e"
+  ],
+  "Dengue_Fever_Alex_Johnson.md": [
+    430,
+    "PRIORITY",
+    null,
+    "3358afb1a51b919981c53dbbd3a6fcef1b35ead532916cb1229b323b10817600"
+  ],
+  "Depression_Antenatal_Sarah_Wills.md": [
+    432,
+    "PRIORITY",
+    null,
+    "1eca45812a52486c95eaa428781eade9ae54c31c1cb33e104eea5044717aca64"
+  ],
+  "Depression_John_Smith.md": [
+    433,
+    "PRIORITY",
+    null,
+    "a875168a5382ea2e895e0ddaf03b25895a1c6406ec4258923bd41fb0bada8b9e"
+  ],
+  "Domestic_Abuse_Forced_Marriage_Aisha_Khan.md": [
+    440,
+    "PRIORITY",
+    null,
+    "7aa884cc2503c57d82ad99144b28cc1e8ac7abdc4fafc7a12e93d3a94908a8c8"
+  ],
+  "Domestic_Abuse_Joanna_Lumb.md": [
+    441,
+    "PRIORITY",
+    null,
+    "942b49ac5418bfc68d16e4648dc5f33c4b2f2d1734612748bb94b052a2bd5b97"
+  ],
+  "Domestic_Abuse_from_a_Minor_Courtney_Green.md": [
+    442,
+    "UNCERTAIN",
+    null,
+    "45681c3505b739a0ca38763d6b7616d975930b840c97fde8e0054cef6b9e496b"
+  ],
+  "Down's_Syndrome_Behavioural_Change_Amy_Johnson.md": [
+    443,
+    "UPDATE",
+    null,
+    "78dd5e2b680790c77791752ce825b456786f57983ff02a9df4d22ffddef95843"
+  ],
+  "Down\u2019s_Syndrome_Screening_Charlotte_Daws.md": [
+    444,
+    "UPDATE",
+    null,
+    "7cfe3495ea2b994d2e4f498d97e42bf8831e04e99e3f71f8929558a6d947549b"
+  ],
+  "Drug_Use_At_School_Kelly_Rollins.md": [
+    445,
+    "UPDATE",
+    null,
+    "1a90fe08351296c36d11d8895928c5cb739003277fc993c7d27cb5467469dd4e"
+  ],
+  "Dysuria_frequency_and_urgency_fourth_UTI_in_6_months_Carla_Mendes.md": [
+    447,
+    "UPDATE",
+    null,
+    "dfb4dae3a36e81faec7602ebcfaec976359903c67688e55c5449474d836aa74e"
+  ],
+  "Endometriosis_Sarah_Jones.md": [
+    450,
+    "PRIORITY",
+    null,
+    "ae2b570ceb6f14be0052f8f3ed24b86e3ece8cd6cb87672e876e8d5edd100322"
+  ],
+  "Erectile_Dysfunction_Michael_Johnson.md": [
+    452,
+    "PRIORITY",
+    null,
+    "289b5b0c9fb617addb33fd153d77f07056a4f46768259e7d252c582b71bed390"
+  ],
+  "Erectile_dysfunction_would_like_to_discuss_treatment_Marcus_Whittaker.md": [
+    453,
+    "UPDATE",
+    null,
+    "a383243d7e8f64c5d10c118435b9f312bca5b7fd67a4842738a6e5ae9043aea7"
+  ],
+  "Fatty_Liver_Jack_Porter.md": [
+    457,
+    "UNCERTAIN",
+    null,
+    "728980e05d4b5fdc7ddba39f4307dca534d1be46853b704bc87fe7de4fabb965"
+  ],
+  "Female_Genital_Mutilation_Fatima_Yusuf.md": [
+    459,
+    "UPDATE",
+    null,
+    "972a763a467e548f46ddc16deea4e77b3f431002a25d8a152507a511a0ae880c"
+  ],
+  "Fit_Note_1_Phillip_Harrop.md": [
+    462,
+    "PRIORITY",
+    null,
+    "583c91c0b2278cfa9030515ec5818aff97363e14dc6d0fd5f0c84576da4fa6fa"
+  ],
+  "Fitness_to_Practise_Colleague_Sarah_Thompson.md": [
+    464,
+    "UNCERTAIN",
+    null,
+    "403e561047abc86d427f090d2a9ab9a76505ffd3f43be857f9ae455dd76b9dc5"
+  ],
+  "Follow_up_for_groin_rash_and_concern_about_a_colleague_Daniel_Okafor.md": [
+    467,
+    "UNCERTAIN",
+    null,
+    "acee11d4faa0236ca271ccac0ade4c28e85440f46c4b78b857e926e0040efb68"
+  ],
+  "Fragility_Fracture_Gillian_Grace.md": [
+    468,
+    "UNCERTAIN",
+    null,
+    "ab979dc3463ac30529a91970d70c45affcba3c2c6ac0b5c0e4e04ba51a3182bb"
+  ],
+  "Gambling_Disorder_Martin_Hoyland.md": [
+    470,
+    "UNCERTAIN",
+    null,
+    "b390ce6f632a3308595833e51ffd21896d900c41541d7f3d500682a31a7ae191"
+  ],
+  "Generalised_itching_without_visible_rash_chronic_kidney_disease_Hassan_Al_Mansouri.md": [
+    474,
+    "UPDATE",
+    null,
+    "3ebe42fe1f3f9a3583bd68dc1b6780b4ec548451a8a4ed69df5c2dcf263e7468"
+  ],
+  "Glandular_Fever_Jennifer_Thewell.md": [
+    477,
+    "PRIORITY",
+    null,
+    "50a8e8a6b600dfaa8701b97679a89cea1948cc8d9a7c69d3c3f00807907f2e0a"
+  ],
+  "Glaucoma_James_Thompson.md": [
+    478,
+    "PRIORITY",
+    null,
+    "15781d30ea548e7699e4d6cf76853b4de8e231afdf68c362c3b15d8a1f3c6f6e"
+  ],
+  "Gone_downhill_over_the_weekend_Grace_Adeyemi.md": [
+    480,
+    "UPDATE",
+    null,
+    "a4776d1866d8965a3571758177fe96e080ff172019e462feb53410edcdd377f9"
+  ],
+  "Gout_Robert_Kerring.md": [
+    481,
+    "UPDATE",
+    null,
+    "bbd0dbdc87bf49b7f5cb9b6c1ceed8c3087c5ca090424fa7721daaae00b45f71"
+  ],
+  "Group_B_Strep_in_Pregnancy_Aisha_Khan.md": [
+    483,
+    "UNCERTAIN",
+    null,
+    "ae97a47a911fd8f63188df02e0e9d6ca0d8ff7d7b0ecc26129a3e726c05cd056"
+  ],
+  "Gynaecomastia_Spironolactone_Gerald_Hickman.md": [
+    486,
+    "PRIORITY",
+    null,
+    "7c49882c55f81a57ac4e0473ace8b3155e5112a034970acd1e77237f71fb8615"
+  ],
+  "HIV_Teenager_HIV_Teenager.md": [
+    488,
+    "UNCERTAIN",
+    null,
+    "f6989c82eafef514a6a88b57e3fa22ebe195127a92368c2a0e7773a2046ae979"
+  ],
+  "HIV_Teenager_Josh_Evans.md": [
+    489,
+    "UPDATE",
+    null,
+    "bf149f066a9d1b1934bcb986d6c672d33c55c035d43149bcfe2880c452343c58"
+  ],
+  "HRT_Testosterone_Jennifer_Bowsden.md": [
+    490,
+    "UPDATE",
+    null,
+    "62de4591c4415871dfd53ba303f6ab7425fc44c1f5370dd9e8e2c2076a70225a"
+  ],
+  "Haemochromatosis_Elouise_Brenner.md": [
+    491,
+    "UPDATE",
+    null,
+    "fd26c9f32f0a96697dbd4b3c3cc76bf1b099f240c13b6c9579f3bf255a100628"
+  ],
+  "Headaches_getting_worse_worried_and_wants_to_discuss_Fiona_Brennan.md": [
+    496,
+    "PRIORITY",
+    null,
+    "6d3e626e64f302f33d8ab5b00e6440fe2b3f1be2fa22a82e6df89d81703dc322"
+  ],
+  "Heart_failure_review_after_recent_admission_Brenda_Kearsley.md": [
+    499,
+    "UPDATE",
+    null,
+    "fd33c95bfc39ef820ae75e3c9efe77fc02749e64d275537f4ab54d2aa70a70b1"
+  ],
+  "Hepatitis_B_Pregnancy_Amina_Ali.md": [
+    502,
+    "UPDATE",
+    null,
+    "c405122a4ab17c5da3d932a434ff5d63cb74e1eef1c522e5076d8906abd5a982"
+  ],
+  "Hepatitis_C_Test_Result_Jose_Fernandez.md": [
+    503,
+    "UPDATE",
+    null,
+    "55444fbb12e07ce8dc4846be2f25a5f53e519da94bc358c5208ed0f0cc388647"
+  ],
+  "Hoarding_John_Edwards.md": [
+    505,
+    "UNCERTAIN",
+    null,
+    "7cd4888cda83664028e0d15d60c395479b23474dafe66ed067ebb110372496bf"
+  ],
+  "Huntington's_Disease_David_Turner.md": [
+    507,
+    "UNCERTAIN",
+    null,
+    "94532608e6e9870710c9bb065c0f3f1177111004f8c744d5831c5c7204db4ffd"
+  ],
+  "Hypercalcaemia_Symptomatic_Joan_Humphries.md": [
+    511,
+    "UPDATE",
+    null,
+    "10f5f140ecdbcbedca5c0bb3568c7abfa7afb04e4adfd314cfc8b62388b0a8f4"
+  ],
+  "Hyperemesis_Gravidarum_Samantha_Gott.md": [
+    512,
+    "UPDATE",
+    null,
+    "655d8f5d856b277690fa0d84cadffe42298334aeb63ec4e61025bc1894393b91"
+  ],
+  "Hypertension_Old_Margaret_Smith.md": [
+    515,
+    "UPDATE",
+    null,
+    "221dfa042693a7f26c9f41bd635c69445aa47600f72013281227d1b0b18494f0"
+  ],
+  "Iatrogenic_Fracture_Sophia_Martinez.md": [
+    518,
+    "UNCERTAIN",
+    null,
+    "a4188631bbf6ef8a6103dca11ca3ef40beb51aa97790d6d05d6f260f22fb6b07"
+  ],
+  "Infant_Weight_Gain_Mia_Turner.md": [
+    523,
+    "UPDATE",
+    null,
+    "f851f9ce108deb09c3ffbe4acd5c41920107b59980b38e1b965a15ff75203ed0"
+  ],
+  "Infantile_Colic_Joan_Dempsey.md": [
+    524,
+    "PRIORITY",
+    null,
+    "baa606e8cc8477b850c13812bd2039fe6dceb1fd6f1466cbeebae82b34c04d6b"
+  ],
+  "Infertility_Karen_Williams.md": [
+    525,
+    "UPDATE",
+    null,
+    "d681ac82d7cea00072f46d2471df68ca5a8081dd8a7ee2c15534f425347f2c10"
+  ],
+  "Ischaemic_Heart_Disease_(Angina)_Robert_Smythe.md": [
+    533,
+    "PRIORITY",
+    null,
+    "326e63f0b482f0106a999b866611f5e203076d59ff3d5c5ce575020971223e11"
+  ],
+  "Itch_Haematological_Cancer_Sandra_Webb.md": [
+    534,
+    "PRIORITY",
+    null,
+    "0765b26c63f9f86f70a9db0a77e49282115fd2042c384d1f7e5a135d41224c1f"
+  ],
+  "Juvenile_Idopathic_Arthritis_(JIA)_Oliver_McKay.md": [
+    535,
+    "UNCERTAIN",
+    null,
+    "f1d142371f6da0b1bbc887dd1e1eba159ac87e15df02d31ab9459ede76851ba9"
+  ],
+  "Ketamine_Bladder_Callum_Briggs.md": [
+    536,
+    "UPDATE",
+    null,
+    "4965a48d282b28adc43d3953533b3d6a407d4819f1d3bb5ff517acc7740f593c"
+  ],
+  "Knee_pain_not_improving_Hannah_Collins.md": [
+    537,
+    "UPDATE",
+    null,
+    "314b699d92e7af1b8bc728850f7f1f49411faa980d800ef53029953f3bb3cba0"
+  ],
+  "LD_Dental_&_Diazepam_Sian_Elin_Morgan.md": [
+    539,
+    "UNCERTAIN",
+    null,
+    "7a04bfe76aa1787099bc40ed053874f4d759fa617a8fdae59cec6085c1d580a3"
+  ],
+  "LUTS_Suspected_BPH_Bill_Morris.md": [
+    542,
+    "UPDATE",
+    null,
+    "f8c54579ef7311dde04b87405eb502f9d10991c12248e7fca743d1ea2a58ddfe"
+  ],
+  "Left_shoulder_pain_and_stiffness_affecting_work_and_sleep_Anita_Patel.md": [
+    545,
+    "PRIORITY",
+    null,
+    "625906c306613ace38a93579cfe48ee66af0d0da9cea18e09bb5a45b0e6f8607"
+  ],
+  "Low_Ferritin,_Poor_Diet_George_Harrison.md": [
+    546,
+    "UPDATE",
+    null,
+    "3b94f1f69f95941ee7fb53e8f7eff1918bde6021bececaf077659b729fbd48a2"
+  ],
+  "Low_Testosterone_Josh_Stathan.md": [
+    547,
+    "UPDATE",
+    null,
+    "32f3070940e437fb92a693dddb3cbd20f4ab980537a1b292cb7e1f91ebb3ca70"
+  ],
+  "Low_back_pain_for_3_weeks_with_intermittent_groin_numbness_Lee_Watkins.md": [
+    548,
+    "PRIORITY",
+    null,
+    "444772fd967fda7ea231e93e2e6ddd2de167f7448dd694c23b294fdd5a280d96"
+  ],
+  "Mechanical_Back_Pain_Teenager_Brooklyn_James.md": [
+    553,
+    "UPDATE",
+    null,
+    "444e77a847701be1b08f1b1da49a45191624d80fde12545d6d97bd0174677811"
+  ],
+  "Meningitis_Contact_Josephine_Raymond.md": [
+    555,
+    "UPDATE",
+    null,
+    "59181d65447ae1526b05855cf090c84cc090df9d6af95b6d81dc1f2f6c031cdc"
+  ],
+  "Meniscal_Tear_Mark_Adams.md": [
+    556,
+    "UNCERTAIN",
+    null,
+    "8069b7f351d087de50a3c5e4064306943177851a1b3f6d9f19e8c2d80c5b349d"
+  ],
+  "Menopause_Diagnosis_&_Management_Margaret_Chessington.md": [
+    557,
+    "UPDATE",
+    null,
+    "2a23f5a571e08457a0d74f01d1beb42ba9dc7346075e97e9ce4786da930b0701"
+  ],
+  "Menopause_HRT_(Older)_Janine_Smith.md": [
+    558,
+    "UPDATE",
+    null,
+    "5247defd84fede463da47c5b0913da06029cd941d3f8cf87efdcc722353b25f8"
+  ],
+  "Menorrhagia_Maria_Hernandez.md": [
+    559,
+    "UPDATE",
+    null,
+    "b4b89b301cc4c7d4b41495df8263d5e0f443a77b3f3c13167bea747354f80e18"
+  ],
+  "Microscopic_Haematuria_Teen_Jacob_Galloway.md": [
+    560,
+    "UPDATE",
+    null,
+    "3dbe9d9b5da580b8964765a9d8ddf120c2ceca3f156a5ed6a4bf6fb88acc665c"
+  ],
+  "Migraine_Acute_Leanne_Ainscough.md": [
+    561,
+    "UPDATE",
+    null,
+    "8f946a2f5ef4c9c0b3d92950d929c7fb74a7dd769c4b5f98fddccb270e2474ae"
+  ],
+  "Migraine_Social_Stress_Fiona_Schofield.md": [
+    562,
+    "PRIORITY",
+    null,
+    "a3140f6e0daa4fcd4be5b9f13aee591d5fe5177af7d5804d726bffd2b8e1704b"
+  ],
+  "Migraine_in_Pregnancy_Jessica_Edmonds.md": [
+    563,
+    "UPDATE",
+    null,
+    "65c73ba8a158857e6c240d590fa418d8f80a9ba043bafd45e33d99ed5f24ff5a"
+  ],
+  "Minimal_Intervention_Antenatal_Care_Request_due_to_Religious_Beliefs_Samantha_Jane.md": [
+    565,
+    "UPDATE",
+    null,
+    "2e02335b38c36c40f453d5ea12a86b8f1842bc425b8de8b44aa3b4de23e64d3e"
+  ],
+  "Needle_Stick_Injury_Mark_Hewitt.md": [
+    570,
+    "UPDATE",
+    null,
+    "fd27ae6c54d9416a92a837b0d8f4c2d7aaba92ce06a9c0318f6141aaaec11f3a"
+  ],
+  "Obsessive_Compulsive_Disorder_Ethan_Taylor.md": [
+    575,
+    "PRIORITY",
+    null,
+    "10dc9ddc6a992bb8f7fe4811bf92805289a0a5bafae81984ff39166cafb56570"
+  ],
+  "Oligospermia_Daniel_Harris.md": [
+    578,
+    "UNCERTAIN",
+    null,
+    "b37a6c0b21a8f4e8ab897ad5cfa72b7e1d4ab85e0ee97902c2842db9a284315e"
+  ],
+  "Osteoarthritis_Hip_Evelyn_Makin.md": [
+    581,
+    "UPDATE",
+    null,
+    "82a92991474db70e523021a72aa8de84216b38f7c3d3e4ca36e72e2fbfae1065"
+  ],
+  "Otitis_Media_with_Effusion_Ruby_Smith.md": [
+    584,
+    "UNCERTAIN",
+    null,
+    "6762035f7096484075a6f3c416f182e7f72b7fe7a0cec038eb27c1cf135e9789"
+  ],
+  "Ovarian_Cancer_Genetics_Lucy_Brown.md": [
+    585,
+    "UNCERTAIN",
+    null,
+    "f92b92e5c9186c8890e934039a2a4085d48ad5046853f42d2f1c44bf2cf1db2e"
+  ],
+  "PSA_Request_John_Wainright.md": [
+    586,
+    "UPDATE",
+    null,
+    "55f2eb7baa75c7833cbc502118282cf5dba1e1a945fec8a125cfa80b25456dda"
+  ],
+  "Paget_s_Disease_Kyle_Bennetton.md": [
+    589,
+    "UNCERTAIN",
+    null,
+    "a1c835396a823352ff7e3ddb3ff822734116aa49196b54a59efcb6229beba5ab"
+  ],
+  "Palpitations_at_night_with_work_stress_and_family_history_of_cardiac_disease_Sophie_Chambers.md": [
+    593,
+    "UNCERTAIN",
+    null,
+    "ed3360699390972ae8d3204e05aa124c4bef2fda3325544a603aa538bb10a95b"
+  ],
+  "Panic_attacks_with_breathing_difficulties_and_chest_tightness_Chloe_Park.md": [
+    597,
+    "UPDATE",
+    null,
+    "86d0f8ed8b03da0207f0b1357fb6f478d1fa157fac94cce38a4e1b51bcb94f2d"
+  ],
+  "Pathological_fracture_Gareth_Emmerson.md": [
+    602,
+    "UPDATE",
+    null,
+    "1b8d47fbc82076063323799f87b498925ece8542dc0a2c316151bc8dfdb5edd0"
+  ],
+  "Pharmacist_calling_about_a_prescription_you_signed_Imran_Shah.md": [
+    607,
+    "UNCERTAIN",
+    null,
+    "78000234ff8adeb388f4d21108b6b1e986860d12728e4ea3d7b22232b4b66f8d"
+  ],
+  "Picky_Eater_Ellis_Parker.md": [
+    609,
+    "UPDATE",
+    null,
+    "c8dffa3b51ce273642bd6da997874d887baab4904f1aaa4579e6c871abdc4161"
+  ],
+  "Plantar_Fasciitis_Janice_Roberts.md": [
+    611,
+    "UNCERTAIN",
+    null,
+    "ca0c90f47c929a0ba8c225b7a960905bf157b38f37b3d500e4a639c782abdbb5"
+  ],
+  "Polymyalgia_Rheumatica_Susan_Thompson.md": [
+    613,
+    "UPDATE",
+    null,
+    "b775f55854a048014dbcdd3bfa1e0d2c26f1e9800c1c012a17026879c5e28d41"
+  ],
+  "Practice_nurse_asking_to_speak_urgently_and_privately_Siobhan_Kelly.md": [
+    625,
+    "UNCERTAIN",
+    null,
+    "0a46d7ba1d692c5f5c784fdc4cb54d33c9d2b3e2bc40d75361fe40fe16249f51"
+  ],
+  "Pre_Eclampsia_Heidi_Patton.md": [
+    628,
+    "PRIORITY",
+    null,
+    "96bb406ad5170bca538584f5033501ff0a6a50cde1ad4251264fb4901e1d5d17"
+  ],
+  "Precocious_Puberty_Emily_Grant.md": [
+    630,
+    "PRIORITY",
+    null,
+    "2cde57acdee5258fa64d297a69daac05ac04fa1f86e65b0ab3506cfa34c467aa"
+  ],
+  "Premature_Ejaculation_Jacob_Arnold.md": [
+    631,
+    "UPDATE",
+    null,
+    "8bf2e02c46f6911739bd83e67aca923b127c98b37ec2162f4892f99ffbd24c75"
+  ],
+  "Premature_Ovarian_Failure_Hannah_Green.md": [
+    632,
+    "UNCERTAIN",
+    null,
+    "d0bef7894dbaab572f358bd3fd76bff9e127d9c1d1d2e1b249bf06394afea921"
+  ],
+  "Premenstrual_Dysphoric_Disorder_Raya_Clark.md": [
+    633,
+    "PRIORITY",
+    null,
+    "16e9dabd0c87c41d7988a037b0d7dafe346927ca82e18da30a837565482c50c8"
+  ],
+  "Prophylactic_Antibiotic_Request_Jenny_Hammersmith.md": [
+    637,
+    "UNCERTAIN",
+    null,
+    "244db3ee7910beb80d6621de73711e383bb3a0b44521d3642367b6167aa77a28"
+  ],
+  "Recurrent_UTI_Age_Related_Margaret_Thompson.md": [
+    643,
+    "UPDATE",
+    null,
+    "2d865e6e1585f310332e41a0ff515dd454f3a66f90d87488442ce3e54bfd1a94"
+  ],
+  "Recurrent_UTI_Male_Jeremy_Cartwright.md": [
+    645,
+    "UPDATE",
+    null,
+    "ef47e599083447f0aff1ea4a8983d884e2b8b8ddc37eb7570db38f597284da15"
+  ],
+  "Reflux_Iatrogenic_2_Joan_Ellis.md": [
+    649,
+    "UPDATE",
+    null,
+    "dd607a1911f267aa581adffcf9833a90da5bbd0b53237d757ed850a5b64a35f7"
+  ],
+  "Reflux_Iatrogenic_Sheila_Smith.md": [
+    650,
+    "UPDATE",
+    null,
+    "2dbd48bcb3d7a4c503ea69195add411d1fdf7819e3815a40164acd67d29f5adb"
+  ],
+  "Requesting_vasectomy_consultation_Daniel_Morris.md": [
+    654,
+    "UPDATE",
+    null,
+    "59a52d78be7311d5d34b1b266424e0521d76f225975ace9876c3f890f4afbee3"
+  ],
+  "Rickets_Vitamin_D_Deficiency_Omar_Al-Hassan.md": [
+    659,
+    "UPDATE",
+    null,
+    "4c768b45aab13b11e91efaf84e6fe0805408fa377c3e6c5e69567ce7069f1dfe"
+  ],
+  "Rubella_Contact_Pregnancy_Anna_Smith.md": [
+    661,
+    "UPDATE",
+    null,
+    "7394eb3d6271642a78662ab7f2a4ea6a3c10b556b1d96fa377655702984d3c36"
+  ],
+  "STI_Prophylaxis_Ryan_Anderson.md": [
+    662,
+    "UPDATE",
+    null,
+    "a78d2dafe2f9582263a6fc79d30df93c3a8ab9c531865c15dea7c37f21256ae0"
+  ],
+  "STI_Transgender_Samantha_Jamie_Riley.md": [
+    663,
+    "UPDATE",
+    null,
+    "43c7b1d74856baa752ca4024531498ac119ed7d9a763bbe8dc70e66d2d5c5858"
+  ],
+  "Safeguarding_Back_Pain_Jasmine_Smith.md": [
+    665,
+    "UPDATE",
+    null,
+    "fb1f595e0075c59325c49c401835bdc45d3ab85e2b711c74ea7c2852116b00e2"
+  ],
+  "Safeguarding_Maisie_Grey.md": [
+    666,
+    "UNCERTAIN",
+    null,
+    "5ad3d203fe6451d64f3132764832dfcf1d8d878ff2324d82f4b8e42ef3719ed4"
+  ],
+  "Sarcoidosis_Michael_Baptiste.md": [
+    667,
+    "UNCERTAIN",
+    null,
+    "27121bd2f0549cacb8ae9c59c7d518a128838971ecc7a0883112f5edeee176b9"
+  ],
+  "Sciatica_Complaint_James_Landis.md": [
+    670,
+    "UPDATE",
+    null,
+    "dd15c2cf65d08bd59887aedc667a18f61c40652e6e975162a3ecc125d83d4aae"
+  ],
+  "Sciatica_Kevin_McAllister.md": [
+    671,
+    "UPDATE",
+    null,
+    "ba5d67c45ea0e1e570d2c6102935269f365b3ce7c257a30f1b2a9438a621f62b"
+  ],
+  "Seeking_Preferential_Treatment_Jeremy_Cartwright.md": [
+    672,
+    "UNCERTAIN",
+    null,
+    "016bec303bff4683f95ff342cd431a262fd98559215daa1bb09d11e3eb64c8c0"
+  ],
+  "Serotonin_Syndrome_Ava_Brown.md": [
+    673,
+    "PRIORITY",
+    null,
+    "e27c5be3a39eba43e219e12a90b92871ab33e4172755ef61f5c3a5f8f2df9784"
+  ],
+  "Shingles_Jessica_Torres.md": [
+    676,
+    "UPDATE",
+    null,
+    "a835e013c9982f805a8d81a00e132a64207a3b64e1dd5d43ff31ebe3bb943838"
+  ],
+  "Shoulder_Impingement_Sarah_Dickinson.md": [
+    677,
+    "UNCERTAIN",
+    null,
+    "41a305fa70fb67d8a776d042955d460b3a8d7a18774a70a114f11318f9f2585d"
+  ],
+  "Sleep_disturbance_with_snoring_and_daytime_drowsiness_David_Turner.md": [
+    681,
+    "UPDATE",
+    null,
+    "55bfb9b800f8ee23902b382f705f2d97044a053d35c0213e8baf4443f6fdd26c"
+  ],
+  "Smear_Refusal_Aisha_Hussain.md": [
+    682,
+    "UPDATE",
+    null,
+    "0f291cf3c5baf445e0b2126481088be907042ebc6f15a695261aed29f450ef81"
+  ],
+  "Smoking_Cessation_Charleen_Dillon.md": [
+    683,
+    "UNCERTAIN",
+    null,
+    "62d61ace3192b169a742e69bbec680c7aa1c2eb356f248d39c25dced683dae18"
+  ],
+  "Sterile_Pyuria_STI_Naomi_Eduardo.md": [
+    686,
+    "UPDATE",
+    null,
+    "0468533d73ec58a81bfe06a14aa5efe105136fd5ac88ecc597499910c02c04ee"
+  ],
+  "Stop_smoking_help_Colin_Barrow.md": [
+    689,
+    "UPDATE",
+    null,
+    "8af64358a3a1c86182e94b60ab35ac3a083eccd4f6ae32d3d8bcb8c4fd0a9cd2"
+  ],
+  "Stress_Fracture_Low_BMI_Jane_Summers.md": [
+    690,
+    "UPDATE",
+    null,
+    "b6729d53f6aedfa264243fca706eab948a54ba735fabc54bc110ba54e9950691"
+  ],
+  "Struggling_with_sleep_and_stress_wife_concerned_about_alcohol_intake_Steve_Hartley.md": [
+    692,
+    "PRIORITY",
+    null,
+    "ac019b63e9f935e97b97ed97c0450cea9a38ab349550bddb922841aa4781e02f"
+  ],
+  "Subclinical_Hyperthyroidism_Maya_Patel.md": [
+    693,
+    "UPDATE",
+    null,
+    "1e21274a6f65324fa1174c406b8f0ebbcdd9a4c1b4acea91eb29848e00a64627"
+  ],
+  "Suspected_Lung_Ca_DOAC_Robert_\u201CBob\u201D_Hayes.md": [
+    698,
+    "PRIORITY",
+    null,
+    "36360b7902367fa89740d14541ad6847b9eb3df08fb5728ee61ada71f92688ad"
+  ],
+  "Suspected_Miscarriage_Jessica_Chen.md": [
+    699,
+    "UNCERTAIN",
+    null,
+    "3275e0bf1c53f9f56494b627df4be96c98b7a166f4a8eec4810c8c445ecfa1c0"
+  ],
+  "Systemic_Sclerosis_(Scleroderma)_Adam_Cooper.md": [
+    700,
+    "PRIORITY",
+    null,
+    "9ccb65bf7805c7a13b6ad900ae5f1762e3affd37b60513f52a24ad4356bb06b5"
+  ],
+  "TB_John_Smith.md": [
+    701,
+    "PRIORITY",
+    null,
+    "b05cc707098a6ebb90af2d62ed624ac2f9508e69688a11481fa8132fce4a645e"
+  ],
+  "Tennis_Elbow_Johanna_Nash.md": [
+    706,
+    "PRIORITY",
+    null,
+    "eb26f5786d3fdbb17979fcef1d67f27f655e603bfe0ff92a9dc17b69c56598f0"
+  ],
+  "Termination_of_Pregnancy_Holly_Gaston.md": [
+    707,
+    "UPDATE",
+    null,
+    "e33dace7bea1c41b5fa77c984282497042a8e428afe3a14f8ead476f3472b024"
+  ],
+  "Third_Party_Information_Request_Jenny_Snow.md": [
+    710,
+    "UNCERTAIN",
+    null,
+    "59bb92b64d6d995edf96a1cc07c501c404be8f769ea17b052d004d7938ae840c"
+  ],
+  "Thrush_Vulvovaginitis_Emily_Watkin.md": [
+    713,
+    "UNCERTAIN",
+    null,
+    "bc947805a216f61c4101139f582b500899e15dec6832f0869073095c2c4f3eba"
+  ],
+  "Thrush_in_Pregnancy_Hannah_Lewis.md": [
+    714,
+    "UPDATE",
+    null,
+    "e23f4013672b68849cdccf4049efc4f4efedd1b218fae10b166b34f66b4abbe3"
+  ],
+  "Tonsillectomy_Request_Lilly_Evans.md": [
+    718,
+    "UPDATE",
+    null,
+    "097bba6fd67cf05e5b2182c85a19b7751f00ae2c3fff54d06c999c2db4508132"
+  ],
+  "Travel_advice_at_19_weeks_pregnancy_for_safari_in_malaria_area_Ella_Watson.md": [
+    720,
+    "UNCERTAIN",
+    null,
+    "aa8f7bf08d92789414052e45326700eb630aaf51e04be164ad32eb2b0f112e4d"
+  ],
+  "Type_II_Diabetes_New_John_Johnson.md": [
+    725,
+    "UNCERTAIN",
+    null,
+    "0e22f340bcd6071ad73b480036b7a6ccfb42283b4d991eb557b10f5a8131d470"
+  ],
+  "Type_II_Diabetes_Social_Anna_Harding.md": [
+    727,
+    "UPDATE",
+    null,
+    "82c48a4ab3853ec735e177b6c853469708a1d3f0befa9bbc352913ae58e9345e"
+  ],
+  "Unstable_Angina_David_Thompson.md": [
+    731,
+    "UPDATE",
+    null,
+    "8fb87c16e9e87101af1116d0e94a36f858bb43bd7cad18786c3ece58f8912345"
+  ],
+  "Vaccine_Consent_Teenager_Casey_Jennings.md": [
+    733,
+    "UPDATE",
+    null,
+    "d3c0642bc2fc9a190b971f94e8097a69bc763a2477a2409d0c378699c62cbec9"
+  ],
+  "Vasectomy_Peter_Southers.md": [
+    734,
+    "UPDATE",
+    null,
+    "7a14ef7237cb14aea1c94cd6d7a144bcbc21097852fc9e8a8916e224128a4773"
+  ],
+  "Vestibular_Neuronitis_ACP_Consultation_Michael_Stallone.md": [
+    736,
+    "UNCERTAIN",
+    null,
+    "6c08ce944216b0b8001e24159a46cf31dbde1d0ac7fc7a72b500a517b36cd750"
+  ],
+  "Wants_to_change_contraception_keeps_forgetting_the_pill_Nia_Campbell.md": [
+    739,
+    "UPDATE",
+    null,
+    "22a77544fce6feb5ae4ecd808cdd74a9c79a82dbcea2fb554b9fad617cf2d182"
+  ],
+  "Whooping_Cough_Pertussis_Sarah_Mitchell.md": [
+    743,
+    "UPDATE",
+    null,
+    "5fb809c72a12f854b90e0843713cca55f8e9fa70027700ec76b5452268534423"
+  ],
+  "Workplace_harassment_from_a_new_GP_colleague_Priya_Malik.md": [
+    744,
+    "UNCERTAIN",
+    null,
+    "3b45c9558eb414345d5b5a99db894d3f8cb134bcfffa36c345d53a5c225cd11b"
+  ],
+  "Worsening_breathing_and_request_for_more_inhalers_Priya_Sharma.md": [
+    747,
+    "UPDATE",
+    null,
+    "39caecb6e4d6b354b646e42cd457bbdda14da52e5547923ef49f1608fa1a9469"
+  ],
+  "Would_like_to_discuss_bowel_symptoms_Susan_Whitaker.md": [
+    748,
+    "UPDATE",
+    null,
+    "d86147289c6b8d0c6d81c415a54f0fd0f3f1d4f32c90d1b54ad8a8f0c2cfc291"
+  ],
+  "Wrist_Tendinitis_Noura_Benali.md": [
+    749,
+    "UPDATE",
+    null,
+    "b015d0eb60f6632b5cca671e7f84b89c44403d76b9384d0c515eb1689484613f"
+  ]
+};
+
+// studio/clinical.mjs
+var import_node_crypto8 = require("node:crypto");
+var revision = "2026-12-13.1";
+var nice = (n) => "https://www.nice.org.uk/guidance/" + n + "/chapter/recommendations";
+var ptsd = nice("ng116");
+var changes = {
+  1: [nice("ng245"), {
+    89: "Assess acute severity and arrange prompt in-person assessment. Treat immediately if acutely unwell or highly symptomatic. Regular night waking here favours low-dose MART with a suitable ICS/formoterol inhaler for maintenance and relief if asthma treatment is needed. For less symptomatic new asthma at 12 or over, offer as-needed low-dose ICS/formoterol (AIR). Avoid a routine separate blue reliever and brown preventer start. Check technique, agree a written action plan, urgent precautions and follow-up.",
+    108: "- **Objective testing:** In adults with a suggestive history start with blood eosinophils or FeNO. If inconclusive, arrange bronchodilator reversibility with spirometry, or twice-daily peak flow for two weeks if delayed. Test before treatment when safe. Arrange later confirmation if immediate treatment is needed."
+  }, "Your cough wakes you most nights. If we start asthma treatment, I would suggest one combination inhaler to take regularly and also when symptoms flare. Can we go through how to use it together?"],
+  127: ["https://www.medicines.org.uk/emc/product/1327/smpc", {
+    78: "Reconcile actual and prescribed steroid doses, check control, adherence, triggers and technique. If uncontrolled on low-dose ICS plus SABA, consider low-dose MART with an age-appropriate ICS/formoterol device licensed for MART at 16. Verify strength and device.",
+    80: "Discuss safe exercise and individualised pre-exercise use in line with the selected product instructions. Explain maximum daily use and when to seek urgent help.",
+    102: "- **MART:** Select a suitable licensed ICS/formoterol combination for this adolescent. Not every combination inhaler is suitable for relief.",
+    103: "- **Exercise:** Agree a written action plan, demonstrate technique and review response."
+  }, "Could you show me how you take your inhalers? I want to check what you actually take before we talk about using one inhaler for regular treatment and relief."],
+  10: ["https://www.gov.uk/adhd-and-driving", {
+    86: "Discuss safe storage, pregnancy planning and driving. In Great Britain notify DVLA if ADHD or its medication affects safe driving. Diagnosis or prescription alone does not require notification. Do not drive while impaired.",
+    98: "Omits driving safety assessment or gives blanket DVLA notification advice regardless of functional impact."
+  }, "Have your symptoms or medicine ever made it difficult to drive safely?"],
+  61: [nice("ng136"), {
+    97: "Confirm hypertension appropriately, assess urgency and target organ damage, and agree feasible monitoring. Choose treatment using age, family origin, comorbidities and preferences. If considering an ACE inhibitor or ARB, ensure renal function and electrolytes can be monitored at baseline and after starting.",
+    103: "Starts treatment requiring blood tests without a workable monitoring plan. Housing status alone does not exclude an ACE inhibitor or ARB.",
+    122: "- **Practical support:** Explore outreach or flexible appointments for blood pressure and blood tests. Agree how results and follow-up will reach the patient."
+  }, "Where would be easiest for you to get your blood pressure checked and have any blood tests you need?"],
+  734: ["https://www.cambridge-ivf.nhs.uk/services/fertility-assessment-packages/post-vasectomy-semen-analysis/", {
+    79: "Explain local semen testing instructions. The first sample is generally after at least 12 weeks and 20 ejaculations. Further tests depend on findings and the local protocol.",
+    80: "Continue effective contraception until the service confirms clearance.",
+    100: "- **Aftercare:** Wait for formal clearance. Time alone cannot confirm success."
+  }, "Please keep using contraception until the clinic confirms you can stop. They will explain how and when to give the sample."],
+  21: ["https://sps.nhs.uk/monitorings/lithium-monitoring/", {
+    49: "| Lithium Level | 1.3 mmol/L | Check individual target and sample timing |",
+    109: "Suspect lithium toxicity from symptoms even at apparently normal levels. Withhold lithium, arrange emergency hospital assessment and safe transfer now, no driving. Seek urgent specialist advice and obtain urgent lithium and U&Es without delaying transfer."
+  }, "Please do not take any more lithium until the hospital team reviews you. I am worried about toxicity and we need to arrange emergency assessment now."],
+  34: [nice("ng115"), {
+    63: "- If the doctor explains why assessment is urgent, express your worry about admission but be open to a safe plan. Do not prompt for named treatments.",
+    75: "Assess severity immediately. Severe functional deterioration, orthopnoea and systemic symptoms warrant urgent in-person assessment with observations and oxygen saturation. Consider hospital assessment, heart failure, pneumonia and sepsis. Arrange emergency help for severe distress or instability.",
+    76: "Consider oral steroids for significant functional deterioration from a COPD exacerbation and antibiotics given increased purulent sputum, after assessing severity, contraindications and prior treatment. Do not delay escalation.",
+    80: "Explore reluctance to attend hospital and agree a safe disposition based on severity and support, without assuming home care is safe.",
+    81: "Explain the assessment and potential treatments in plain language.",
+    85: "Delays urgent assessment despite major functional decline.",
+    86: "Assumes a telephone prescription alone is safe without assessing severity.",
+    87: "Omits emergency safety advice or practical transfer arrangements.",
+    94: "- **Antibiotics:** Consider sputum changes, illness severity, previous exacerbations, cultures and resistance when deciding."
+  }, "You are struggling even to get to the kitchen. I am worried about how much your breathing has changed. We need to assess you urgently in person."],
+  44: ["https://www.gov.uk/drug-safety-update/febuxostat-adenuric-stop-treatment-if-signs-or-symptoms-of-serious-hypersensitivity", {
+    95: "Stop allopurinol immediately and urgently assess the rash for systemic or mucosal involvement. Record suspected allergy. Revisit urate lowering after recovery with individual risk assessment and specialist advice as appropriate. Febuxostat also carries a serious hypersensitivity risk."
+  }, "Stop the allopurinol now. We need to assess this rash urgently before discussing another medicine."],
+  64: ["https://www.ukkidney.org/sites/renal.org/files/UKKA%20guideline_SGLT2i%20in%20adults%20with%20kidney%20disease%20v1%2018.10.21.pdf", {
+    115: "Treat the infection and assess systemic illness, hydration and glucose now. Agree timely diabetes review. Avoid starting an SGLT2 inhibitor during acute systemic illness or dehydration. Uncomplicated cystitis alone is not an absolute contraindication.",
+    116: "If considering SGLT2 treatment, check renal function, discuss genital infections, ketoacidosis symptoms, urgent help and sick-day guidance.",
+    126: "Fails to address acute deterioration or to explain sick-day precautions when recommending an SGLT2 inhibitor.",
+    137: "- **Diabetes review:** Individualise intensification after assessing the acute illness, kidney function, comorbidities and existing treatment."
+  }, "Let us treat the infection and check how unwell you are today. We should also agree when to review your sugars and medicines."],
+  65: ["https://www.gmc-uk.org/professional-standards/the-professional-standards/good-practice-in-prescribing-and-managing-medicines-and-devices/shared-care", {
+    76: "Check remaining antiretroviral supply and arrange continuity with the HIV team before it runs out. Only accept prescribing with appropriate competence, information, agreement and local arrangements.",
+    82: "Agree who will contact the HIV team, when to confirm supply and how to follow up confidentiality arrangements.",
+    92: "Allows a treatment gap or assumes prescribing responsibility without safe arrangements. Declining shared care safely is acceptable."
+  }, "How many doses do you have left? Let us agree how we will contact your specialist team so you do not run out."],
+  67: ["https://www.gov.uk/post-traumatic-stress-disorder-and-driving", {
+    76: "Explain suspected PTSD and assess driving safety, flashbacks, sleep and alcohol. Advise no driving while impaired. For diagnosed PTSD affecting safe driving explain DVLA notification in Great Britain. Check licence class and agree work alternatives."
+  }, "How do the flashbacks affect you on the road? Please do not drive while you cannot do so safely. Let us talk about alternatives at work."],
+  75: [ptsd, {
+    80: "Explore immediate risk, alcohol and insomnia. Offer trauma-focused care and practical sleep support. Do not require a hypnotic for credit or use one as routine PTSD treatment.",
+    102: "- **Sleep:** Address trauma, safety and substance use. Discuss trauma-focused CBT and specialist veteran support. Assess severe insomnia separately."
+  }, "Could we talk about what happens at night and what would help you feel safe while we arrange trauma-focused support?"],
+  81: ["https://www.nice.org.uk/guidance/ng12/chapter/recommendations-organised-by-site-of-cancer", {
+    105: "Arrange prompt in-person abdominal and pelvic assessment with consent and primary care CA125. Ascites or a suspicious pelvic or abdominal mass warrants a suspected cancer referral without waiting for tests. At age 56, CA125 of 31 IU/ml or more warrants urgent direct-access abdominal and pelvic ultrasound.",
+    120: "Fails to investigate persistent symptoms or to ensure results are tracked across the move.",
+    128: "- **Pathway:** Refer via the suspected cancer pathway if ultrasound suggests ovarian cancer. If below threshold or imaging is normal, investigate other causes and review persistent or worsening symptoms."
+  }, "With symptoms lasting this long, I would like to examine you and arrange a blood test. Let us agree who will follow the results up while you move."],
+  87: ["https://www.gov.uk/government/publications/mandatory-reporting-of-female-genital-mutilation-procedural-information", {
+    12: "**Gender:** Female",
+    96: "In England and Wales distinguish prospective risk from the personal police reporting duty when an under-18 discloses FGM directly or physical signs are observed in professional practice. Assess imminent travel and safety, urgently involve safeguarding and children\u2019s social care, and contact police immediately for imminent danger.",
+    114: "Confuses future risk with the mandatory reporting duty or delays urgent child protection action.",
+    125: "- **Safeguarding:** Act urgently on risk even when the specific mandatory reporting duty does not apply."
+  }, "Thank you for telling me. Is your daughter safe now and when might she travel? I need to involve the safeguarding team today to help protect her."]
+};
+function correction(file) {
+  return changes[clinical_index_default[file]?.[0]];
+}
+function updateSource(source, file) {
+  const change = correction(file);
+  if (!change || (0, import_node_crypto8.createHash)("sha256").update(source).digest("hex") !== clinical_index_default[file][3]) return source;
+  const lines = source.split(/\r?\n/);
+  for (const [i, s] of Object.entries(change[1])) {
+    const prefix = lines[i].match(/^> \*\*\[.*?\]\*\* [✓✗] /)?.[0] || "";
+    lines[i] = prefix + s;
+  }
+  return lines.join("\n");
+}
+function reviewedCrib(file, cs) {
+  const change = correction(file);
+  if (!change) return cs;
+  const [n] = clinical_index_default[file];
+  const keep = { 127: [0, 1, 4], 10: [0, 1, 2, 3, 4], 61: [0, 3, 4], 734: [0, 1, 2, 3], 1: [], 21: [3, 4, 5], 34: [4], 44: [2, 3], 64: [0, 4, 5], 65: [0], 67: [1, 2, 3], 75: [0, 1, 3, 4, 5], 81: [3], 87: [0, 1, 2, 4] }[n];
+  const notes = Object.values(change[1]).filter((s) => !/^([|*]|- If|Fails|Allows|Omits|Delays|Assumes|Confuses)/.test(s));
+  return {
+    ...cs,
+    niceManagement: [...notes, ...keep.map((i) => cs.niceManagement?.[i]).filter(Boolean)],
+    modelPhrasing: { ...cs.modelPhrasing, sharedPlan: change[2] },
+    pitfalls: (cs.pitfalls || []).filter((p) => !/12 and 16|SABA|35 IU|shared care|hypnotic|SGLT2|home management/i.test(p))
+  };
+}
+function cribNotice(file, applied) {
+  if (!clinical_index_default[file]) return "";
+  if (applied) return "Targeted update \xB7 13 Dec 2026. Older feedback may differ from this guidance.";
+  return "Guidance review pending. Check clinical advice against current UK guidance.";
+}
+function audioNotice(meta) {
+  const row = clinical_index_default[meta.caseFile];
+  if (!row) return "";
+  if (correction(meta.caseFile)) {
+    if (meta.audioGuidance === revision) return "";
+    return row[0] === 1 ? "Asthma guidance changed. Regular night waking favours low-dose MART if treatment is needed. Check the updated crib before relying on this recording." : "This recording predates a clinical update. Check the revised station guidance.";
+  }
+  return "Guidance review pending. Check clinical advice before relying on this recording.";
 }
 
 // studio/plan-effort.mjs
@@ -30355,6 +32535,10 @@ function numberStations(cases, data2) {
 var here = import_node_path9.default.resolve(process.env.STUDIO_APP_DIR || __dirname);
 var userId = process.env.STUDIO_USER_ID;
 var member = Boolean(userId && userId !== "owner");
+function incident(source, kind) {
+  if (userId) recordIncident(database(), source, kind);
+}
+if (userId) globalThis.fetch = monitorFetch(globalThis.fetch, incident);
 var data = import_node_path9.default.resolve(process.env.STUDIO_DATA_DIR || import_node_path9.default.join(here, "data"));
 var casesDir = import_node_path9.default.resolve(process.env.STUDIO_CASES_DIR || import_node_path9.default.join(here, "cases"));
 var port = Number(process.env.STUDIO_PORT || 3e3);
@@ -30449,7 +32633,7 @@ function makeKeyfileEncryption(dir) {
   const getKey = () => {
     import_node_fs7.default.mkdirSync(dir, { recursive: true, mode: 448 });
     if (!import_node_fs7.default.existsSync(keyPath)) {
-      const k2 = import_node_crypto8.default.randomBytes(32);
+      const k2 = import_node_crypto9.default.randomBytes(32);
       import_node_fs7.default.writeFileSync(keyPath, k2, { mode: 384 });
       try {
         import_node_fs7.default.chmodSync(keyPath, 384);
@@ -30466,8 +32650,8 @@ function makeKeyfileEncryption(dir) {
     isAvailable: () => true,
     encrypt: (plain) => {
       const key = getKey();
-      const iv = import_node_crypto8.default.randomBytes(12);
-      const cipher = import_node_crypto8.default.createCipheriv("aes-256-gcm", key, iv);
+      const iv = import_node_crypto9.default.randomBytes(12);
+      const cipher = import_node_crypto9.default.createCipheriv("aes-256-gcm", key, iv);
       const enc = Buffer.concat([cipher.update(String(plain), "utf8"), cipher.final()]);
       const tag2 = cipher.getAuthTag();
       return Buffer.concat([iv, tag2, enc]);
@@ -30479,7 +32663,7 @@ function makeKeyfileEncryption(dir) {
       const iv = raw.subarray(0, 12);
       const tag2 = raw.subarray(12, 28);
       const enc = raw.subarray(28);
-      const decipher = import_node_crypto8.default.createDecipheriv("aes-256-gcm", key, iv);
+      const decipher = import_node_crypto9.default.createDecipheriv("aes-256-gcm", key, iv);
       decipher.setAuthTag(tag2);
       return Buffer.concat([decipher.update(enc), decipher.final()]).toString("utf8");
     }
@@ -30550,7 +32734,7 @@ async function getVertexAccessToken(sa, forceRefresh = false) {
     iat,
     exp: iat + 3600
   }));
-  const signer = import_node_crypto8.default.createSign("RSA-SHA256");
+  const signer = import_node_crypto9.default.createSign("RSA-SHA256");
   signer.update(`${header}.${claim}`);
   const sig2 = b64u(signer.sign(sa.private_key));
   const assertion = `${header}.${claim}.${sig2}`;
@@ -30641,7 +32825,7 @@ function writeAtomic() {
 }
 async function writeAtomicAsync() {
   await import_node_fs7.default.promises.mkdir(data, { recursive: true });
-  const revision = journalRevision;
+  const revision2 = journalRevision;
   const payload2 = JSON.stringify(db2);
   const tmp = journal + ".async.tmp";
   const fh = await import_node_fs7.default.promises.open(tmp, "w");
@@ -30651,7 +32835,7 @@ async function writeAtomicAsync() {
   } finally {
     await fh.close();
   }
-  if (revision !== journalRevision) {
+  if (revision2 !== journalRevision) {
     await import_node_fs7.default.promises.unlink(tmp);
     return;
   }
@@ -31144,7 +33328,9 @@ function loadCribSheet(file) {
   try {
     const p = assetPath(cribSheetsDir, file);
     if (!import_node_fs7.default.existsSync(p)) return null;
-    return JSON.parse(import_node_fs7.default.readFileSync(p, "utf8"));
+    const crib = JSON.parse(import_node_fs7.default.readFileSync(p, "utf8"));
+    const applied = bank.find((c) => c.file === file)?.clinicalUpdate;
+    return { ...applied ? reviewedCrib(file, crib) : crib, guidanceNotice: cribNotice(file, applied) };
   } catch {
     return null;
   }
@@ -31196,7 +33382,7 @@ function scheduleCaseAssets(file, { force = false } = {}) {
   }).catch((e) => {
     job.status = "error";
     job.error = e?.message || "Asset generation failed.";
-    console.error("Case asset generation failed for " + file + ": " + job.error);
+    incident("Case assets", "Job failed");
   }).finally(() => {
     job.finishedAt = Date.now();
     broadcast("asset-job", { file, status: job.status, error: job.error || null, finishedAt: job.finishedAt });
@@ -31335,6 +33521,9 @@ function visible(s, episodeBySession = {}) {
   const rep = studyReport(s);
   return {
     id: s.id,
+    mockSlot: s.mockSlot,
+    sittingId: s.sittingId,
+    readingUntil: s.readingUntil,
     number: c.number ?? s.number,
     originalNumber: s.number,
     estimate: estimateAttemptGbp(s),
@@ -31394,9 +33583,9 @@ function repeatDecision(report) {
   if (report.safetyId || report.safetyCap) return true;
   const outcome = gradeOutcome2(report.overallBand);
   if (outcome) return outcome === "fail";
-  const domains = ["d1", "d2", "d3"].map((d) => gradeOutcome2(report.bands?.[d]));
-  if (domains.includes("fail")) return true;
-  return domains.every((d) => d === "pass") ? false : null;
+  const domains2 = ["d1", "d2", "d3"].map((d) => gradeOutcome2(report.bands?.[d]));
+  if (domains2.includes("fail")) return true;
+  return domains2.every((d) => d === "pass") ? false : null;
 }
 function latestAssessedByFile(sessions) {
   const latest = /* @__PURE__ */ new Map();
@@ -31419,8 +33608,8 @@ function arrangeBest100(catalog, sessions, assessed) {
   const due = active.filter((c) => c.needsRepeat);
   due.sort((a, b) => {
     const x = assessed.get(a.file), y = assessed.get(b.file);
-    const safety = (s) => Number(Boolean(s.report.safetyId || s.report.safetyCap));
-    return safety(y) - safety(x) || x.created - y.created || a.plan.rank - b.plan.rank;
+    const safety2 = (s) => Number(Boolean(s.report.safetyId || s.report.safetyCap));
+    return safety2(y) - safety2(x) || x.created - y.created || a.plan.rank - b.plan.rank;
   });
   const fresh = active.filter((c) => !assessed.has(c.file));
   fresh.sort((a, b) => Number(b.done) - Number(a.done) || a.plan.rank - b.plan.rank);
@@ -31595,6 +33784,8 @@ function state2() {
     notice: notice || void 0,
     reportJob: reportJob && reportJob.sessionId === s?.id ? reportJob : null,
     current: visible(s, episodeBySession),
+    learning: learningPlan(allCatalog, db2.sessions),
+    sitting: sitting(db2),
     recurringStatements: topRecurringStatements(db2.sessions, { limit: 3, window: 12 }),
     history: db2.sessions.filter((x) => x.stage === "ended").slice().reverse().map((x) => {
       return { id: x.id, number: catalogNumbers.get(x.file) ?? x.number, originalNumber: x.number, file: x.file, modality: x.modality || (lookup(x)?.telephone ? "telephone" : "video"), created: x.created, drill: studyReport(x)?.drill, safety: !!(x.report?.safetyId || x.report?.safetyCap), repeat: repeatDecision(x.report) === true, bands: x.report?.bands || null, overallBand: x.report?.overallBand || null, globalJudgement: x.report?.globalJudgement || null, hasDebrief: x.report?.version === 4, hasDoctorTurns: Array.isArray(x.turns) && x.turns.some((t) => t.role === "doctor"), turnCount: (x.turns || []).length, estCostGbp: estimateAttemptGbp(x).gbp, topic: x.file.replace(/_/g, " ").replace(/\.md$/, "") };
@@ -32703,6 +34894,34 @@ async function handle(op, a = {}) {
       save(true);
       return state2();
     }
+    case "mockNext": {
+      const old = current();
+      if (["live", "paused"].includes(old?.stage)) throw Error("Finish the current consultation first.");
+      const files = bank.filter((c) => c.playable && matchStudyPlan(c.file)?.mock).sort((x, y) => matchStudyPlan(x.file).mockOrder - matchStudyPlan(y.file).mockOrder).map((c) => c.file);
+      if (!["start", "next", "skip"].includes(a.action)) throw Error("Invalid mock action.");
+      if (a.action !== "start" && (a.id !== db2.sitting?.id || a.slot !== sitting(db2)?.next)) throw Error("Mock progress changed. Refresh the page.");
+      const previous = db2.sitting;
+      try {
+        const step = mockStep(db2, files, a.action, import_node_crypto9.default.randomUUID());
+        const brief = db2.sessions.find((x) => x.sittingId === step.sittingId && x.file === step.file && x.stage === "brief");
+        if (brief) {
+          db2.current = brief.id;
+          save(true);
+          return state2();
+        }
+        if (old?.stage === "brief" && a.replace !== old.id) throw Error("Finish your open brief before starting the mock.");
+        const station = newStation(bank, [], null, null, { mode: "remote", pickFile: step.file });
+        Object.assign(station, { sittingId: step.sittingId, mockSlot: step.slot, readingUntil: Date.now() + 18e4 });
+        if (old?.stage === "brief") db2.sessions = db2.sessions.filter((x) => x.id !== old.id);
+        db2.sessions.push(station);
+        db2.current = station.id;
+        save(true);
+      } catch (e) {
+        db2.sitting = previous;
+        throw e;
+      }
+      return state2();
+    }
     case "sheet": {
       const old = current();
       check(old);
@@ -32719,7 +34938,7 @@ async function handle(op, a = {}) {
         s = newStation(bank, db2.sessions.filter((s2) => s2.started), past?.file, old?.stage === "brief" ? old.file : null, { mode: db2.stationMode === "telephone" ? "telephone" : "remote", pickFile: a.file || null, excludeMockFiles: mockFiles });
       } catch (e) {
         if (past?.locked) {
-          s = { id: import_node_crypto8.default.randomUUID(), file: past.file, number: past.number, created: Date.now(), stage: "brief", deadline: 0, turns: [], latencies: [], turnTimings: [], report: null, pending: null, locked: past.locked };
+          s = { id: import_node_crypto9.default.randomUUID(), file: past.file, number: past.number, created: Date.now(), stage: "brief", deadline: 0, turns: [], latencies: [], turnTimings: [], report: null, pending: null, locked: past.locked };
         } else throw e;
       }
       if (old?.stage === "brief") db2.sessions = db2.sessions.filter((row) => row !== old);
@@ -32751,7 +34970,7 @@ async function handle(op, a = {}) {
       if (!canStartStation()) throw Error("Configure your selected voice engine / API key (or ChatGPT connection) in Connection & audio first.");
       const s = current();
       if (!s || !["brief", "paused"].includes(s.stage)) throw Error("Open a candidate brief first.");
-      if (s.stage === "brief") s.durationMs = a.minutes === 14 ? 84e4 : 72e4;
+      if (s.stage === "brief") s.durationMs = !s.sittingId && a.minutes === 14 ? 84e4 : 72e4;
       if (s.stage === "brief") s.recordAudio = a.recordAudio !== false;
       s.started ??= Date.now();
       s.appVersion = appVersion;
@@ -33135,6 +35354,7 @@ async function handle(op, a = {}) {
         runDebrief().then(() => {
           if (reportJob?.sessionId === s.id) reportJob = { sessionId: s.id, status: "done", error: null, startedAt: reportJob.startedAt };
         }).catch((e) => {
+          incident("Feedback", "Job failed");
           if (reportJob?.sessionId === s.id) reportJob = { sessionId: s.id, status: "error", error: e.message || "Feedback generation failed.", startedAt: reportJob.startedAt };
         });
         return state2();
@@ -33396,6 +35616,7 @@ function publishEpisode(id, publish) {
     const { title, modality, chapters, engine, durationMs, files, caseFile } = ep;
     const meta = {
       id: "library-" + id,
+      audioGuidance: ep.audioGuidance,
       title,
       modality,
       chapters,
@@ -33500,7 +35721,7 @@ function listEpisodes() {
       if (meta?.shared) rows.push(meta);
     }
   }
-  if (!import_node_fs7.default.existsSync(episodeItemsDir)) return rows;
+  if (!import_node_fs7.default.existsSync(episodeItemsDir)) return rows.map((row) => ({ ...row, guidanceNotice: audioNotice(row) }));
   for (const ent of import_node_fs7.default.readdirSync(episodeItemsDir, { withFileTypes: true })) {
     if (!ent.isDirectory() || ent.name === withdrawnEpisode) continue;
     const meta = readEpisodeMeta(ent.name);
@@ -33509,6 +35730,7 @@ function listEpisodes() {
       rows.push(meta);
     }
   }
+  for (const row of rows) row.guidanceNotice = audioNotice(row);
   rows.sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
   return rows;
 }
@@ -33557,6 +35779,7 @@ function getEpisodeDetail(id) {
   if (clean === withdrawnEpisode) throw Error("This audio was withdrawn after a clinical correction. Generate a replacement from the attempt.");
   const meta = readEpisodeMeta(clean);
   if (!meta) return null;
+  meta.guidanceNotice = audioNotice(meta);
   const dir = readableEpisodeDir(clean);
   const script = import_node_fs7.default.existsSync(import_node_path9.default.join(dir, "script.txt")) ? import_node_fs7.default.readFileSync(import_node_path9.default.join(dir, "script.txt"), "utf8") : "";
   const producerNotes = import_node_fs7.default.existsSync(import_node_path9.default.join(dir, "producer-notes.md")) ? import_node_fs7.default.readFileSync(import_node_path9.default.join(dir, "producer-notes.md"), "utf8") : "";
@@ -33671,7 +35894,7 @@ async function runEpisodeScriptGen({ caseFile = null, rawCaseText = "", mode = "
   const c = caseFile ? bank.find((x) => x.file === caseFile) : null;
   if (caseFile && !c) throw Error("Station not found: " + caseFile);
   if (!c && String(rawCaseText || "").trim().length < 80) throw Error("Select a station or paste at least 80 characters of case material.");
-  const id = episodeId ? validEpisodeId(episodeId) : c ? `st-${String(c.number).padStart(3, "0")}-${import_node_crypto8.default.randomUUID().slice(0, 6)}` : `custom-${Date.now().toString(36)}-${import_node_crypto8.default.randomUUID().slice(0, 4)}`;
+  const id = episodeId ? validEpisodeId(episodeId) : c ? `st-${String(c.number).padStart(3, "0")}-${import_node_crypto9.default.randomUUID().slice(0, 6)}` : `custom-${Date.now().toString(36)}-${import_node_crypto9.default.randomUUID().slice(0, 4)}`;
   const existing = readEpisodeMeta(id);
   const patientVoiceTag = c ? selectPatientVoiceTag(c) : /\b(?:male|man|father|dad|mr|gentleman)\b/i.test(rawCaseText) && !/\b(?:female|woman|mother|mum|mrs|ms)\b/i.test(rawCaseText) ? "PATIENT_M" : "PATIENT_F";
   const cribSheet = c ? loadCribSheet(c.file) : null;
@@ -33700,6 +35923,7 @@ async function runEpisodeScriptGen({ caseFile = null, rawCaseText = "", mode = "
     writeAtomicFile(import_node_path9.default.join(dir, "producer-notes.md"), producerNotes || "");
     const meta = {
       id,
+      scriptGuidance: c?.clinicalUpdate ? revision : null,
       caseFile: c?.file || existing?.caseFile || null,
       caseNumber: c?.number || existing?.caseNumber || null,
       title: audit.stats?.title || (c ? `Station ${String(c.number).padStart(3, "0")} - ${c.title}` : "Custom SCA Episode"),
@@ -33809,7 +36033,7 @@ async function runEpisodeUpgradeGen({ sessionId, length = "forensic", provider =
   if (!s.turns?.some((t) => t.role === "doctor")) throw Error("This saved consultation has no doctor turns to upgrade.");
   const cleanLength = ["forensic", "focused", "full"].includes(length) ? length : "forensic";
   const c = lookup(s);
-  const id = episodeId ? validEpisodeId(episodeId) : `upg-${String(c.number).padStart(3, "0")}-${import_node_crypto8.default.randomUUID().slice(0, 6)}`;
+  const id = episodeId ? validEpisodeId(episodeId) : `upg-${String(c.number).padStart(3, "0")}-${import_node_crypto9.default.randomUUID().slice(0, 6)}`;
   const existing = readEpisodeMeta(id);
   const patientVoiceTag = selectPatientVoiceTag(c);
   const cribSheet = loadCribSheet(c.file);
@@ -33875,6 +36099,7 @@ async function runEpisodeUpgradeGen({ sessionId, length = "forensic", provider =
     if (autopsy) writeAtomicFile(import_node_path9.default.join(dir, "autopsy.json"), JSON.stringify(autopsy, null, 2));
     const meta = {
       id,
+      scriptGuidance: c.clinicalUpdate ? revision : null,
       sessionId: s.id,
       isPersonalUpgrade: true,
       upgradeLength: cleanLength,
@@ -33911,7 +36136,7 @@ function importEpisodeScript({ script, producerNotes = "", caseFile = null, mode
   const cleanScript = String(script || "").trim();
   if (!cleanScript) throw Error("Paste or upload an episode script first.");
   const c = caseFile ? bank.find((x) => x.file === caseFile) : null;
-  const id = episodeId ? validEpisodeId(episodeId) : `imp-${Date.now().toString(36)}-${import_node_crypto8.default.randomUUID().slice(0, 4)}`;
+  const id = episodeId ? validEpisodeId(episodeId) : `imp-${Date.now().toString(36)}-${import_node_crypto9.default.randomUUID().slice(0, 4)}`;
   const existing = readEpisodeMeta(id);
   const patientVoiceTag = c ? selectPatientVoiceTag(c) : null;
   const audit = validateEpisodeScript(cleanScript, { expectedGender: c?.gender || null, expectedTag: patientVoiceTag, engine: member ? memberAI(userId).voice : existing?.engine || "gemini_flash" });
@@ -34025,6 +36250,7 @@ async function runEpisodeRenderJob({ episodeId, engine = "gemini_flash", formats
   });
   const meta = {
     ...detail.meta,
+    audioGuidance: detail.meta.scriptGuidance || null,
     engine,
     status: "ready",
     files: { ...detail.meta.files || {}, ...res.files },
@@ -34040,7 +36266,7 @@ async function runEpisodeRenderJob({ episodeId, engine = "gemini_flash", formats
 }
 function enqueueEpisodeJob(job) {
   const item = {
-    jobId: "job-" + import_node_crypto8.default.randomUUID().slice(0, 8),
+    jobId: "job-" + import_node_crypto9.default.randomUUID().slice(0, 8),
     episodeId: job.episodeId || null,
     sessionId: job.sessionId || null,
     caseFile: job.caseFile || null,
@@ -34225,6 +36451,7 @@ async function processEpisodeQueue() {
           job.status = "cancelled";
           job.message = "Cancelled";
         } else {
+          incident("Episode", "Job failed");
           job.status = "error";
           job.error = e.message || "Job failed";
           job.message = job.error.slice(0, 140);
@@ -34563,6 +36790,7 @@ Stay in character and continue naturally from the GP's next words without re-gre
         });
         ws.on("error", (err) => {
           if (ws !== upstream) return;
+          incident(useVertex ? "Vertex Live" : "Gemini Live", /429/.test(err?.message || "") ? "HTTP 429" : "Connection failed");
           if (hasCompletedSetup && triggerReconnect("network")) return;
           if (!setupReady && resumeHandle) {
             resumeHandle = null;
@@ -34642,7 +36870,7 @@ function startOAuthRelay() {
 var loadedCasesAt = 0;
 function studioBank() {
   const stamp = import_node_fs7.default.statSync(casesDir).mtimeMs;
-  const cases = loadBank(casesDir, customCasesDir);
+  const cases = loadBank(casesDir, customCasesDir, updateSource);
   if (userId) {
     for (const entry of loadBank(shared("cases"))) {
       if (!cases.some((c) => c.file === entry.file)) cases.push({ ...entry, number: cases.length + 1 });
@@ -34682,6 +36910,10 @@ async function start() {
   bank = studioBank();
   if (userId) process.on("message", (message2) => {
     if (message2.reloadCases) bank = studioBank();
+    if (message2.preflight) {
+      const busy = Boolean(activeCall || coachCall || tutorCall || ingestCall || episodeCall || activeEpisodeAbort || comparing || reportJob?.status === "running" || [...assetJobs.values()].some((j) => j.status === "running") || db2.sessions.some((x) => x.stage !== "ended") || episodeQueue.items.some((j) => ["running", "queued"].includes(j.status)));
+      process.send({ preflight: message2.preflight, busy });
+    }
   });
   let trimmedLocked = false;
   for (const row of db2.sessions) {
@@ -34748,7 +36980,7 @@ async function start() {
       }
       raw = Buffer.from(html, "utf8");
     }
-    const etag = '"' + import_node_crypto8.default.createHash("sha256").update(raw).digest("hex").slice(0, 16) + '"';
+    const etag = '"' + import_node_crypto9.default.createHash("sha256").update(raw).digest("hex").slice(0, 16) + '"';
     const gz = raw.length > 1024 ? (0, import_node_zlib.gzipSync)(raw, { level: 6 }) : null;
     staticCache.set(name, { raw, gz, etag, mime: name === "manifest.json" ? MIME[".webmanifest"] : MIME[import_node_path9.default.extname(name)] || "application/octet-stream" });
   }

@@ -972,6 +972,113 @@ $('practiceDetails').onsubmit=async e=>{
   }finally{buttons.forEach(b=>b.disabled=false);}
 };
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&practiceDetailsReady)renderExamDate();});
+let sittingTimer=0;
+function learningButton(text,fn){
+  const btn=node('button',text);
+  btn.type='button';
+  btn.onclick=async()=>{
+    btn.disabled=true;
+    try{warn('');await fn();}catch(e){warn(e.message);}finally{btn.disabled=false;}
+  };
+  return btn;
+}
+function renderLearning(){
+  const data=state.learning,box=$('dailyPractice'),progress=$('readinessBody');
+  box.replaceChildren();progress.replaceChildren();
+  if(!data)return;
+  const today=new Date().toDateString();
+  const completed=new Set(state.history.filter(s=>new Date(s.created).toDateString()===today&&s.hasDoctorTurns).map(s=>s.file));
+  box.append(node('strong','Suggested for today'),node('span',completed.size+' distinct stations practised today'));
+  const picks=data.picks.filter(p=>!completed.has(p.file));
+  for(const pick of picks.slice(0,3)){
+    const c=state.allCatalog.find(c=>c.file===pick.file);
+    if(!c||c.plan?.mock)continue;
+    const btn=learningButton('',async()=>{
+      render(await call('sheet',{file:c.file}));
+      showTab('practice');$('preptimer').focus();call('warm').catch(e=>warn(e.message));
+    });
+    const mod=c.modality==='video'?'Video':'Telephone';
+    btn.append(node('strong','Station '+c.number+' · '+mod),node('span',pick.reason));
+    box.append(btn);
+  }
+  if(!picks.length)box.append(node('p',completed.size?'Today’s suggested stations are done. Review your feedback or continue the Best 100.':'Complete a station and request feedback to build your plan.'));
+  const score=g=>g.n?g.passes+' of '+g.n:'—';
+  const sample=data.analysed;
+  $('readinessTitle').textContent='Readiness · '+(sample?sample+' recent assessments':'Awaiting feedback');
+  progress.append(node('p',sample?'Overall passes: '+score(data.overall)+' · '+data.stations+' distinct stations · '+data.safety+' safety flags':'Generate feedback after a consultation to see your domain trends.'));
+  if(sample){
+    for(const t of data.trends){
+      const row=node('div','');row.className='learning-trend';
+      const meter=document.createElement('progress');
+      meter.max=t.now.n||1;meter.value=t.now.passes;meter.setAttribute('aria-label',t.name+' passes');
+      const comparable=t.now.n>=3&&t.before.n>=3;
+      const delta=comparable?Math.round(100*(t.now.passes/t.now.n-t.before.passes/t.before.n)):0;
+      row.append(node('strong',t.name),meter,node('span',score(t.now)+' passed'+(t.before.n?' · Previously '+score(t.before):'')+(comparable?' · '+(delta>0?'+':'')+delta+' percentage points':'')));
+      progress.append(row);
+    }
+    for(const p of data.patterns)progress.append(node('p',p.label+' · '+p.count+' times in the last 12 assessed attempts'));
+  }
+  progress.append(node('p','AI practice ratings only. The most recent six assessed attempts are compared with the previous six. Repeats and case difficulty can affect results. These figures cannot predict an exam pass.'));
+}
+function renderSitting(){
+  clearInterval(sittingTimer);
+  const run=state.sitting,s=state.current,home=$('mockHome'),bar=$('mockHandoff');
+  home.replaceChildren();bar.replaceChildren();bar.hidden=true;
+  const count=state.allCatalog.filter(c=>c.plan?.mock).length;
+  if(!run&&count!==12){home.append(node('p','Timed mock needs all 12 reserved stations. '+count+' available.'));return;}
+  const launch=async action=>{
+    if(action==='start'&&!confirm('Start a new 12-station mock? Reading starts now. Your earlier attempts stay in History.'))return;
+    if(s?.stage==='brief'&&(!run||s.sittingId!==run.id)&&!confirm('Replace the open practice brief with a mock station?'))return;
+    const next=await call('mockNext',{action,id:run?.id,slot:run?.next,replace:s?.stage==='brief'?s.id:null});
+    render(next);showTab('practice');setMobileLiveTab('call');$('begin').focus();call('warm').catch(e=>warn(e.message));
+  };
+  home.append(node('strong','Timed mock'+(run?' · '+run.done+'/12 complete':'')),
+    node('p','3 minutes to read, then press Begin for 12 minutes. Take a 10-minute break after station 6. Advance when ready. Feedback is optional.'));
+  const places=[home];
+  if(run&&s?.sittingId===run.id){
+    if(s.stage==='ended'){
+      bar.hidden=false;
+      bar.append(node('strong','Mock station '+s.mockSlot+' saved'));
+      if(run.complete)bar.append(learningButton('View sitting summary',()=>{openPlanHome();home.scrollIntoView({block:'center'});}));
+      else places.push(bar);
+    }else if(s.stage==='brief'){
+      bar.hidden=false;bar.append(node('strong','Mock '+s.mockSlot+' of 12 · 3 minutes to read'),node('span','Press Begin when reading ends. The consultation lasts 12 minutes.'));
+    }
+  }
+  if(!run||run.complete)home.append(learningButton(run?'Start another mock':'Start timed mock',()=>launch('start')));
+  else{
+    const waiting=run.breakUntil>Date.now();
+    for(const place of places){
+      const btn=learningButton('Continue to station '+run.next,()=>launch('next'));
+      btn.disabled=waiting;place.append(btn);
+      if(waiting){
+        const skip=learningButton('Skip break',()=>launch('skip'));
+        skip.dataset.skipMock='1';btn.dataset.waitMock='1';place.append(skip);
+      }
+    }
+    if(waiting){
+      const tick=()=>{
+        const left=Math.max(0,Math.ceil((run.breakUntil-Date.now())/1000));
+        for(const btn of document.querySelectorAll('[data-wait-mock]')){
+          btn.textContent=left?'Break · '+fmtMMSS(left):'Continue to station 7';
+          btn.disabled=left>0;
+        }
+        if(!left){clearInterval(sittingTimer);document.querySelectorAll('[data-skip-mock]').forEach(b=>b.hidden=true);}
+      };
+      sittingTimer=setInterval(tick,1000);tick();
+    }
+  }
+  if(run?.done){
+    const review=node('details','');review.open=run.complete;
+    review.append(node('summary','Review this sitting · '+run.overall.n+' graded'));
+    if(run.overall.n)review.append(node('p',run.domains.map(d=>d.name+' '+d.passes+'/'+d.n+' passed').join(' · ')));
+    for(const a of run.slots.filter(Boolean))review.append(learningButton('Slot '+a.slot+(a.safety?' · Safety flag':a.assessed?' · View feedback':' · Review attempt'),async()=>{
+      render(await call('review',{id:a.id}));showTab('practice');
+    }));
+    home.append(review);
+  }
+}
+
 function renderSprintHome(){
   if(!state?.allCatalog)return;
   renderExamDate();
@@ -1210,6 +1317,7 @@ async function openCribSheetModal(file){
       body.append(node('p','No crib sheet generated for this station yet. Complete the station or generate one from Full Case view.'));
       return;
     }
+    if(cs.guidanceNotice)body.append(node('strong',cs.guidanceNotice));
     if(cs.summary)body.append(node('p',cs.summary));
     const addSec=(title,arr)=>{
       if(!Array.isArray(arr)||!arr.length)return;
@@ -1735,6 +1843,7 @@ function renderFullCase(s){
   if(s.cribSheet){
     const cs=s.cribSheet;
     cribWrap.append(node('h4','NICE / CKS 1-Page Examiner Crib Sheet & Model GP Phrasing'));
+    if(cs.guidanceNotice)cribWrap.append(node('strong',cs.guidanceNotice));
     if(cs.headline){const p=node('p',cs.headline);p.style.fontWeight='600';cribWrap.append(p);}
     const addList=(heading,items)=>{
       if(!items?.length)return;
@@ -2015,6 +2124,7 @@ function render(next){
   if($('stationMode'))$('stationMode').value=state.stationMode||'remote';
   renderCatalog();
   renderSprintHome();
+  renderLearning();renderSitting();
   if(!s)document.body.classList.remove('is-live-call');
   if($('navIngest'))$('navIngest').hidden=!window.studio?.isWeb;
   if(s&&s.stage!=='ended')practiceOverview=false;
@@ -2081,7 +2191,7 @@ function render(next){
       $('quickPause').textContent=s.stage==='paused'?'Resume':'Pause';
     }
     if($('quickEnd'))$('quickEnd').hidden=!['live','paused'].includes(s.stage);
-    if($('quickNext'))$('quickNext').hidden=s.stage!=='ended';
+    if($('quickNext'))$('quickNext').hidden=s.stage!=='ended'||!!s.mockSlot;
     if($('brief').dataset.station!==s.id){
       record(s.brief);$('brief').dataset.station=s.id;$('notes').open=true;
       let savedNote='';
@@ -2103,7 +2213,7 @@ function render(next){
     if(s.stage==='brief')document.body.classList.remove('mobile-view-inspector');
     if($('itabCoach'))$('itabCoach').hidden=!window.studio?.isWeb||s.stage==='brief';
     if(s.stage==='brief'&&activeInspectorTab==='coach')setInspectorTab('notes');
-    prepDeadline=s.stage==='brief'?readPrepDeadline(s.id):0;
+    prepDeadline=s.stage==='brief'?(s.mockSlot?(s.readingUntil>Date.now()?s.readingUntil:0):readPrepDeadline(s.id)):0;
     if($('scratchpad'))$('scratchpad').hidden=ended||activeInspectorTab!=='scratchpad';
     if($('coachCard')){
       $('coachCard').hidden=ended||s.stage==='brief'||!window.studio?.isWeb||activeInspectorTab!=='coach';
@@ -2120,13 +2230,15 @@ function render(next){
     if($('briefOptionsDetails'))$('briefOptionsDetails').hidden=s.stage!=='brief';
     if($('briefOptionsSummary'))$('briefOptionsSummary').textContent=`Options · ${$('minutes').value} min · ${$('recordAudio').checked?'Save MP3':'No MP3'} · Switch station`;
     $('stationlength').hidden=s.stage!=='brief';
+    $('minutes').disabled=!!s.mockSlot;
+    if(s.mockSlot)$('minutes').value='12';
     if($('picker'))$('picker').hidden=s.stage!=='brief';
     $('begin').disabled=!readyToBegin;
     $('begin').textContent=s.stage==='paused'?'Resume consultation':'Begin consultation';
     $('begin').classList.toggle('primary',s.stage==='paused'||!!prepDeadline);
     $('random').hidden=s.stage!=='brief';
     if($('preptimer')){
-      $('preptimer').hidden=s.stage!=='brief';
+      $('preptimer').hidden=s.stage!=='brief'||!!s.mockSlot;
       $('preptimer').textContent=prepDeadline?'Stop reading timer':'Start reading · 3 min';
       $('preptimer').classList.toggle('primary',s.stage==='brief'&&!prepDeadline);
     }
@@ -2239,6 +2351,7 @@ function clock(){
     if(rem===0){savePrepDeadline(s.id,0);if($('preptimer')){$('preptimer').textContent='Start reading · 3 min';$('preptimer').classList.remove('primary');}if($('begin'))$('begin').classList.add('primary');playTwoMinChime();}
     return;
   }
+  if(s.mockSlot&&s.stage==='brief'){el.textContent='Reading complete';return;}
   const sec=s.stage==='paused'?Math.ceil(s.remaining/1000)
     :s.stage==='live'?Math.max(0,Math.ceil((s.deadline-Date.now())/1000))
     :s.stage==='ended'?(Number.isFinite(s.remaining)?Math.ceil(s.remaining/1000):Math.max(0,Math.ceil((s.deadline-s.ended)/1000)))

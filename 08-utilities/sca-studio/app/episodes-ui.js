@@ -518,6 +518,15 @@
       left.append(el('span', metaParts.join(' · '), 'meta'));
 
       const right = el('div', '', 'ep-lib-actions');
+      if(ep.guidanceNotice){
+        left.append(el('strong',ep.guidanceNotice));
+        if(ep.caseFile){
+          const renew=el('button','Prepare new script');
+          renew.type='button';
+          renew.onclick=()=>ep.sessionId&&!ep.shared?window.studioEpisodes.openForAttempt(ep.sessionId):window.studioEpisodes.openForCase(ep.caseFile);
+          right.append(renew);
+        }
+      }
       const hasAudio = !!(ep.files?.m4b || ep.files?.mp3);
       if (hasAudio) {
         const play = el('button', 'Play', 'primary');
@@ -611,6 +620,8 @@
       if (!card || !audio) return;
       card.hidden = false;
       $('epPlayTitle').textContent = meta.title || 'Episode';
+      $('epGuidance').textContent=meta.guidanceNotice||'';
+      $('epGuidance').hidden=!meta.guidanceNotice;
       const managed=document.body.dataset.account&&document.body.dataset.account!=='owner';
       $('epPlayMeta').textContent = `${meta.modality || 'telephone'}${managed?'':' · '+(meta.engine || 'gemini_flash')} · ${fmtDuration(meta.durationMs)}${meta.cachedBlocks ? ` · Cache ${meta.cachedBlocks}/${meta.totalBlocks}` : ''}`;
 

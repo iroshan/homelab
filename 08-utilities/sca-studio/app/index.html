@@ -112,6 +112,11 @@
             <button id="browsePlan">View my Best 100</button>
           </section>
         </div>
+        <section class="learning-grid">
+          <div id="dailyPractice" class="panel learning-card"></div>
+          <div id="mockHome" class="panel learning-card"></div>
+          <details class="panel learning-card" id="readiness"><summary id="readinessTitle">Readiness</summary><div id="readinessBody"></div></details>
+        </section>
         <div id="sprintPatterns" class="panel sprint-patterns" hidden>
           <div class="sprint-patterns-head">
             <span class="eyebrow">Recurring feedback patterns · last <span id="sprintPatternsWindow">12</span> stations</span>
@@ -151,6 +156,7 @@
       </section>
       <div id="station" hidden>
         <button type="button" class="back-to-plan" id="backToPlan" hidden>← My practice</button>
+        <div id="mockHandoff" class="panel learning-card" hidden></div>
         <!-- Sticky Command & Timer Bar -->
         <div class="command-bar" id="stationBar">
           <div class="command-top">
@@ -784,6 +790,7 @@
               <button type="button" id="epPlayEditBtn" class="quiet">Edit Script</button>
             </div>
           </div>
+          <p id="epGuidance" role="status" hidden></p>
           <audio id="epPlayer" controls preload="metadata" style="width:100%;margin-top:12px"></audio>
           <div id="audioReport"></div>
           <div id="epPlayDownloads" class="actions" style="margin-top:10px"></div>

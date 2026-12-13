@@ -266,7 +266,45 @@ function deepseekPanel(){
   }
 }
 function adminPage(data){
+  const op=data.operations;
+  const monitoring=card('Service health and releases');
+  monitoring.id='operations';
+  const failures=op.incidents.filter(i=>i.kind==='Job failed'||i.kind==='Unexpected exit');
+  const total=rows=>rows.reduce((s,i)=>s+i.n,0);
+  const alert=el('p',total(failures)+' background failures · '+(total(op.incidents)-total(failures))+' provider errors · current and previous 23 UTC hours');
+  if(failures.length)alert.setAttribute('role','alert');
+  monitoring.append(alert);
+  const date=n=>new Date(n).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'});
+  for(const item of op.incidents){
+    monitoring.append(el('p',item.source+' · '+item.kind+' × '+item.n+' · Last seen '+date(item.last),'meta'));
+  }
+  monitoring.append(el('p','Provider errors include retries. Check the affected service or job before retrying. Counts start with monitoring activation.','meta'));
+  const versions=el('details');
+  versions.append(el('summary','Release history · '+op.releases[0].revision+' active'));
+  for(const r of op.releases)versions.append(el('p',r.revision+' · v'+r.version+' · '+date(r.started),'meta'));
+  monitoring.append(versions,el('p',op.workers+' account workers loaded. Refresh to update these figures.','meta'));
   deepseekPanel();
+  const clinical=card('Clinical guidance review');
+  clinical.id='guidance';
+  const updates=data.clinical.filter(r=>r.change);
+  const due=Date.now()>=Date.parse('2027-01-13T00:00:00Z');
+  clinical.append(el('p','13 Dec 2026 · '+updates.length+' targeted updates · '+(data.clinical.length-updates.length)+' shared stations awaiting review. Automated findings need clinical verification.'),
+    el(due?'strong':'p',due?'Monthly guidance review due. Check for new guidance and recheck unresolved stations.':'Next monthly review due 13 Jan 2027.','meta'));
+  for(const [key,label] of [['reviewed','Change history'],['PRIORITY','Priority'],['UPDATE','Suggested changes'],['UNCERTAIN','Uncertain findings']]){
+    const rows=key==='reviewed'?updates:data.clinical.filter(r=>!r.change&&r.status===key);
+    const fold=el('details');
+    fold.append(el('summary',label+' · '+rows.length));
+    for(const r of rows){
+      const title=el('p','Station '+r.number+' · '+r.file.replace(/\.md$/,'').replaceAll('_',' ')+(r.rank?' · Best 100 #'+r.rank:'')+' · Review '+String(r.id).padStart(4,'0'));
+      fold.append(title);
+      if(r.change){
+        const link=el('a','Guidance');
+        link.href=r.source;link.target='_blank';link.rel='noopener noreferrer';
+        fold.append(el('p',r.change,'meta'),link);
+      }
+    }
+    clinical.append(fold);
+  }
   const inbox=card('Case and audio reports · '+data.reports.length+' open');
   inbox.id='reports';
   for(const report of data.reports)inbox.append(reportRow(report));
