@@ -1,3 +1,10 @@
+#deepseek .ds-grid, #deepseek .ds-results {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px;margin:10px 0}
+#deepseek .ds-check {display:flex;align-items:center;min-height:44px;gap:10px}
+#deepseek .ds-check input {width:20px;min-height:20px;flex:none}
+#deepseek pre {white-space:pre-wrap;overflow-wrap:anywhere}
+#deepseek :is(select,label,form,details,div) {min-width:0;max-width:100%}
+#deepseek summary {cursor:pointer; padding:10px 0}
+#deepseek button {margin:6px 6px 6px 0}
 body.account-page { display:block; min-height:100dvh; height:auto; overflow:auto; padding:0; background:var(--surface); color:var(--text); }
 .account-wrap { width:min(100% - 32px, 940px); margin:auto; padding-bottom:64px; }
 .account-page header, #links, .account-page .buttons, .person { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }

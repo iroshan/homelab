@@ -155,7 +155,113 @@ function reportRow(report){
   }));
   return row;
 }
+async function dsCall(op,args={}){
+  const res=await fetch('/api/studio',{method:'POST',headers:{'Content-Type':'application/json','X-Studio-Account':'owner'},body:JSON.stringify({op,args})});
+  const out=await res.json();
+  if(!res.ok||!out.ok)throw Error(out.error||'Administrator session unavailable.');
+  return out.value;
+}
+function deepseekPanel(){
+  const box=card('DeepSeek and feedback comparison');
+  box.id='deepseek';
+  const panel=el('details'),body=el('div');
+  panel.append(el('summary','Manage DeepSeek or compare a case'),body);
+  box.append(panel);
+  let loaded=false;
+  panel.ontoggle=async()=>{
+    if(!panel.open||loaded)return;
+    loaded=true;
+    body.textContent='Loading…';
+    try{draw(await dsCall('dsInfo'));}catch(e){loaded=false;body.textContent=e.message;}
+  };
+  function draw(info){
+    body.replaceChildren();
+    const c=info.settings;
+    const form=el('form');
+    const status=el('p',info.hasKey?'Key saved · Administrator only':'No key saved · Administrator only','meta');
+    body.append(status,form);
+    const key=field(form,'DeepSeek API key','deepseekKey','password','off');
+    key.required=false;
+    key.placeholder=info.hasKey?'Leave blank to keep existing key':'sk-…';
+    const models={'deepseek-flash':'DeepSeek Flash','deepseek-v4-pro':'DeepSeek V4 Pro'};
+    const model=select(form,'Model',models,c.model);
+    const effort=select(form,'Reasoning',{auto:'Automatic by task',none:'Off',low:'Low',high:'High',max:'Maximum'},c.effort);
+    const fallback=select(form,'On service failure or insufficient balance',{off:'Stop and show error',vertex:'Use Vertex Gemini 3.8 Flash'},c.fallback);
+    form.append(el('p','Automatic uses high for reviews, scripts and cases, low for tutoring and off for quick patient replies and coaching. Clinical feedback requests enable web search. Check guidance independently.','meta'));
+    const check=(target,label,on)=>{
+      const wrap=el('label',label,'ds-check'),n=el('input');
+      n.type='checkbox';n.checked=on;wrap.prepend(n);target.append(wrap);return n;
+    };
+    const features={feedback:'Written feedback',script:'Episode scripts and repairs',forensic:'Forensic analysis and scripts',tutor:'Tutor',coach:'Live coaching hints',patient:'Text role-player',ingest:'Case conversion',assets:'Case optimisation · persona and crib sheet'};
+    const group=el('div','', 'ds-grid');
+    form.append(el('strong','Use DeepSeek for selected tasks'),el('p','Checked tasks override your usual provider. These send the existing prompt, including relevant case, transcript and personal details, to DeepSeek. Use fictional cases only. Live voice and audio synthesis stay unchanged.','meta'),group);
+    const switches=Object.entries(features).map(([id,label])=>[id,check(group,label,c.tasks.includes(id))]);
+    const limits=el('div','','ds-grid');
+    form.append(limits);
+    function cap(k,label){
+      const n=field(limits,label,k,'number','off',c[k]??'');
+      n.required=false;n.step='0.01';n.min=0;n.max=10000;n.placeholder='Unlimited';return n;
+    }
+    const daily=cap('daily','Daily limit (USD)'),monthly=cap('monthly','Monthly limit (USD)');
+    form.append(el('p','Estimated spend resets at UTC boundaries. Zero stops new requests. Blank means unlimited. In-flight calls can exceed limits. Vertex fallback is billed separately.','meta'));
+    const value=n=>n.value===''?null:Number(n.value);
+    submit(form,'Save DeepSeek settings',async()=>{
+      const settings={model:model.value,effort:effort.value,fallback:fallback.value,daily:value(daily),monthly:value(monthly),tasks:switches.filter(([,n])=>n.checked).map(([id])=>id)};
+      const next=await dsCall('dsSave',{key:key.value.trim(),settings});
+      key.value='';draw(next);message('DeepSeek settings saved.');
+    });
+    if(info.hasKey){
+      body.append(button('Check balance',async()=>{
+        const rows=await dsCall('dsBalance');
+        status.textContent='Balance · '+rows.map(r=>r.currency+' '+r.total).join(' · ');
+      }),button('Remove key',async()=>{
+        if(confirm('Remove the DeepSeek key and turn off all DeepSeek tasks?'))draw(await dsCall('dsSave',{settings:c,clear:true}));
+      }));
+    }
+    const stats=el('div');
+    body.append(stats);
+    function meter(data){
+      stats.replaceChildren(el('h3','DeepSeek usage this month'));
+      if(!data.usage.length)stats.append(el('p','No recorded requests.'));
+      for(const r of data.usage)stats.append(el('p',models[r.model]+' · '+r.calls+' calls · '+r.input+' input ('+r.cached+' cached) · '+r.output+' output tokens · estimated $'+r.today.toFixed(4)+' today / $'+r.usd.toFixed(4)+' this month'));
+      if(data.lastFallback)stats.append(el('p','Last Vertex fallback this session · '+data.lastFallback));
+    }
+    meter(info);
+    body.append(el('h3','Compare feedback'),el('p','Runs the same completed case once per selected model using saved settings. This uses provider allowances. No automatic fallback or changes to history.','meta'));
+    if(!info.sessions.length){body.append(el('p','Complete a consultation to compare feedback.'));return;}
+    const pick=select(body,'Completed consultation',Object.fromEntries(info.sessions.map(s=>[s.id,new Date(s.started).toLocaleString('en-GB')+' · '+s.file.replace(/_/g,' ').replace(/\.md$/,'')])),info.sessions[0].id);
+    const choices=el('div','','ds-grid'),results=el('div','','ds-results');
+    body.append(choices);
+    const targets={saved:'Saved feedback',...(info.hasKey?models:{}),...(info.vertex?{vertex:'Vertex Flash'}:{}),...(info.chatgpt?{chatgpt:'ChatGPT plan'}:{})};
+    const options=Object.entries(targets).map(([id,label])=>[id,check(choices,label,id==='saved')]);
+    pick.onchange=()=>results.replaceChildren();
+    body.append(button('Run comparison',async()=>{
+      const selected=options.filter(([,n])=>n.checked);
+      if(selected.length<2)throw Error('Select at least two results to compare.');
+      const id=pick.value;
+      pick.disabled=true;
+      results.replaceChildren();
+      try{
+        for(const [target] of selected){
+          const col=el('section','','card');
+          results.append(col);col.append(el('strong',targets[target]));
+          const line=el('p','Reviewing…','meta');col.append(line);
+          try{
+            const r=await dsCall('dsCompare',{id,target});
+            line.textContent=[r.model,r.elapsed!=null?(r.elapsed/1000).toFixed(1)+' s':'',r.usd!=null?'~$'+r.usd.toFixed(4):target==='chatgpt'?'Plan usage · cost unavailable':'',r.effort?'Effort '+r.effort:'',r.searched===true?'Search detected':r.searched===false?'No search detected':''].filter(Boolean).join(' · ');
+            const f=r.report;
+            if(!f){col.append(el('p',r.invalid?'Failed feedback validation.':'No saved feedback.'));continue;}
+            for(const [label,text] of [['Overall',f.overallBand],['Strength',f.strength],['Opportunity',f.opportunity],['Example',f.example],['Drill',f.drill]])if(text)col.append(el('h4',label),el('p',String(text).replaceAll('_',' ')));
+            const more=el('details');more.append(el('summary','Full assessment'),el('pre',JSON.stringify(f,null,2)));col.append(more);
+          }catch(e){line.textContent=e.message;}
+        }
+        meter(await dsCall('dsInfo'));
+      }finally{pick.disabled=false;}
+    },'primary'),results);
+  }
+}
 function adminPage(data){
+  deepseekPanel();
   const inbox=card('Case and audio reports · '+data.reports.length+' open');
   inbox.id='reports';
   for(const report of data.reports)inbox.append(reportRow(report));

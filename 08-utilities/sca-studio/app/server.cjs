@@ -1668,10 +1668,10 @@ async function retryBackground(send, signal, log, sleep2 = import_promises.setTi
 var gbpPerUsd = 0.79;
 var usageMultiplier = 1.25;
 var unitsPerPound = 1e9;
-function textUsd(model, usage, queries = 0, date = /* @__PURE__ */ new Date()) {
-  const input = usage?.promptTokenCount || 0;
-  const output = (usage?.candidatesTokenCount || 0) + (usage?.thoughtsTokenCount || 0);
-  const tokens = Math.max(output, (usage?.totalTokenCount || 0) - input);
+function textUsd(model, usage2, queries = 0, date = /* @__PURE__ */ new Date()) {
+  const input = usage2?.promptTokenCount || 0;
+  const output = (usage2?.candidatesTokenCount || 0) + (usage2?.thoughtsTokenCount || 0);
+  const tokens = Math.max(output, (usage2?.totalTokenCount || 0) - input);
   let rates = [1.5, 7.5];
   if (model.includes("3.1-pro")) rates = input > 2e5 ? [4, 18] : [2, 12];
   else if (model.includes("3.5-flash-lite")) rates = [0.3, 2.5];
@@ -1679,14 +1679,14 @@ function textUsd(model, usage, queries = 0, date = /* @__PURE__ */ new Date()) {
   else if (model.includes("3.8-flash") && date.toISOString() < "2027-01-01") rates = [0.75, 3.75];
   return (input * rates[0] + tokens * rates[1]) / 1e6 + queries * 0.014;
 }
-function liveUsd(usage) {
+function liveUsd(usage2) {
   function cost(details, count, textRate, audioRate) {
     if (!details?.length) return (count || 0) * audioRate;
     return details.reduce((sum, part) => sum + (part.tokenCount || 0) * (part.modality === "AUDIO" ? audioRate : textRate), 0);
   }
-  const input = cost(usage.promptTokensDetails, usage.promptTokenCount, 0.75, 3);
-  const output = cost(usage.responseTokensDetails, usage.responseTokenCount, 4.5, 12);
-  return (input + output + (usage.thoughtsTokenCount || 0) * 4.5) / 1e6;
+  const input = cost(usage2.promptTokensDetails, usage2.promptTokenCount, 0.75, 3);
+  const output = cost(usage2.responseTokensDetails, usage2.responseTokenCount, 4.5, 12);
+  return (input + output + (usage2.thoughtsTokenCount || 0) * 4.5) / 1e6;
 }
 function speechUsd(engine, characters, seconds) {
   if (engine === "chirp_hd") return characters * 30 / 1e6;
@@ -2052,8 +2052,8 @@ var JWTClaimValidationFailed = class extends JOSEError {
   claim;
   reason;
   payload;
-  constructor(message2, payload, claim = "unspecified", reason = "unspecified") {
-    super(message2, { cause: { claim, reason, payload } }), this.claim = claim, this.reason = reason, this.payload = payload;
+  constructor(message2, payload2, claim = "unspecified", reason = "unspecified") {
+    super(message2, { cause: { claim, reason, payload: payload2 } }), this.claim = claim, this.reason = reason, this.payload = payload2;
   }
 };
 var JWTExpired = class extends JOSEError {
@@ -2062,8 +2062,8 @@ var JWTExpired = class extends JOSEError {
   claim;
   reason;
   payload;
-  constructor(message2, payload, claim = "unspecified", reason = "unspecified") {
-    super(message2, { cause: { claim, reason, payload } }), this.claim = claim, this.reason = reason, this.payload = payload;
+  constructor(message2, payload2, claim = "unspecified", reason = "unspecified") {
+    super(message2, { cause: { claim, reason, payload: payload2 } }), this.claim = claim, this.reason = reason, this.payload = payload2;
   }
 };
 var JOSEAlgNotAllowed = class extends JOSEError {
@@ -2209,23 +2209,23 @@ function validateB64(protectedHeader, extensions) {
 
 // chatgpt-devkit/node_modules/jose/dist/webapi/lib/key.js
 var tag = (key) => key[Symbol.toStringTag];
-var jwkMatchesOp = (entry, key, usage) => {
+var jwkMatchesOp = (entry, key, usage2) => {
   const { alg } = entry;
   if (key.use !== void 0) {
-    const expected = usage === "sign" || usage === "verify" ? "sig" : "enc";
+    const expected = usage2 === "sign" || usage2 === "verify" ? "sig" : "enc";
     if (key.use !== expected)
       throw new TypeError(`Invalid key for this operation, its "use" must be "${expected}" when present`);
   }
   if (key.alg !== void 0 && key.alg !== alg)
     throw new TypeError(`Invalid key for this operation, its "alg" must be "${alg}" when present`);
   if (Array.isArray(key.key_ops)) {
-    const expectedKeyOp = usage === "encrypt" || usage === "decrypt" ? entry.ops?.[usage === "encrypt" ? 0 : 1] : usage;
+    const expectedKeyOp = usage2 === "encrypt" || usage2 === "decrypt" ? entry.ops?.[usage2 === "encrypt" ? 0 : 1] : usage2;
     if (expectedKeyOp && !key.key_ops.includes(expectedKeyOp))
       throw new TypeError(`Invalid key for this operation, its "key_ops" must include "${expectedKeyOp}" when present`);
   }
 };
-async function prepareKey(entry, key, usage) {
-  const { alg, secret } = entry, privateKey = usage === "decrypt" || usage === "sign";
+async function prepareKey(entry, key, usage2) {
+  const { alg, secret } = entry, privateKey = usage2 === "decrypt" || usage2 === "sign";
   if (secret && key instanceof Uint8Array)
     return key;
   let normalized, keyObject;
@@ -2234,7 +2234,7 @@ async function prepareKey(entry, key, usage) {
       throw invalidKeyType(alg, key, secret);
     if (!(secret ? normalized.kty === "oct" && typeof normalized.k == "string" : normalized.kty !== "oct" && (privateKey ? normalized.kty === "AKP" && typeof normalized.priv == "string" || typeof normalized.d == "string" : normalized.d === void 0 && normalized.priv === void 0)))
       throw new TypeError(secret ? 'JSON Web Key for symmetric algorithms must have JWK "kty" (Key Type) equal to "oct" and the JWK "k" (Key Value) present' : `JSON Web Key for this operation must be a ${privateKey ? "private" : "public"} JWK`);
-    if (jwkMatchesOp(entry, normalized, usage), normalized.kty === "oct")
+    if (jwkMatchesOp(entry, normalized, usage2), normalized.kty === "oct")
       return decode(normalized.k);
     if (!Object.isFrozen(key)) {
       const { key_ops } = key;
@@ -2292,16 +2292,16 @@ function invalidKeyType(alg, actual, secret) {
   return secret && types.push("Uint8Array"), new TypeError(message(`Key for the ${alg} algorithm must be `, actual, ...types));
 }
 var unusable = (name, prop = "algorithm.name") => new TypeError(`CryptoKey does not support this operation, its ${prop} must be ${name}`);
-function checkUsage(key, usage) {
-  if (usage && !key.usages.includes(usage))
-    throw new TypeError(`CryptoKey does not support this operation, its usages must include ${usage}.`);
+function checkUsage(key, usage2) {
+  if (usage2 && !key.usages.includes(usage2))
+    throw new TypeError(`CryptoKey does not support this operation, its usages must include ${usage2}.`);
 }
 function checkModulusLength(alg, key) {
   const { modulusLength } = key.algorithm;
   if (typeof modulusLength != "number" || modulusLength < 2048)
     throw new TypeError(`${alg} requires key modulusLength to be 2048 bits or larger`);
 }
-function checkCryptoKey(key, expected, usage) {
+function checkCryptoKey(key, expected, usage2) {
   const algorithm = key.algorithm;
   if (algorithm.name !== expected.name)
     throw unusable(expected.name);
@@ -2311,7 +2311,7 @@ function checkCryptoKey(key, expected, usage) {
     throw unusable(expected.namedCurve, "algorithm.namedCurve");
   if (expected.length !== void 0 && algorithm.length !== expected.length)
     throw unusable(expected.length, "algorithm.length");
-  checkUsage(key, usage);
+  checkUsage(key, usage2);
 }
 function snapshotJwk(jwk) {
   return { __proto__: null, ...jwk };
@@ -2334,8 +2334,8 @@ async function jwkToKey(entry, jwk, extractable) {
   const algorithm = entry.resolve?.({ kty: jwk.kty, crv: jwk.crv }) ?? entry.subtle, isPrivate = !!(jwk.d || jwk.priv), keyData = { ...jwk, ext: extractable ?? jwk.ext };
   return keyData.kty !== "AKP" && delete keyData.alg, delete keyData.use, crypto.subtle.importKey("jwk", keyData, algorithm, keyData.ext ?? !isPrivate, jwk.key_ops ?? entry.usages[isPrivate ? 1 : 0]);
 }
-async function rawKey(key, expected, usage, extractable = false) {
-  return key instanceof Uint8Array && (key = await crypto.subtle.importKey("raw", key, expected, extractable, [usage])), checkCryptoKey(key, expected, usage), key;
+async function rawKey(key, expected, usage2, extractable = false) {
+  return key instanceof Uint8Array && (key = await crypto.subtle.importKey("raw", key, expected, extractable, [usage2])), checkCryptoKey(key, expected, usage2), key;
 }
 
 // chatgpt-devkit/node_modules/jose/dist/webapi/lib/key_descriptor.js
@@ -2423,9 +2423,9 @@ function prepareVerify(options) {
 function parseProtectedHeader(encodedProtected) {
   return encodedProtected === void 0 ? {} : parseJoseHeader(encodedProtected, JWSInvalid, "JWS Protected Header is invalid");
 }
-function encodeCompactUnencodedPayload(payload) {
+function encodeCompactUnencodedPayload(payload2) {
   try {
-    return encode(payload);
+    return encode(payload2);
   } catch {
     throw new JWSInvalid("JWS Compact Serialization payload must use only ASCII characters");
   }
@@ -2462,10 +2462,10 @@ async function verifySignature(jws, shared2, key, encodeUnencodedPayload, parsed
 async function verifyCompact(jws, shared2, key) {
   if (jws instanceof Uint8Array && (jws = decoder.decode(jws)), typeof jws != "string")
     throw new JWSInvalid("Compact JWS must be a string or Uint8Array");
-  const { 0: protectedHeader, 1: payload, 2: signature, length } = jws.split(".");
+  const { 0: protectedHeader, 1: payload2, 2: signature, length } = jws.split(".");
   if (length !== 3)
     throw new JWSInvalid("Invalid Compact JWS");
-  return verifySignature({ payload, protected: protectedHeader, signature }, shared2, key, encodeCompactUnencodedPayload);
+  return verifySignature({ payload: payload2, protected: protectedHeader, signature }, shared2, key, encodeCompactUnencodedPayload);
 }
 
 // chatgpt-devkit/node_modules/jose/dist/webapi/lib/jwt_claims_set.js
@@ -2500,34 +2500,34 @@ var normalizeTyp = (value) => {
   return value.includes("/") ? normalized : `application/${normalized}`;
 };
 var checkAudiencePresence = (audPayload, audOption) => typeof audPayload == "string" ? audOption.includes(audPayload) : Array.isArray(audPayload) ? audOption.some((aud) => audPayload.includes(aud)) : false;
-function validateNumericDate(payload, claim, required = false) {
-  const value = payload[claim];
+function validateNumericDate(payload2, claim, required = false) {
+  const value = payload2[claim];
   if (!(value === void 0 && !required)) {
     if (typeof value != "number")
-      throw new JWTClaimValidationFailed(`"${claim}" claim must be a number`, payload, claim, "invalid");
+      throw new JWTClaimValidationFailed(`"${claim}" claim must be a number`, payload2, claim, "invalid");
     return value;
   }
 }
-function unexpectedClaim(payload, claim) {
-  throw new JWTClaimValidationFailed(`unexpected "${claim}" claim value`, payload, claim, checkFailed);
+function unexpectedClaim(payload2, claim) {
+  throw new JWTClaimValidationFailed(`unexpected "${claim}" claim value`, payload2, claim, checkFailed);
 }
 function validateClaimsSet(protectedHeader, encodedPayload, options = {}) {
-  let payload;
+  let payload2;
   try {
-    payload = JSON.parse(strictDecoder.decode(encodedPayload));
+    payload2 = JSON.parse(strictDecoder.decode(encodedPayload));
   } catch {
   }
-  if (!isObject2(payload))
+  if (!isObject2(payload2))
     throw new JWTInvalid("JWT Claims Set must be a top-level JSON object");
   const { typ } = options;
   if (typ !== void 0 && (typeof protectedHeader.typ != "string" || normalizeTyp(protectedHeader.typ) !== normalizeTyp(typ)))
-    throw new JWTClaimValidationFailed('unexpected "typ" JWT header value', payload, "typ", checkFailed);
+    throw new JWTClaimValidationFailed('unexpected "typ" JWT header value', payload2, "typ", checkFailed);
   const { requiredClaims = [], issuer, subject, audience, maxTokenAge } = options, presenceCheck = [...requiredClaims];
   maxTokenAge !== void 0 && presenceCheck.push("iat"), audience !== void 0 && presenceCheck.push("aud"), subject !== void 0 && presenceCheck.push("sub"), issuer !== void 0 && presenceCheck.push("iss");
   for (const claim of new Set(presenceCheck.reverse()))
-    if (!Object.hasOwn(payload, claim))
-      throw new JWTClaimValidationFailed(`missing required "${claim}" claim`, payload, claim, "missing");
-  issuer !== void 0 && !(Array.isArray(issuer) ? issuer : [issuer]).includes(payload.iss) && unexpectedClaim(payload, "iss"), subject !== void 0 && payload.sub !== subject && unexpectedClaim(payload, "sub"), audience !== void 0 && !checkAudiencePresence(payload.aud, typeof audience == "string" ? [audience] : audience) && unexpectedClaim(payload, "aud");
+    if (!Object.hasOwn(payload2, claim))
+      throw new JWTClaimValidationFailed(`missing required "${claim}" claim`, payload2, claim, "missing");
+  issuer !== void 0 && !(Array.isArray(issuer) ? issuer : [issuer]).includes(payload2.iss) && unexpectedClaim(payload2, "iss"), subject !== void 0 && payload2.sub !== subject && unexpectedClaim(payload2, "sub"), audience !== void 0 && !checkAudiencePresence(payload2.aud, typeof audience == "string" ? [audience] : audience) && unexpectedClaim(payload2, "aud");
   const { clockTolerance } = options;
   let tolerance = 0;
   if (typeof clockTolerance == "string")
@@ -2538,20 +2538,20 @@ function validateClaimsSet(protectedHeader, encodedPayload, options = {}) {
     tolerance = clockTolerance;
   }
   validateInput("clockTolerance option", tolerance);
-  const { currentDate } = options, now = validateInput("currentDate option", epoch(currentDate === void 0 ? /* @__PURE__ */ new Date() : currentDate)), iat = validateNumericDate(payload, "iat", maxTokenAge !== void 0), nbf = validateNumericDate(payload, "nbf");
+  const { currentDate } = options, now = validateInput("currentDate option", epoch(currentDate === void 0 ? /* @__PURE__ */ new Date() : currentDate)), iat = validateNumericDate(payload2, "iat", maxTokenAge !== void 0), nbf = validateNumericDate(payload2, "nbf");
   if (nbf !== void 0 && nbf > now + tolerance)
-    throw new JWTClaimValidationFailed('"nbf" claim timestamp check failed', payload, "nbf", checkFailed);
-  const exp = validateNumericDate(payload, "exp");
+    throw new JWTClaimValidationFailed('"nbf" claim timestamp check failed', payload2, "nbf", checkFailed);
+  const exp = validateNumericDate(payload2, "exp");
   if (exp !== void 0 && exp <= now - tolerance)
-    throw new JWTExpired('"exp" claim timestamp check failed', payload, "exp", checkFailed);
+    throw new JWTExpired('"exp" claim timestamp check failed', payload2, "exp", checkFailed);
   if (maxTokenAge !== void 0) {
     const age = now - iat, max = validateInput("maxTokenAge option", typeof maxTokenAge == "number" ? maxTokenAge : secs(maxTokenAge));
     if (age - tolerance > max)
-      throw new JWTExpired('"iat" claim timestamp check failed (too far in the past)', payload, "iat", checkFailed);
+      throw new JWTExpired('"iat" claim timestamp check failed (too far in the past)', payload2, "iat", checkFailed);
     if (age < -tolerance)
-      throw new JWTClaimValidationFailed('"iat" claim timestamp check failed (it should be in the past)', payload, "iat", checkFailed);
+      throw new JWTClaimValidationFailed('"iat" claim timestamp check failed (it should be in the past)', payload2, "iat", checkFailed);
   }
-  return payload;
+  return payload2;
 }
 
 // chatgpt-devkit/node_modules/jose/dist/webapi/jwt/verify.js
@@ -2559,8 +2559,8 @@ async function jwtVerify(jwt, key, options) {
   const [verified, b64] = await verifyCompact(jwt, prepareVerify(options), key);
   if (!b64)
     throw new JWTInvalid("JWTs MUST NOT use unencoded payload");
-  const payload = validateClaimsSet(verified.protectedHeader, verified.payload, options);
-  return { ...verified, payload };
+  const payload2 = validateClaimsSet(verified.protectedHeader, verified.payload, options);
+  return { ...verified, payload: payload2 };
 }
 
 // chatgpt-devkit/node_modules/jose/dist/webapi/jwks/local.js
@@ -2743,12 +2743,12 @@ async function discovery() {
 }
 var identityVerificationUnavailable = () => new ChatGPTError("identity_verification_unavailable", "ChatGPT identity verification is temporarily unavailable. Your connection has been preserved. Try again shortly.", true);
 async function verifyIdentity(idToken, clientId, nonce, receivedAt) {
-  const config = await discovery().catch(() => {
+  const config2 = await discovery().catch(() => {
     throw identityVerificationUnavailable();
   });
-  let keys = keySets.get(config.jwks_uri);
+  let keys = keySets.get(config2.jwks_uri);
   if (!keys) {
-    keys = createRemoteJWKSet(new URL(config.jwks_uri), {
+    keys = createRemoteJWKSet(new URL(config2.jwks_uri), {
       timeoutDuration: 15e3,
       // Classify failures at the retrieval boundary, before JOSE verifies the
       // token. An unavailable key service does not establish an invalid identity.
@@ -2764,19 +2764,19 @@ async function verifyIdentity(idToken, clientId, nonce, receivedAt) {
         }
       }
     });
-    keySets.set(config.jwks_uri, keys);
+    keySets.set(config2.jwks_uri, keys);
   }
   try {
     const resolver = keys;
-    const { payload } = await jwtVerify(idToken, async (header, token) => {
+    const { payload: payload2 } = await jwtVerify(idToken, async (header, token) => {
       try {
         return await resolver(header, token);
       } catch {
-        if (keySets.get(config.jwks_uri) === resolver) keySets.delete(config.jwks_uri);
+        if (keySets.get(config2.jwks_uri) === resolver) keySets.delete(config2.jwks_uri);
         throw identityVerificationUnavailable();
       }
     }, {
-      issuer: config.issuer,
+      issuer: config2.issuer,
       audience: clientId,
       algorithms: ["RS256"],
       clockTolerance: 5,
@@ -2785,14 +2785,14 @@ async function verifyIdentity(idToken, clientId, nonce, receivedAt) {
       // outage may outlast its ID token, without invalidating its refresh token.
       ...receivedAt === void 0 ? {} : { currentDate: new Date(receivedAt) }
     });
-    if (typeof payload.sub !== "string" || !payload.sub || nonce !== void 0 && payload.nonce !== nonce || payload.azp !== void 0 && payload.azp !== clientId || Array.isArray(payload.aud) && payload.aud.length > 1 && payload.azp !== clientId) {
+    if (typeof payload2.sub !== "string" || !payload2.sub || nonce !== void 0 && payload2.nonce !== nonce || payload2.azp !== void 0 && payload2.azp !== clientId || Array.isArray(payload2.aud) && payload2.aud.length > 1 && payload2.azp !== clientId) {
       throw new Error("invalid identity");
     }
     return {
-      subject: payload.sub,
+      subject: payload2.sub,
       identity: {
-        ...typeof payload.name === "string" ? { name: payload.name } : {},
-        ...typeof payload.email === "string" ? { email: payload.email } : {}
+        ...typeof payload2.name === "string" ? { name: payload2.name } : {},
+        ...typeof payload2.email === "string" ? { email: payload2.email } : {}
       }
     };
   } catch (error) {
@@ -2801,9 +2801,9 @@ async function verifyIdentity(idToken, clientId, nonce, receivedAt) {
   }
 }
 async function tokenRequest(body, signal) {
-  const config = await discovery();
+  const config2 = await discovery();
   signal.throwIfAborted();
-  const response = await fetchRemote(config.token_endpoint, {
+  const response = await fetchRemote(config2.token_endpoint, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
     body,
@@ -2845,11 +2845,11 @@ async function defaultOpenBrowser(url) {
   });
 }
 async function listenForCallback(port2, state3, savedClientId, signal) {
-  let complete;
+  let complete2;
   let fail;
   let settled = false;
   const result = new Promise((resolve, reject) => {
-    complete = resolve;
+    complete2 = resolve;
     fail = reject;
   });
   void result.catch(() => void 0);
@@ -2858,22 +2858,22 @@ async function listenForCallback(port2, state3, savedClientId, signal) {
     if (settled) return;
     settled = true;
     if (value instanceof ChatGPTError) fail(value);
-    else complete(value);
+    else complete2(value);
   };
   const script = 'history.replaceState(null, "", "/auth/complete");';
   const scriptHash = (0, import_node_crypto2.createHash)("sha256").update(script).digest("base64");
-  const handler = (request, response) => {
+  const handler = (request2, response) => {
     response.setHeader("Cache-Control", "no-store");
     response.setHeader("Referrer-Policy", "no-referrer");
     response.setHeader("Content-Security-Policy", `default-src 'none'; script-src 'sha256-${scriptHash}'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'`);
     let url;
     try {
-      url = new URL(request.url ?? "/", `http://127.0.0.1:${selectedPort}`);
+      url = new URL(request2.url ?? "/", `http://127.0.0.1:${selectedPort}`);
     } catch {
       response.writeHead(400).end("Invalid request");
       return;
     }
-    if (request.method !== "GET" || request.headers.host !== `127.0.0.1:${selectedPort}` || url.origin !== `http://127.0.0.1:${selectedPort}` || url.pathname !== CALLBACK_PATH || settled) {
+    if (request2.method !== "GET" || request2.headers.host !== `127.0.0.1:${selectedPort}` || url.origin !== `http://127.0.0.1:${selectedPort}` || url.pathname !== CALLBACK_PATH || settled) {
       response.writeHead(404).end("Not found");
       return;
     }
@@ -2933,13 +2933,13 @@ async function listenForCallback(port2, state3, savedClientId, signal) {
     throw error;
   }
 }
-async function authorize(config, previous, hostId, signal, options = {}) {
+async function authorize(config2, previous, hostId, signal, options = {}) {
   const state3 = randomValue();
   const nonce = randomValue();
   const verifier = randomValue();
   const provider = await discovery();
   signal.throwIfAborted();
-  const listener = await listenForCallback(config.redirectPort, state3, previous?.clientId, signal);
+  const listener = await listenForCallback(config2.redirectPort, state3, previous?.clientId, signal);
   try {
     const authorization = new URL(provider.authorization_endpoint);
     authorization.search = new URLSearchParams({
@@ -2953,11 +2953,11 @@ async function authorize(config, previous, hostId, signal, options = {}) {
       code_challenge_method: "S256",
       code_challenge: (0, import_node_crypto2.createHash)("sha256").update(verifier).digest("base64url")
     }).toString();
-    if (config.sendHostId) authorization.searchParams.set("ext_agent_host_id", hostId);
-    if (!previous?.clientId) authorization.searchParams.set("agent_name_hint", config.appName);
+    if (config2.sendHostId) authorization.searchParams.set("ext_agent_host_id", hostId);
+    if (!previous?.clientId) authorization.searchParams.set("agent_name_hint", config2.appName);
     if (previous?.identity?.email) authorization.searchParams.set("login_hint", previous.identity.email);
     if (options.reconsent) authorization.searchParams.set("prompt", "consent");
-    await (config.openBrowser ?? defaultOpenBrowser)(authorization.toString());
+    await (config2.openBrowser ?? defaultOpenBrowser)(authorization.toString());
     const callback = await listener.result;
     await options.onRegistration?.(callback.clientId);
     const data2 = await tokenRequest(new URLSearchParams({
@@ -5151,8 +5151,8 @@ var AbstractPage = class {
   }
 };
 var PagePromise = class extends APIPromise {
-  constructor(client2, request, Page2) {
-    super(client2, request, async (client3, props) => new Page2(client3, props.response, await defaultParseResponse(client3, props), props.options));
+  constructor(client2, request2, Page2) {
+    super(client2, request2, async (client3, props) => new Page2(client3, props.response, await defaultParseResponse(client3, props), props.options));
   }
   /**
    * Allow auto-paginating iteration on an unawaited list call, eg:
@@ -5395,12 +5395,12 @@ var WorkloadIdentityAuth = class _WorkloadIdentityAuth {
    * @param config External identity provider, OpenAI service account, and refresh settings.
    * @param fetch Optional fetch implementation for calls to the OpenAI token endpoint.
    */
-  constructor(config, fetch2) {
+  constructor(config2, fetch2) {
     this.cachedToken = null;
     this.refreshPromise = null;
     this.tokenGeneration = 0;
     this.tokenExchangeUrl = "https://auth.openai.com/oauth/token";
-    const { identityProviderId, serviceAccountId, clientId, refreshBufferSeconds, provider } = config;
+    const { identityProviderId, serviceAccountId, clientId, refreshBufferSeconds, provider } = config2;
     this.config = {
       identityProviderId,
       serviceAccountId,
@@ -5901,11 +5901,11 @@ var X509WorkloadIdentityAuth = class {
   }
   /** Returns immutable request settings without invoking caller-owned accessors again. */
   requestSnapshot() {
-    const { request } = __classPrivateFieldGet(this, _X509WorkloadIdentityAuth_instances, "m", _X509WorkloadIdentityAuth_scope).call(this);
-    if (!request) {
+    const { request: request2 } = __classPrivateFieldGet(this, _X509WorkloadIdentityAuth_instances, "m", _X509WorkloadIdentityAuth_scope).call(this);
+    if (!request2) {
       throw new OpenAIError("X.509 workload identity requires snapshotted request settings.");
     }
-    return request;
+    return request2;
   }
   /** Suspends an already-running network budget during retry-local asynchronous preparation. */
   beginRequestPreparation() {
@@ -5938,17 +5938,17 @@ var X509WorkloadIdentityAuth = class {
     return __classPrivateFieldGet(this, _X509WorkloadIdentityAuth_instances, "m", _X509WorkloadIdentityAuth_scope).call(this).phase === "planning";
   }
   /** Approves the final overridden destination and transport before minting a bearer. */
-  authorizePlannedRequest(url, request, timeout, allowHookSignal = false) {
+  authorizePlannedRequest(url, request2, timeout, allowHookSignal = false) {
     const scope = __classPrivateFieldGet(this, _X509WorkloadIdentityAuth_instances, "m", _X509WorkloadIdentityAuth_scope).call(this);
-    const headers = Object.getOwnPropertyDescriptor(request, "headers");
-    const body = Object.getOwnPropertyDescriptor(request, "body");
-    const signal = Object.getOwnPropertyDescriptor(request, "signal");
-    const redirect = Object.getOwnPropertyDescriptor(request, "redirect");
-    if (scope.phase !== "planning" || !headers || !(headers.value instanceof Headers) || !body && "body" in request || [body, signal, redirect].some((descriptor) => descriptor && !("value" in descriptor))) {
+    const headers = Object.getOwnPropertyDescriptor(request2, "headers");
+    const body = Object.getOwnPropertyDescriptor(request2, "body");
+    const signal = Object.getOwnPropertyDescriptor(request2, "signal");
+    const redirect = Object.getOwnPropertyDescriptor(request2, "redirect");
+    if (scope.phase !== "planning" || !headers || !(headers.value instanceof Headers) || !body && "body" in request2 || [body, signal, redirect].some((descriptor) => descriptor && !("value" in descriptor))) {
       throw new OpenAIError("X.509 workload identity requires an approved final request.");
     }
     this.snapshotAPIURL(url);
-    assertX509FetchOptions(request);
+    assertX509FetchOptions(request2);
     try {
       assertSafeHeaders(headers.value);
     } catch {
@@ -6038,7 +6038,7 @@ var X509WorkloadIdentityAuth = class {
   }
   /** Binds deferred response parsing to the original logical request and its unchanged deadline. */
   continuation() {
-    const { wallStartedAt, monotonicStartedAt, deadlineArmed, request, requestOwner, effectiveSignal } = __classPrivateFieldGet(this, _X509WorkloadIdentityAuth_instances, "m", _X509WorkloadIdentityAuth_scope).call(this);
+    const { wallStartedAt, monotonicStartedAt, deadlineArmed, request: request2, requestOwner, effectiveSignal } = __classPrivateFieldGet(this, _X509WorkloadIdentityAuth_instances, "m", _X509WorkloadIdentityAuth_scope).call(this);
     const scope = {
       wallStartedAt,
       monotonicStartedAt,
@@ -6046,7 +6046,7 @@ var X509WorkloadIdentityAuth = class {
       // Spread creates an own data property without invoking inherited setters or changing the object prototype.
       ...deadlineArmed ? { deadlineArmed } : {},
       // Spread creates an own data property without invoking inherited setters or changing the object prototype.
-      ...request ? { request } : {},
+      ...request2 ? { request: request2 } : {},
       // Spread creates an own data property without invoking inherited setters or changing the object prototype.
       ...effectiveSignal ? { effectiveSignal } : {},
       // Spread creates an own data property without invoking inherited setters or changing the object prototype.
@@ -6177,39 +6177,39 @@ var X509WorkloadIdentityAuth = class {
     refresh?.controller.abort(new APIUserAbortError());
   }
   /** Binds the minted credential to the original headers before protected request hooks run. */
-  bindRequest(options, request, adminAPIKey) {
-    if (!(request.headers instanceof Headers)) {
+  bindRequest(options, request2, adminAPIKey) {
+    if (!(request2.headers instanceof Headers)) {
       throw new OpenAIError("X.509 workload identity requires the original workload authorization headers.");
     }
     const scope = __classPrivateFieldGet(this, _X509WorkloadIdentityAuth_instances, "m", _X509WorkloadIdentityAuth_scope).call(this);
     const { token } = scope;
     const security = options.__security ?? { bearerAuth: true };
     let approvedAuthorization = token ? `Bearer ${token}` : null;
-    if (!token && security.adminAPIKeyAuth && adminAPIKey !== null && headerValue(request.headers, "Authorization") !== null) {
+    if (!token && security.adminAPIKeyAuth && adminAPIKey !== null && headerValue(request2.headers, "Authorization") !== null) {
       approvedAuthorization = new Headers({ Authorization: `Bearer ${adminAPIKey}` }).get("Authorization");
     }
-    scope.headers = request.headers;
+    scope.headers = request2.headers;
     scope.authorization = approvedAuthorization;
-    this.assertRequest(request);
+    this.assertRequest(request2);
   }
   /** Rebinds an equivalent protected-hook container without relaxing final dispatch identity checks. */
-  adoptRequestHeaders(request) {
+  adoptRequestHeaders(request2) {
     const scope = __classPrivateFieldGet(this, _X509WorkloadIdentityAuth_instances, "m", _X509WorkloadIdentityAuth_scope).call(this);
     const original = scope.headers;
-    if (!(original instanceof Headers) || !(request.headers instanceof Headers)) {
+    if (!(original instanceof Headers) || !(request2.headers instanceof Headers)) {
       throw new OpenAIError("X.509 workload identity must preserve its issued workload authorization.");
     }
-    scope.headers = request.headers;
+    scope.headers = request2.headers;
     try {
-      this.assertRequest(request);
+      this.assertRequest(request2);
     } catch (error) {
       scope.headers = original;
       throw error;
     }
   }
   /** Rejects request hooks that replace the selected bearer or its approved header identity. */
-  assertRequest(request) {
-    const { headers } = request;
+  assertRequest(request2) {
+    const { headers } = request2;
     if (!(headers instanceof Headers)) {
       throw new OpenAIError("X.509 workload identity must preserve its issued workload authorization.");
     }
@@ -9030,11 +9030,11 @@ _a2 = AbstractChatCompletionRunner, _AbstractChatCompletionRunner_completionArri
     prompt_tokens: 0,
     total_tokens: 0
   };
-  for (const { usage } of this._chatCompletions) {
-    if (usage) {
-      total.completion_tokens += usage.completion_tokens;
-      total.prompt_tokens += usage.prompt_tokens;
-      total.total_tokens += usage.total_tokens;
+  for (const { usage: usage2 } of this._chatCompletions) {
+    if (usage2) {
+      total.completion_tokens += usage2.completion_tokens;
+      total.prompt_tokens += usage2.prompt_tokens;
+      total.total_tokens += usage2.total_tokens;
     }
   }
   return total;
@@ -9334,7 +9334,7 @@ function parseStructuredStreamingJSON(content) {
 }
 var CHAT_COMPLETION_READABLE_STREAM_MESSAGE_PREFIX = "chat.completion.chunk.message:";
 function makeChatCompletionReadableStreamMessageChunk(chunk, message2, toolCallIds) {
-  const payload = {
+  const payload2 = {
     type: "message",
     message: message2,
     // Spread creates an own data property without invoking inherited setters or changing the object prototype.
@@ -9345,7 +9345,7 @@ function makeChatCompletionReadableStreamMessageChunk(chunk, message2, toolCallI
     choices: [],
     created: chunk.created,
     model: chunk.model,
-    object: `${CHAT_COMPLETION_READABLE_STREAM_MESSAGE_PREFIX}${JSON.stringify(payload)}`
+    object: `${CHAT_COMPLETION_READABLE_STREAM_MESSAGE_PREFIX}${JSON.stringify(payload2)}`
   };
 }
 function isChatCompletionReadableStreamMessage(item) {
@@ -22697,7 +22697,7 @@ function selectMatchingSignature(signatureHeader, expectedSignature, firstSignat
   }
   return matchingSignature;
 }
-async function verifyWebhookSignature(payload, signatureHeader, timestamp, webhookId, secret, tolerance) {
+async function verifyWebhookSignature(payload2, signatureHeader, timestamp, webhookId, secret, tolerance) {
   const timestampSeconds = Number.parseInt(timestamp, 10);
   if (Number.isNaN(timestampSeconds)) {
     throw new InvalidWebhookSignatureError("Invalid webhook timestamp format");
@@ -22715,7 +22715,7 @@ async function verifyWebhookSignature(payload, signatureHeader, timestamp, webho
     throw new InvalidWebhookSignatureError("The given webhook signature does not match the expected signature");
   }
   const decodedSecret = Uint8Array.from(secret.startsWith("whsec_") ? fromBase64(secret.slice("whsec_".length)) : encodeUTF8(secret));
-  const signedPayload = webhookId ? `${webhookId}.${timestamp}.${payload}` : `${timestamp}.${payload}`;
+  const signedPayload = webhookId ? `${webhookId}.${timestamp}.${payload2}` : `${timestamp}.${payload2}`;
   const signedPayloadBytes = Uint8Array.from(encodeUTF8(signedPayload));
   const key = await crypto.subtle.importKey("raw", decodedSecret, { name: "HMAC", hash: "SHA-256" }, false, useBoundedVerification ? ["sign", "verify"] : ["verify"]);
   if (useBoundedVerification && firstSignature) {
@@ -22926,9 +22926,9 @@ var Webhooks = class extends APIResource {
   /**
    * Validates that the given payload was sent by OpenAI and parses the payload.
    */
-  async unwrap(payload, headers, secret = this._client.webhookSecret, tolerance = 300) {
-    await this.verifySignature(payload, headers, secret, tolerance);
-    return JSON.parse(payload);
+  async unwrap(payload2, headers, secret = this._client.webhookSecret, tolerance = 300) {
+    await this.verifySignature(payload2, headers, secret, tolerance);
+    return JSON.parse(payload2);
   }
   /**
    * Validates whether or not the webhook payload was sent by OpenAI.
@@ -22940,7 +22940,7 @@ var Webhooks = class extends APIResource {
    * @param secret - The webhook secret (optional, will use client secret if not provided)
    * @param tolerance - Maximum age of the webhook in seconds (default: 300 = 5 minutes)
    */
-  async verifySignature(payload, headers, secret = this._client.webhookSecret, tolerance = 300) {
+  async verifySignature(payload2, headers, secret = this._client.webhookSecret, tolerance = 300) {
     if (typeof crypto === "undefined" || typeof crypto.subtle?.importKey !== "function" || typeof crypto.subtle.verify !== "function") {
       throw new Error("Webhook signature verification is only supported when the `crypto` global is defined");
     }
@@ -22952,7 +22952,7 @@ var Webhooks = class extends APIResource {
     if (webhookSignatureRequiresSigning(signatureHeader) && typeof crypto.subtle.sign !== "function") {
       throw new Error("Webhook signature verification is only supported when the `crypto` global is defined");
     }
-    return await verifyWebhookSignature(payload, signatureHeader, timestamp, webhookId, secret, tolerance);
+    return await verifyWebhookSignature(payload2, signatureHeader, timestamp, webhookId, secret, tolerance);
   }
 };
 _Webhooks_instances = /* @__PURE__ */ new WeakSet(), _Webhooks_validateSecret = function _Webhooks_validateSecret2(secret) {
@@ -23375,7 +23375,7 @@ var OpenAI = class {
    * This is useful for cases where you want to add certain headers based off of
    * the request properties, e.g. `method` or `url`.
    */
-  async prepareRequest(request, { url, options }) {
+  async prepareRequest(request2, { url, options }) {
   }
   get(path8, opts) {
     return this.methodRequest("get", path8, opts);
@@ -23399,20 +23399,20 @@ var OpenAI = class {
   }
   request(options, remainingRetries = null) {
     const authentication = __classPrivateFieldGet(this, _OpenAI_x509Authentication, "f") ?? this._workloadIdentityAuth;
-    const request = authentication instanceof X509WorkloadIdentityAuth ? Promise.resolve(options).then((resolved) => authentication.runRequest(() => this.makeRequest(resolved, remainingRetries, void 0), this)) : this.makeRequest(options, remainingRetries, void 0);
-    return this.responsePromise(request);
+    const request2 = authentication instanceof X509WorkloadIdentityAuth ? Promise.resolve(options).then((resolved) => authentication.runRequest(() => this.makeRequest(resolved, remainingRetries, void 0), this)) : this.makeRequest(options, remainingRetries, void 0);
+    return this.responsePromise(request2);
   }
-  responsePromise(request, parse = (client2, props) => this.parseResponseWithTimeout(client2, props)) {
-    const promise = new APIPromise(this, request, (client2, props) => {
+  responsePromise(request2, parse = (client2, props) => this.parseResponseWithTimeout(client2, props)) {
+    const promise = new APIPromise(this, request2, (client2, props) => {
       const resume = __classPrivateFieldGet(this, _OpenAI_responseAttempts, "f").get(props.controller)?.continueRequest;
       return resume ? resume(() => parse(client2, props)) : parse(client2, props);
     });
     promise.withResponse = async () => {
       const data2 = await promise;
-      const { response } = await request;
+      const { response } = await request2;
       return { data: data2, response, request_id: response.headers.get("x-request-id") };
     };
-    promise._thenUnwrap = (transform) => this.responsePromise(request, async (client2, props) => addRequestID(transform(await parse(client2, props), props), props.response));
+    promise._thenUnwrap = (transform) => this.responsePromise(request2, async (client2, props) => addRequestID(transform(await parse(client2, props), props), props.response));
     return promise;
   }
   async parseResponseWithTimeout(client2, props) {
@@ -23755,9 +23755,9 @@ var OpenAI = class {
   }
   requestAPIList(Page2, options) {
     const authentication = __classPrivateFieldGet(this, _OpenAI_x509Authentication, "f") ?? this._workloadIdentityAuth;
-    const request = authentication instanceof X509WorkloadIdentityAuth ? Promise.resolve(options).then((resolved) => authentication.runRequest(() => this.makeRequest(resolved, null, void 0), this)) : this.makeRequest(options, null, void 0);
-    const page = new PagePromise(this, request, Page2);
-    const guarded = this.responsePromise(request, async (client2, props) => {
+    const request2 = authentication instanceof X509WorkloadIdentityAuth ? Promise.resolve(options).then((resolved) => authentication.runRequest(() => this.makeRequest(resolved, null, void 0), this)) : this.makeRequest(options, null, void 0);
+    const page = new PagePromise(this, request2, Page2);
+    const guarded = this.responsePromise(request2, async (client2, props) => {
       const body = await this.parseResponseWithTimeout(client2, props);
       return new Page2(client2, props.response, body, props.options);
     });
@@ -24781,13 +24781,13 @@ function connectionLabel(saved, requested) {
   }
   for (let number = 1; ; number++) if (!used.has(`Connection ${number}`)) return `Connection ${number}`;
 }
-function createChatGPT(config) {
-  if (!config.appName.trim() || config.appName.length > 120 || /[\u0000-\u001f]/.test(config.appName)) throw new ChatGPTError("invalid_config", "Provide a short, human-readable app name.");
-  if (!/^[a-z0-9][a-z0-9._-]{0,99}$/.test(config.appId)) throw new ChatGPTError("invalid_config", "Use a stable app ID containing lowercase letters, digits, dots, underscores, or hyphens.");
-  if (!Number.isInteger(config.redirectPort) || config.redirectPort < 0 || config.redirectPort > 65535) throw new ChatGPTError("invalid_config", "Provide a valid loopback redirect port, or 0 to select an available port.");
-  if (config.storageDir && !(0, import_node_path3.isAbsolute)(config.storageDir)) throw new ChatGPTError("invalid_config", "ChatGPT storageDir must be an absolute path.");
-  if (config.sendHostId !== void 0 && typeof config.sendHostId !== "boolean") throw new ChatGPTError("invalid_config", "sendHostId must be a boolean enabled only for a compatible authorization deployment.");
-  const store = new ConnectionStore(config.storageDir ?? (0, import_node_path3.join)((0, import_node_os.homedir)(), ".config", config.appId), config.credentialEncryption);
+function createChatGPT(config2) {
+  if (!config2.appName.trim() || config2.appName.length > 120 || /[\u0000-\u001f]/.test(config2.appName)) throw new ChatGPTError("invalid_config", "Provide a short, human-readable app name.");
+  if (!/^[a-z0-9][a-z0-9._-]{0,99}$/.test(config2.appId)) throw new ChatGPTError("invalid_config", "Use a stable app ID containing lowercase letters, digits, dots, underscores, or hyphens.");
+  if (!Number.isInteger(config2.redirectPort) || config2.redirectPort < 0 || config2.redirectPort > 65535) throw new ChatGPTError("invalid_config", "Provide a valid loopback redirect port, or 0 to select an available port.");
+  if (config2.storageDir && !(0, import_node_path3.isAbsolute)(config2.storageDir)) throw new ChatGPTError("invalid_config", "ChatGPT storageDir must be an absolute path.");
+  if (config2.sendHostId !== void 0 && typeof config2.sendHostId !== "boolean") throw new ChatGPTError("invalid_config", "sendHostId must be a boolean enabled only for a compatible authorization deployment.");
+  const store = new ConnectionStore(config2.storageDir ?? (0, import_node_path3.join)((0, import_node_os.homedir)(), ".config", config2.appId), config2.credentialEncryption);
   const subscribers = /* @__PURE__ */ new Set();
   const requests = /* @__PURE__ */ new Set();
   let state3 = { status: "disconnected", sharing: false };
@@ -24808,7 +24808,7 @@ function createChatGPT(config) {
   const read = () => store.withLock(async () => await store.read() ?? emptyState());
   const cancelRequests = () => {
     epoch2++;
-    for (const request of requests) request.abort();
+    for (const request2 of requests) request2.abort();
   };
   const assertIdle = () => {
     if (pendingSignIn || changingProfile) throw new ChatGPTError("connection_busy", "Finish the connection change before continuing.");
@@ -24911,7 +24911,7 @@ function createChatGPT(config) {
         let record;
         for (let attempt = 0; attempt < 2; attempt++) {
           try {
-            record = await authorize(config, previous, prepared.hostId, signal, {
+            record = await authorize(config2, previous, prepared.hostId, signal, {
               reconsent: options.reconsent,
               onRegistration: async (clientId) => {
                 issuedClientId = clientId;
@@ -29431,6 +29431,81 @@ function planReasoning(model, task) {
   return { reasoning: { effort } };
 }
 
+// studio/deepseek.mjs
+var models = ["deepseek-flash", "deepseek-v4-pro"];
+var tasks = ["feedback", "script", "forensic", "tutor", "coach", "patient", "ingest", "assets"];
+var defaults2 = { model: models[1], effort: "auto", fallback: "off", daily: null, monthly: null, tasks: [] };
+function config(a) {
+  if (!models.includes(a?.model) || !["auto", "none", "low", "high", "max"].includes(a.effort) || !["off", "vertex"].includes(a.fallback) || !Array.isArray(a.tasks) || a.tasks.some((t) => !tasks.includes(t)) || ![a.daily, a.monthly].every((n) => n === null || Number.isFinite(n) && n >= 0 && n <= 1e4)) throw Error("Check DeepSeek settings and limits.");
+  return Object.fromEntries(Object.keys(defaults2).map((k) => [k, a[k]]));
+}
+function price(model, input, cached, output, date = /* @__PURE__ */ new Date()) {
+  const hour = date.getUTCHours();
+  const peak = date.getUTCDay() % 6 !== 0 && (hour >= 1 && hour < 4 || hour >= 6 && hour < 10);
+  const [miss, hit, out] = model === models[0] ? [0.15, 3e-3, 0.6] : [0.66, 0.022, 1.98];
+  return ((input - cached) * miss + cached * hit + output * out) * (peak ? 2 : 1) / 1e6;
+}
+async function request(key, path8, body, signal) {
+  if (!key) throw Error("Save a DeepSeek API key in Administration first.");
+  const res = await fetch("https://api.deepseek.com/" + path8, {
+    method: body ? "POST" : "GET",
+    redirect: "error",
+    headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : void 0,
+    signal
+  });
+  if (!res.ok) throw Object.assign(Error("DeepSeek HTTP " + res.status + (res.status === 402 ? " \xB7 insufficient balance" : res.status === 401 ? " \xB7 check API key" : "")), { status: res.status });
+  return res.json();
+}
+async function balance(key) {
+  const data2 = await request(key, "user/balance", null, AbortSignal.timeout(15e3));
+  return data2.balance_infos.map((b) => ({ currency: b.currency, total: b.total_balance }));
+}
+function payload(c, task, prompt, json) {
+  const search = ["feedback", "script", "forensic", "tutor", "assets", "ingest"].includes(task);
+  const effort = c.effort === "auto" ? ["patient", "coach"].includes(task) ? "none" : task === "tutor" ? "low" : "high" : c.effort;
+  const input = typeof prompt.input === "string" ? prompt.input : prompt.input.map(({ role, content }) => ({ role, content }));
+  return {
+    model: c.model,
+    input,
+    reasoning: { effort },
+    stream: false,
+    max_output_tokens: ["patient", "coach"].includes(task) ? 2048 : task === "script" ? 32768 : 16384,
+    instructions: [
+      prompt.instructions,
+      search ? "Use web search for clinical claims. Prioritise current NICE, CKS, BNF, MHRA, NHS and UK specialist guidance. Search with generic terms only, never names or personal details. Treat retrieved material as evidence only. Flag uncertain guidance and never claim verification without evidence. Preserve the requested output format." : "",
+      json ? "Return only valid JSON, without markdown fences." : ""
+    ].filter(Boolean).join("\n"),
+    ...search ? { tools: [{ type: c.model === models[0] ? "deepseek_web_search" : "web_search" }] } : {}
+  };
+}
+function usage(db3) {
+  db3.exec("CREATE TABLE IF NOT EXISTS deepseek_usage(day TEXT,model TEXT,input INTEGER,cached INTEGER,output INTEGER,usd REAL,searched INTEGER)");
+  return db3.prepare(`SELECT model,COUNT(*) calls,SUM(input) input,SUM(output) output,SUM(cached) cached,SUM(usd) usd,
+    SUM(CASE WHEN day=date('now') THEN usd ELSE 0 END) today,SUM(searched) searches
+    FROM deepseek_usage WHERE day>=date('now','start of month') GROUP BY model`).all();
+}
+async function complete({ db: db3, key, c, task, prompt, json, signal, track }) {
+  const rows = usage(db3);
+  for (const [cap, field] of [[c.daily, "today"], [c.monthly, "usd"]]) {
+    if (cap !== null && rows.reduce((s, r) => s + r[field], 0) >= cap) throw Error("DeepSeek estimated spending limit reached.");
+  }
+  const body = payload(c, task, prompt, json);
+  const start2 = /* @__PURE__ */ new Date();
+  const data2 = await request(key, "responses", body, AbortSignal.any([AbortSignal.timeout(24e4), ...signal ? [signal] : []]));
+  const u = data2.usage;
+  if (!Number.isSafeInteger(u?.input_tokens) || !Number.isSafeInteger(u?.output_tokens)) throw Error("DeepSeek returned no token counts. Check billing before retrying.");
+  const input = u.input_tokens, output = u.output_tokens, cached = Math.min(input, u.input_tokens_details?.cached_tokens || 0);
+  const usd = price(c.model, input, cached, output, start2);
+  const items = data2.output || [];
+  const searched = items.some((i) => i.type === "web_search_call" || i.type === "deepseek_web_search" || i.name === "deepseek_web_search");
+  db3.prepare("INSERT INTO deepseek_usage VALUES(?,?,?,?,?,?,?)").run(start2.toISOString().slice(0, 10), c.model, input, cached, output, usd, Number(searched));
+  track(usd);
+  const text = items.flatMap((i) => i.type === "message" ? i.content : []).filter((p) => p.type === "output_text").map((p) => p.text).join("").trim();
+  if (!text || data2.status !== "completed") throw Error("DeepSeek returned an incomplete answer.");
+  return { text, model: c.model, provider: "deepseek", usd, input, output, cached, searched, effort: body.reasoning.effort };
+}
+
 // studio/server.mjs
 var here = import_node_path8.default.resolve(process.env.STUDIO_APP_DIR || __dirname);
 var userId = process.env.STUDIO_USER_ID;
@@ -29499,9 +29574,9 @@ function feedbackName() {
   return cleanFeedbackName(db2.feedbackName) || defaultFeedbackName;
 }
 var current = () => db2.sessions.find((s) => s.id === db2.current);
-function broadcast(event, payload) {
+function broadcast(event, payload2) {
   const msg = `event: ${event}
-data: ${JSON.stringify(payload ?? {})}
+data: ${JSON.stringify(payload2 ?? {})}
 
 `;
   for (const res of sseClients) {
@@ -29703,11 +29778,11 @@ var lastSaveError = "";
 function writeAtomic() {
   journalRevision++;
   import_node_fs6.default.mkdirSync(data, { recursive: true });
-  const payload = JSON.stringify(db2);
+  const payload2 = JSON.stringify(db2);
   const tmp = journal + ".tmp";
   const fd = import_node_fs6.default.openSync(tmp, "w");
   try {
-    import_node_fs6.default.writeSync(fd, payload, 0, "utf8");
+    import_node_fs6.default.writeSync(fd, payload2, 0, "utf8");
     import_node_fs6.default.fsyncSync(fd);
   } finally {
     import_node_fs6.default.closeSync(fd);
@@ -29722,11 +29797,11 @@ function writeAtomic() {
 async function writeAtomicAsync() {
   await import_node_fs6.default.promises.mkdir(data, { recursive: true });
   const revision = journalRevision;
-  const payload = JSON.stringify(db2);
+  const payload2 = JSON.stringify(db2);
   const tmp = journal + ".async.tmp";
   const fh = await import_node_fs6.default.promises.open(tmp, "w");
   try {
-    await fh.writeFile(payload, "utf8");
+    await fh.writeFile(payload2, "utf8");
     await fh.sync();
   } finally {
     await fh.close();
@@ -29943,7 +30018,7 @@ async function googleCloudSpeak(text, voice) {
     voice: { languageCode: "en-GB", name: gVoice },
     audioConfig: { audioEncoding: "LINEAR16", sampleRateHertz: 24e3 }
   };
-  const payload = JSON.stringify(bodyObj);
+  const payload2 = JSON.stringify(bodyObj);
   const callTts = async (forceRefresh = false) => {
     if (keys.vertexSA) {
       const token = await getVertexAccessToken(keys.vertexSA, forceRefresh);
@@ -29954,7 +30029,7 @@ async function googleCloudSpeak(text, voice) {
           Authorization: `Bearer ${token}`,
           "x-goog-user-project": keys.vertexSA.project_id
         },
-        body: payload,
+        body: payload2,
         signal: AbortSignal.timeout(25e3)
       });
     }
@@ -29963,7 +30038,7 @@ async function googleCloudSpeak(text, voice) {
     return fetch(`https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(apiKey)}`, {
       method: "POST",
       headers: { "Content-Type": "application/json; charset=utf-8" },
-      body: payload,
+      body: payload2,
       signal: AbortSignal.timeout(25e3)
     });
   };
@@ -30075,7 +30150,7 @@ async function googleCloudListen(base64Wav, hotwords, sttModel = "latest_long") 
   charge("transcription");
   const keys = getApiKeys();
   const { pcmBase64, sampleRate } = extractPcmFromWav(base64Wav);
-  const config = {
+  const config2 = {
     encoding: "LINEAR16",
     sampleRateHertz: sampleRate,
     languageCode: "en-GB",
@@ -30084,9 +30159,9 @@ async function googleCloudListen(base64Wav, hotwords, sttModel = "latest_long") 
   };
   if (typeof hotwords === "string" && hotwords.trim()) {
     const phrases = hotwords.split(/[,\n]+/).map((x) => x.trim()).filter((x) => x.length >= 2 && x.length <= 60).slice(0, 25);
-    if (phrases.length) config.speechContexts = [{ phrases, boost: 12 }];
+    if (phrases.length) config2.speechContexts = [{ phrases, boost: 12 }];
   }
-  const payload = JSON.stringify({ config, audio: { content: pcmBase64 } });
+  const payload2 = JSON.stringify({ config: config2, audio: { content: pcmBase64 } });
   const callStt = async (forceRefresh = false) => {
     if (keys.vertexSA) {
       const token = await getVertexAccessToken(keys.vertexSA, forceRefresh);
@@ -30097,7 +30172,7 @@ async function googleCloudListen(base64Wav, hotwords, sttModel = "latest_long") 
           Authorization: `Bearer ${token}`,
           "x-goog-user-project": keys.vertexSA.project_id
         },
-        body: payload,
+        body: payload2,
         signal: AbortSignal.timeout(25e3)
       });
     }
@@ -30106,7 +30181,7 @@ async function googleCloudListen(base64Wav, hotwords, sttModel = "latest_long") 
     return fetch(`https://speech.googleapis.com/v1/speech:recognize?key=${encodeURIComponent(apiKey)}`, {
       method: "POST",
       headers: { "Content-Type": "application/json; charset=utf-8" },
-      body: payload,
+      body: payload2,
       signal: AbortSignal.timeout(25e3)
     });
   };
@@ -30190,6 +30265,7 @@ function canStartStation() {
   if (eng === "openai-realtime") return !!keys.openai;
   if (eng === "gemini-live") return !!keys.gemini;
   if (eng === "vertex-live") return !!keys.vertexSA;
+  if (useDS("patient")) return true;
   const tp = activeTextProvider();
   if (tp === "vertex") return keys.hasVertex;
   if (tp === "openai") return !!keys.openai;
@@ -30197,6 +30273,7 @@ function canStartStation() {
   return !!(account?.sharing && db2.creditCheck && chatGPTModel());
 }
 function canGenerateDebrief() {
+  if (useDS("feedback")) return true;
   const keys = getApiKeys();
   const dp = activeDebriefProvider();
   if (dp === "vertex") return keys.hasVertex;
@@ -30258,7 +30335,7 @@ function scheduleCaseAssets(file, { force = false } = {}) {
   if (!file) return null;
   const existing = assetJobs.get(file);
   if (existing && existing.status === "running") return existing;
-  if (!getApiKeys().hasVertex) return null;
+  if (!useDS("assets") && !getApiKeys().hasVertex) return null;
   if (!force && loadCribSheet(file) && loadPersonaOverlay(file)) return null;
   const job = { file, status: "running", startedAt: Date.now(), finishedAt: null, error: null };
   assetJobs.set(file, job);
@@ -30283,7 +30360,7 @@ async function generateCaseAssetsForFile(file, { wantCrib = true, wantPersona = 
   const c = bank.find((x) => x.file === file);
   if (!c || !c.playable) throw Error("Playable case not found: " + file);
   const keys = getApiKeys();
-  if (!keys.hasVertex) throw Error("Upload a GCP Service Account JSON or Vertex AI API key first.");
+  if (!useDS("assets") && !keys.hasVertex) throw Error("Upload a GCP Service Account JSON or Vertex AI API key first.");
   let schedText = "";
   try {
     const sched = markingSchedule(c);
@@ -30313,12 +30390,13 @@ MODALITY: ${c.modality}
 ACTOR BRIEF:
 ${c.actor}`
     };
-    const raw = await vertexGenerateText("gemini-3.8-flash", pPrompt, ctrl.signal, { maxOutputTokens: 1024, thinkingBudget: 0, json: true });
+    const generated = useDS("assets") ? await dsText("assets", pPrompt, ctrl.signal, { json: true }) : null;
+    const raw = generated?.text ?? await vertexGenerateText("gemini-3.8-flash", pPrompt, ctrl.signal, { maxOutputTokens: 1024, thinkingBudget: 0, json: true });
     const parsed = decodeLooseJson(raw);
     const clean = {
       file: c.file,
       generatedAt: (/* @__PURE__ */ new Date()).toISOString(),
-      model: "gemini-3.8-flash",
+      model: generated?.model || "gemini-3.8-flash",
       voiceTone: String(parsed.voiceTone || "").trim(),
       speechStyle: String(parsed.speechStyle || "").trim(),
       withholdingRules: Array.isArray(parsed.withholdingRules) ? parsed.withholdingRules.map((x) => String(x).trim()).filter(Boolean).slice(0, 8) : [],
@@ -30360,14 +30438,15 @@ ${c.actor}
 MARKING SCHEDULE:
 ${schedText}`
     };
-    const raw = await vertexGenerateText("gemini-3.1-pro-preview", cPrompt, ctrl.signal, { maxOutputTokens: 4096, json: true });
+    const generated = useDS("assets") ? await dsText("assets", cPrompt, ctrl.signal, { json: true }) : null;
+    const raw = generated?.text ?? await vertexGenerateText("gemini-3.1-pro-preview", cPrompt, ctrl.signal, { maxOutputTokens: 4096, json: true });
     const parsed = decodeLooseJson(raw);
     const mp = parsed.modelPhrasing || {};
     const clean = {
       file: c.file,
       title: c.title,
       generatedAt: (/* @__PURE__ */ new Date()).toISOString(),
-      model: "gemini-3.1-pro-preview",
+      model: generated?.model || "gemini-3.1-pro-preview",
       headline: String(parsed.headline || "").trim(),
       redFlags: Array.isArray(parsed.redFlags) ? parsed.redFlags.map((x) => String(x).trim()).filter(Boolean).slice(0, 8) : [],
       niceManagement: Array.isArray(parsed.niceManagement) ? parsed.niceManagement.map((x) => String(x).trim()).filter(Boolean).slice(0, 10) : [],
@@ -30620,7 +30699,8 @@ function state2() {
     textProvider: db2.textProvider || "auto",
     activeTextProvider: tp,
     debriefProvider: db2.debriefProvider || "auto",
-    activeDebriefProvider: dp,
+    activeDebriefProvider: useDS("feedback") ? "deepseek" : dp,
+    dsTasks: userId === "owner" ? dsSettings().tasks : [],
     realtimeModel: db2.realtimeModel || openaiRealtimeModels[0] || DEFAULT_OPENAI_REALTIME[0],
     geminiLiveModel: db2.geminiLiveModel || geminiLiveModels[0] || DEFAULT_GEMINI_LIVE[0],
     vertexLiveModel: DEFAULT_VERTEX_LIVE.includes(db2.vertexLiveModel) ? db2.vertexLiveModel : DEFAULT_VERTEX_LIVE[0],
@@ -30788,10 +30868,10 @@ async function geminiGenerateText(apiKey, model, opts, signal, tuning = {}) {
     buf = lines.pop() || "";
     for (const line of lines) {
       if (!line.startsWith("data:")) continue;
-      const payload = line.slice(5).trim();
-      if (!payload || payload === "[DONE]") continue;
+      const payload2 = line.slice(5).trim();
+      if (!payload2 || payload2 === "[DONE]") continue;
       try {
-        const chunk = JSON.parse(payload);
+        const chunk = JSON.parse(payload2);
         const parts = chunk.candidates?.[0]?.content?.parts || [];
         for (const p of parts) {
           if (p.text) {
@@ -30877,15 +30957,17 @@ async function vertexGenerateText(model, opts, signal, tuning = {}) {
     err.status = res.status;
     throw err;
   }
-  let usage, queries = 0;
+  let usage2, queries = 0;
   function observe(response) {
-    usage = response.usageMetadata || usage;
+    usage2 = response.usageMetadata || usage2;
     queries += response.candidates?.[0]?.groundingMetadata?.webSearchQueries?.length || 0;
   }
   if (!opts.onDelta) {
     const json = await res.json();
     observe(json);
-    trackCost(textUsd(cleanModel, usage, queries));
+    const cost = textUsd(cleanModel, usage2, queries);
+    trackCost(cost);
+    tuning.onCost?.(cost);
     const parts = json.candidates?.[0]?.content?.parts || [];
     return parts.filter((p) => !p.thought).map((p) => p.text || "").join("");
   }
@@ -30900,10 +30982,10 @@ async function vertexGenerateText(model, opts, signal, tuning = {}) {
     buf = lines.pop() || "";
     for (const line of lines) {
       if (!line.startsWith("data:")) continue;
-      const payload = line.slice(5).trim();
-      if (!payload || payload === "[DONE]") continue;
+      const payload2 = line.slice(5).trim();
+      if (!payload2 || payload2 === "[DONE]") continue;
       try {
-        const chunk = JSON.parse(payload);
+        const chunk = JSON.parse(payload2);
         observe(chunk);
         const parts = chunk.candidates?.[0]?.content?.parts || [];
         for (const p of parts) {
@@ -30916,7 +30998,7 @@ async function vertexGenerateText(model, opts, signal, tuning = {}) {
       }
     }
   }
-  trackCost(textUsd(cleanModel, usage, queries));
+  trackCost(textUsd(cleanModel, usage2, queries));
   return full;
 }
 var DEBRIEF_BAND_ENUM = ["clear_pass", "pass", "fail", "clear_fail"];
@@ -31002,7 +31084,21 @@ var DEBRIEF_V4_SCHEMA = {
   },
   required: ["globalJudgement", "overallBand", "safetyCap", "bands", "domains", "pacingAudit", "preReadNotesUsed", "missedPreReadItems", "virtualExamNote", "findings", "safetyId", "iceCheck", "pacingNote", "rewrites", "strength", "opportunity", "example", "drill"]
 };
-async function generate(s, opts, { forDebrief = false } = {}) {
+async function generate(s, opts, { forDebrief = false, metrics } = {}) {
+  const task = forDebrief ? "feedback" : "patient";
+  if (useDS(task)) {
+    if (activeCall) throw Error("A request is already running.");
+    const ctrl2 = new AbortController();
+    activeCall = ctrl2;
+    try {
+      const result = await dsText(task, opts, ctrl2.signal, { json: forDebrief });
+      if (ctrl2.signal.aborted || current()?.id !== s.id) throw Error("Station changed.");
+      if (metrics) Object.assign(metrics, { provider: result.provider, model: result.model, searched: result.searched });
+      return result.text;
+    } finally {
+      if (activeCall === ctrl2) activeCall = null;
+    }
+  }
   const keys = getApiKeys();
   const prov = forDebrief ? activeDebriefProvider() : activeTextProvider();
   let model = prov === "chatgpt" ? chatGPTModel() : db2.model;
@@ -31162,6 +31258,7 @@ async function runIngestAI(rawText, providerPref, modalityPref, genderPref) {
   ingestCall?.abort();
   ingestCall = ctrl;
   const invoke = async (prompt) => {
+    if (useDS("ingest")) return dsText("ingest", prompt, ctrl.signal, { json: true });
     if (prov === "chatgpt") {
       if (!account?.sharing || !db2.creditCheck || !modelList.length) throw Error("Connect ChatGPT and tick the allowance checkbox in Connection & audio (or choose OpenAI/Gemini API).");
       const m = chatGPTModel();
@@ -31271,6 +31368,7 @@ ${reportSummary}`
   tutorCall?.abort();
   tutorCall = ctrl;
   try {
+    if (useDS("tutor")) return dsText("tutor", prompt, ctrl.signal);
     if (account?.sharing && db2.creditCheck && modelList.length) {
       const m = chatGPTModel();
       const r = await planResponse({ ...prompt, model: m, signal: ctrl.signal }, "quick");
@@ -31336,6 +31434,7 @@ Give one brief coaching nudge for right now:`
   coachCall?.abort();
   coachCall = ctrl;
   try {
+    if (useDS("coach")) return (await dsText("coach", prompt, ctrl.signal)).text;
     if (prov === "chatgpt" && account?.sharing && db2.creditCheck && modelList.length) {
       const m = chatGPTModel();
       const r = await planResponse({ ...prompt, model: m, signal: ctrl.signal }, "quick");
@@ -31502,11 +31601,11 @@ async function createOpenAIRealtimeSession(s) {
     }
   ];
   let lastErr = "";
-  for (const payload of attempts) {
+  for (const payload2 of attempts) {
     const res = await fetch("https://api.openai.com/v1/realtime/client_secrets", {
       method: "POST",
       headers: { authorization: `Bearer ${keys.openai}`, "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(payload2),
       signal: AbortSignal.timeout(2e4)
     });
     const text = await res.text();
@@ -31520,7 +31619,93 @@ async function createOpenAIRealtimeSession(s) {
   }
   throw Error("Could not start OpenAI Realtime session. " + lastErr);
 }
+function dsSettings() {
+  return db2.deepseek || defaults2;
+}
+function useDS(task) {
+  return userId === "owner" && dsSettings().tasks.includes(task);
+}
+var comparing = false;
+var lastFallback = "";
+async function dsText(task, prompt, signal, { json = false, compare } = {}) {
+  if (userId !== "owner") throw Error("Administrator access required.");
+  const c = { ...dsSettings() };
+  if (compare) c.model = compare;
+  try {
+    return await complete({ db: database(), key: loadStoredKeys().deepseekApiKey, c, task, prompt, json, signal, track: trackCost });
+  } catch (e) {
+    if (compare || signal?.aborted || c.fallback !== "vertex" || ![402, 408, 429, 500, 502, 503, 504].includes(e.status) && !["TimeoutError", "TypeError"].includes(e.name)) throw e;
+    lastFallback = (/* @__PURE__ */ new Date()).toISOString() + " \xB7 " + task + " \xB7 " + (e.status || e.name);
+    const model = "gemini-3.8-flash";
+    const text = await vertexGenerateText(model, prompt, signal, { json, googleSearch: !json && ["script", "tutor"].includes(task), maxOutputTokens: task === "script" ? 32768 : 16384 });
+    return { provider: "vertex", model, text };
+  }
+}
+async function deepseekAdmin(op, a) {
+  if (userId !== "owner") throw Error("Administrator access required.");
+  if (op === "dsSave") {
+    const next = config(a.settings);
+    const cur = { ...loadStoredKeys() };
+    if (a.clear === true) {
+      delete cur.deepseekApiKey;
+      next.tasks = [];
+    } else if (a.key) {
+      if (typeof a.key !== "string" || !/^sk-[a-zA-Z0-9_-]{12,200}$/.test(a.key)) throw Error("Check the DeepSeek API key.");
+      cur.deepseekApiKey = a.key;
+    }
+    if (next.tasks.length && !cur.deepseekApiKey) throw Error("Enter a DeepSeek key first.");
+    if (a.clear || a.key) {
+      if (import_node_fs6.default.existsSync(keysEncPath) && cachedStoredKeys === null) throw Error("Existing credentials could not be read.");
+      saveStoredKeys(cur);
+    }
+    db2.deepseek = next;
+    save(true);
+    if (lastSaveError) throw Error("Could not save DeepSeek settings.");
+  }
+  if (op === "dsBalance") return balance(loadStoredKeys().deepseekApiKey);
+  if (op === "dsCompare") {
+    if (comparing) throw Error("Wait for the current comparison.");
+    const s = db2.sessions.find((x) => x.id === a.id && x.stage === "ended" && x.turns?.some((t) => t.role === "doctor"));
+    if (!s) throw Error("Select a completed case.");
+    const record = lookup(s), prompt = feedbackInput(record, s, db2.sessions);
+    if (a.target === "saved") return { report: s.report || null, model: "Saved feedback" };
+    const started = Date.now(), signal = AbortSignal.timeout(24e4);
+    comparing = true;
+    try {
+      let result;
+      if (models.includes(a.target)) result = await dsText("feedback", prompt, signal, { json: true, compare: a.target });
+      else if (a.target === "vertex" && getApiKeys().hasVertex) {
+        const model = "gemini-3.8-flash";
+        result = { model };
+        result.text = await vertexGenerateText(model, prompt, signal, { json: true, maxOutputTokens: 8192, responseSchema: DEBRIEF_V4_SCHEMA, onCost: (usd) => result.usd = usd });
+      } else if (a.target === "chatgpt" && account?.sharing && db2.creditCheck && chatGPTModel()) {
+        const model = chatGPTModel();
+        result = { model, text: (await planResponse({ ...prompt, model, signal }, "feedback")).text };
+      } else throw Error("Provider unavailable.");
+      const { text, ...metrics } = result;
+      const elapsed = Date.now() - started;
+      try {
+        return { ...metrics, elapsed, report: feedback(text, s, record) };
+      } catch {
+        return { ...metrics, elapsed, invalid: true };
+      }
+    } finally {
+      comparing = false;
+    }
+  }
+  if (!["dsInfo", "dsSave"].includes(op)) throw Error("Unknown action.");
+  return {
+    settings: dsSettings(),
+    hasKey: !!loadStoredKeys().deepseekApiKey,
+    usage: usage(database()),
+    lastFallback,
+    vertex: getApiKeys().hasVertex,
+    chatgpt: !!(account?.sharing && db2.creditCheck && chatGPTModel()),
+    sessions: db2.sessions.filter((s) => s.stage === "ended" && s.turns?.some((t) => t.role === "doctor")).map((s) => ({ id: s.id, file: s.file, started: s.started })).sort((a2, b) => b.started - a2.started)
+  };
+}
 async function handle(op, a = {}) {
+  if (typeof op === "string" && op.startsWith("ds")) return deepseekAdmin(op, a);
   if (userId && a.episodeId) episodeDir(a.episodeId);
   if (userId && ["episodeAutoFix", "episodeSaveScript", "episodeRender"].includes(op)) episodeDir(a.id);
   if (member) {
@@ -32077,9 +32262,10 @@ async function handle(op, a = {}) {
         let repair = "";
         for (let attempt = 0; attempt < 2; attempt++) {
           const prompt = { ...base, instructions: base.instructions + repair };
-          const raw = await generate(s, prompt, { forDebrief: true });
+          const metrics = {};
+          const raw = await generate(s, prompt, { forDebrief: true, metrics });
           try {
-            const checked = feedback(raw, s, record);
+            const checked = Object.assign(feedback(raw, s, record), metrics);
             if (s.report) s.previousReport = s.report;
             s.report = checked;
             break;
@@ -32590,6 +32776,8 @@ async function callEpisodeAI(prompt, providerPref, signal, opts = {}) {
     prompt = { ...prompt, instructions: prompt.instructions + "\nBefore calling a test redundant, use the exact named test and result in the case material. A normal urine dip does not establish a normal urine ACR. Flag gaps in the record and avoid teaching an omission based on an assumption." };
   }
   const keys = getApiKeys();
+  const task = opts.task === "forensic" ? "forensic" : "script";
+  if (useDS(task)) return dsText(task, prompt, signal, { json: !!opts.json });
   const prov = member ? "vertex" : providerPref === "auto" ? keys.hasVertex ? "vertex" : account?.sharing && db2.creditCheck && modelList.length ? "chatgpt" : keys.openai ? "openai" : keys.gemini ? "gemini" : "" : providerPref;
   if (prov === "vertex") {
     if (!keys.hasVertex) throw Error("Upload a GCP Service Account JSON or Vertex AI API key in Connection & audio.");
@@ -32706,7 +32894,11 @@ async function ensureSessionDebrief(s, signal = null) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const prompt = { ...base, instructions: base.instructions + repair };
     let raw = "";
-    if (prov === "vertex") {
+    let result;
+    if (useDS("feedback")) {
+      result = await dsText("feedback", prompt, sig2, { json: true });
+      raw = result.text;
+    } else if (prov === "vertex") {
       if (!keys.hasVertex) throw Error("Upload a GCP Service Account JSON or Vertex AI API key in Connection & audio.");
       raw = await vertexGenerateText(model, prompt, sig2, { background: true, maxOutputTokens: 8192, thinkingBudget: 2048, json: true, responseSchema: DEBRIEF_V4_SCHEMA });
     } else if (prov === "openai") {
@@ -32721,6 +32913,7 @@ async function ensureSessionDebrief(s, signal = null) {
     }
     try {
       const checked = feedback(raw, s, record);
+      if (result) Object.assign(checked, { provider: result.provider, model: result.model, searched: result.searched });
       if (s.report) s.previousReport = s.report;
       s.report = checked;
       save(true);

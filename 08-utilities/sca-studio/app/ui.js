@@ -1987,6 +1987,11 @@ function render(next){
   updatePracticeView();
   $('account').textContent=state.connected?'Connected':state.session==='connected'?'Plan permission needed':'Disconnected';
   $('connect').textContent=state.connected?'Disconnect ChatGPT':'Sign in with ChatGPT';
+  const ds=state.dsTasks||[];
+  if($('dsNote')){
+    $('dsNote').hidden=!ds.length;
+    $('dsNote').textContent='DeepSeek overrides selected tasks in Administration · '+ds.join(', ');
+  }
   const sel=$('model');
   sel.replaceChildren();
   sel.disabled=!state.models.length;
@@ -2109,6 +2114,7 @@ function render(next){
       if(!managedMember&&engName)techBits.push(`Engine: ${engName}`);
       if(s.originalNumber&&s.originalNumber!==s.number)techBits.push(`At time of practice: station ${s.originalNumber}`);
       if(s.estimate)techBits.push(`Estimated spend: £${s.estimate.gbp.toFixed(2)} (${s.estimate.measured?'recorded usage':'estimated call'} plus feedback allowance)`);
+      if(!managedMember&&typeof s.report?.searched==='boolean')techBits.push(s.report.searched?'Web search detected':'No web search detected');
       if(!managedMember&&s.report?.model)techBits.push(`Feedback: ${s.report.provider?s.report.provider+' · ':''}${s.report.model}`);
     }
     if($('finishedHeader'))$('finishedHeader').hidden=!ended;
@@ -2837,7 +2843,7 @@ action('mark',async()=>{
   const targetId=state.current.id;
   submittingFeedback=targetId;
   renderDebriefActions(state.current);
-  const provMap={vertex:'Vertex AI Gemini 3.1 Pro',openai:'OpenAI',gemini:'Google AI Studio Gemini',chatgpt:'ChatGPT'};
+  const provMap={deepseek:'DeepSeek',vertex:'Vertex AI',openai:'OpenAI',gemini:'Google AI Studio Gemini',chatgpt:'ChatGPT'};
   const provLabel=provMap[state?.activeDebriefProvider]||'AI Examiner';
   if(titleEl)titleEl.textContent=`Generating RCGP Examiner Feedback (${provLabel})…`;
   const startedAt=Date.now();
