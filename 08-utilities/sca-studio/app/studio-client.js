@@ -83,6 +83,9 @@
       } catch {}
     });
     es.addEventListener('auth-done', hideAuthBanner);
+    es.addEventListener('charges',ev=>{
+      window.dispatchEvent(new CustomEvent('studio-charges',{detail:JSON.parse(ev.data)}));
+    });
     es.addEventListener('episode-update', (ev) => {
       try {
         const info = JSON.parse(ev.data);

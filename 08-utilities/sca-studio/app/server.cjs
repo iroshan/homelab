@@ -1664,6 +1664,51 @@ async function retryBackground(send, signal, log, sleep2 = import_promises.setTi
   }
 }
 
+// studio/usage-cost.mjs
+var gbpPerUsd = 0.79;
+var usageMultiplier = 1.25;
+var unitsPerPound = 1e9;
+function textUsd(model, usage, queries = 0, date = /* @__PURE__ */ new Date()) {
+  const input = usage?.promptTokenCount || 0;
+  const output = (usage?.candidatesTokenCount || 0) + (usage?.thoughtsTokenCount || 0);
+  const tokens = Math.max(output, (usage?.totalTokenCount || 0) - input);
+  let rates = [1.5, 7.5];
+  if (model.includes("3.1-pro")) rates = input > 2e5 ? [4, 18] : [2, 12];
+  else if (model.includes("3.5-flash-lite")) rates = [0.3, 2.5];
+  else if (model.includes("2.5-flash")) rates = [0.3, 2.5];
+  else if (model.includes("3.8-flash") && date.toISOString() < "2027-01-01") rates = [0.75, 3.75];
+  return (input * rates[0] + tokens * rates[1]) / 1e6 + queries * 0.014;
+}
+function liveUsd(usage) {
+  function cost(details, count, textRate, audioRate) {
+    if (!details?.length) return (count || 0) * audioRate;
+    return details.reduce((sum, part) => sum + (part.tokenCount || 0) * (part.modality === "AUDIO" ? audioRate : textRate), 0);
+  }
+  const input = cost(usage.promptTokensDetails, usage.promptTokenCount, 0.75, 3);
+  const output = cost(usage.responseTokensDetails, usage.responseTokenCount, 4.5, 12);
+  return (input + output + (usage.thoughtsTokenCount || 0) * 4.5) / 1e6;
+}
+function speechUsd(engine, characters, seconds) {
+  if (engine === "chirp_hd") return characters * 30 / 1e6;
+  const pro = engine === "gemini_pro";
+  return (characters / 4 * (pro ? 1 : 0.5) + seconds * 25 * (pro ? 20 : 10)) / 1e6;
+}
+function recordUsage(db3, user, usd, date) {
+  if (!Number.isFinite(usd) || usd <= 0) return;
+  const units = Math.round(usd * gbpPerUsd * usageMultiplier * unitsPerPound);
+  db3.prepare(`INSERT INTO estimated_charges(user,day,units) VALUES(?,?,?)
+    ON CONFLICT(user,day) DO UPDATE SET units=units+excluded.units`).run(user, date, units);
+}
+function usageSummary(db3, user, date) {
+  const row = db3.prepare(`SELECT
+    SUM(CASE WHEN day=? THEN units ELSE 0 END) AS today,
+    SUM(CASE WHEN day>=? THEN units ELSE 0 END) AS month,
+    SUM(units) AS total, MIN(day) AS first
+    FROM estimated_charges WHERE user=? AND day<=?`).get(date, date.slice(0, 7) + "-01", user, date);
+  const pounds = (units) => (units / unitsPerPound).toFixed(2);
+  return { day: date, first: row.first, today: pounds(row.today), month: pounds(row.month), total: pounds(row.total) };
+}
+
 // studio/accounts.mjs
 var import_node_fs = __toESM(require("node:fs"), 1);
 var import_node_path = __toESM(require("node:path"), 1);
@@ -1684,6 +1729,7 @@ function database() {
     "CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, username TEXT UNIQUE COLLATE NOCASE, email TEXT UNIQUE COLLATE NOCASE, password TEXT, plan TEXT DEFAULT 'free', disabled INTEGER DEFAULT 0, daily INTEGER DEFAULT 100, verified INTEGER DEFAULT 0)",
     "CREATE TABLE IF NOT EXISTS tokens(digest TEXT PRIMARY KEY, purpose TEXT, email TEXT COLLATE NOCASE, expires INTEGER, UNIQUE(purpose,email))",
     "CREATE TABLE IF NOT EXISTS sessions(digest TEXT PRIMARY KEY, user TEXT REFERENCES users(id), expires INTEGER)",
+    "CREATE TABLE IF NOT EXISTS estimated_charges(user TEXT REFERENCES users(id), day TEXT, units INTEGER NOT NULL, PRIMARY KEY(user,day))",
     "CREATE TABLE IF NOT EXISTS usage(user TEXT, day TEXT, kind TEXT, n INTEGER, PRIMARY KEY(user,day,kind))",
     "CREATE TABLE IF NOT EXISTS submissions(id TEXT PRIMARY KEY, author TEXT, filename TEXT, content TEXT, status TEXT, UNIQUE(author,filename))"
   ].join(";"));
@@ -29084,6 +29130,7 @@ async function cachedClipPcm({ turns, engine, cacheDir, getAuthHeaders, signal, 
   } else {
     pcm = await synthesizeChirpLine(turns[0][0], turns[0][1], getAuthHeaders, signal, log, ffmpegBin);
   }
+  stats.onSynthesis?.(engine, turns.reduce((n, [, text]) => n + text.length, 0), pcm.length / BYTES_PER_MS / 1e3);
   const tmp = import_node_path7.default.join(cacheDir, `.partial-${digest}-${Date.now()}.wav`);
   try {
     import_node_fs5.default.writeFileSync(tmp, pcmToWav(pcm));
@@ -29193,6 +29240,7 @@ async function renderEpisodeAudio({
   getAuthHeaders,
   signal,
   shouldPause,
+  onSynthesis,
   onProgress,
   log
 }) {
@@ -29202,7 +29250,7 @@ async function renderEpisodeAudio({
   const blocks = buildBlocks(events, engine);
   const synthBlocks = blocks.filter((b) => b.kind === "DIALOGUE" || b.kind === "REPEAT");
   const totalBlocks = synthBlocks.length;
-  const stats = { cachedBlocks: 0, totalBlocks };
+  const stats = { cachedBlocks: 0, totalBlocks, onSynthesis };
   const pcmSegments = [Buffer.alloc(Math.round(TIMING_MS.bookend_silence * BYTES_PER_MS))];
   let cursorMs = TIMING_MS.bookend_silence;
   let prevSpeaker = null;
@@ -29410,6 +29458,18 @@ data: ${JSON.stringify(payload ?? {})}
     } catch {
       sseClients.delete(res);
     }
+  }
+}
+function currentCharges() {
+  return userId ? usageSummary(database(), userId, day()) : null;
+}
+function trackCost(usd) {
+  if (!userId || !usd) return;
+  try {
+    recordUsage(database(), userId, usd, day());
+    broadcast("charges", currentCharges());
+  } catch (error) {
+    console.error("Usage counter unavailable", error.code);
   }
 }
 function makeKeyfileEncryption(dir) {
@@ -29863,7 +29923,9 @@ async function googleCloudSpeak(text, voice) {
   const json = await res.json();
   if (!json.audioContent) throw Error("Google Cloud TTS returned empty audio.");
   const raw = Buffer.from(json.audioContent, "base64");
-  return ensureWavBuffer(raw, 24e3).toString("base64");
+  const wav = ensureWavBuffer(raw, 24e3);
+  trackCost(speechUsd(isGeminiTts ? "gemini_flash" : "chirp_hd", clean.length, Math.max(0, wav.length - 44) / 48e3));
+  return wav.toString("base64");
 }
 async function deepgramListen(base64Wav, hotwords) {
   const keys = getApiKeys();
@@ -30002,6 +30064,8 @@ async function googleCloudListen(base64Wav, hotwords, sttModel = "latest_long") 
     throw Error(`Google Cloud STT (${res.status}): enable Cloud Speech-to-Text API in your GCP project. ${errTxt.slice(0, 140)}`);
   }
   const json = await res.json();
+  const seconds = Number.parseFloat(json.totalBilledTime) || Math.ceil(Buffer.byteLength(pcmBase64, "base64") / (sampleRate * 2));
+  trackCost(seconds * 0.024 / 60);
   return (json.results || []).map((r) => r.alternatives?.[0]?.transcript || "").join(" ").replace(/\s+/g, " ").trim();
 }
 async function transcribeSpeech(base64Wav, hotwords, recogniser, isCaption = false, backendOverride = "auto", sttModel = "latest_long") {
@@ -30459,6 +30523,7 @@ function state2() {
   const ready = canStartStation();
   return {
     appVersion,
+    charges: currentCharges(),
     buildInfo,
     bank: bank.length,
     telephone: bank.filter((c) => c.telephone).length,
@@ -30750,8 +30815,15 @@ async function vertexGenerateText(model, opts, signal, tuning = {}) {
     err.status = res.status;
     throw err;
   }
+  let usage, queries = 0;
+  function observe(response) {
+    usage = response.usageMetadata || usage;
+    queries += response.candidates?.[0]?.groundingMetadata?.webSearchQueries?.length || 0;
+  }
   if (!opts.onDelta) {
     const json = await res.json();
+    observe(json);
+    trackCost(textUsd(cleanModel, usage, queries));
     const parts = json.candidates?.[0]?.content?.parts || [];
     return parts.filter((p) => !p.thought).map((p) => p.text || "").join("");
   }
@@ -30770,6 +30842,7 @@ async function vertexGenerateText(model, opts, signal, tuning = {}) {
       if (!payload || payload === "[DONE]") continue;
       try {
         const chunk = JSON.parse(payload);
+        observe(chunk);
         const parts = chunk.candidates?.[0]?.content?.parts || [];
         for (const p of parts) {
           if (p.text && !p.thought) {
@@ -30781,6 +30854,7 @@ async function vertexGenerateText(model, opts, signal, tuning = {}) {
       }
     }
   }
+  trackCost(textUsd(cleanModel, usage, queries));
   return full;
 }
 var DEBRIEF_BAND_ENUM = ["clear_pass", "pass", "fail", "clear_fail"];
@@ -31466,6 +31540,8 @@ async function handle(op, a = {}) {
       return state2();
     case "usage":
       return { url: CHATGPT_USAGE_URL };
+    case "usageCharges":
+      return currentCharges();
     case "settings": {
       const hasExamDate = Object.hasOwn(a, "examDate");
       if (hasExamDate && a.examDate !== "") {
@@ -32760,6 +32836,7 @@ async function runEpisodeRenderJob({ episodeId, engine = "gemini_flash", formats
     outDir: dir,
     cacheDir: episodeCacheDir,
     getAuthHeaders: getCloudTtsAuthHeaders,
+    onSynthesis: (engine2, characters, seconds) => trackCost(speechUsd(engine2, characters, seconds)),
     signal,
     shouldPause: () => episodeQueue.paused,
     onProgress,
@@ -33253,6 +33330,7 @@ function attachGeminiLiveProxy(server) {
           try {
             const text = typeof raw === "string" ? raw : Buffer.from(raw).toString("utf8");
             const parsed = JSON.parse(text);
+            if (useVertex && parsed.usageMetadata) trackCost(liveUsd(parsed.usageMetadata));
             if (parsed.sessionResumptionUpdate?.newHandle) {
               resumeHandle = parsed.sessionResumptionUpdate.newHandle;
             }
@@ -33519,6 +33597,7 @@ async function start() {
         res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive", "X-Accel-Buffering": "no" });
         res.write(": connected\n\n");
         sseClients.add(res);
+        if (userId) res.write("event: charges\ndata: " + JSON.stringify(currentCharges()) + "\n\n");
         if (pendingAuth) res.write(`event: auth-url
 data: ${JSON.stringify(pendingAuth)}
 

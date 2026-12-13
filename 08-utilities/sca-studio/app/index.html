@@ -63,6 +63,14 @@
         <button type="button" class="quiet exam-date" id="sprintCountdown" aria-controls="practiceDetails" aria-expanded="false" title="Edit feedback name and exam date">Practice details</button>
       </header>
       <div id="welcome">
+        <details id="usageCounter" hidden>
+          <summary>Estimated usage charge <span>This month <strong id="usageMonth"></strong></span></summary>
+          <div class="usage-totals">
+            <span>Today <strong id="usageToday"></strong></span>
+            <span id="usageSince"></span>
+          </div>
+          <p class="meta">Includes tracked AI consultations, feedback and generated audio. Totals use UTC. No payment is taken here.</p>
+        </details>
         <form class="card" id="practiceDetails" hidden aria-label="Practice details">
           <div class="practice-fields">
             <div>

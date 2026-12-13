@@ -24,6 +24,18 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 // studio/gateway.mjs
 var import_node_http2 = __toESM(require("node:http"), 1);
 
+// studio/usage-cost.mjs
+var unitsPerPound = 1e9;
+function usageSummary(db3, user, date) {
+  const row = db3.prepare(`SELECT
+    SUM(CASE WHEN day=? THEN units ELSE 0 END) AS today,
+    SUM(CASE WHEN day>=? THEN units ELSE 0 END) AS month,
+    SUM(units) AS total, MIN(day) AS first
+    FROM estimated_charges WHERE user=? AND day<=?`).get(date, date.slice(0, 7) + "-01", user, date);
+  const pounds = (units) => (units / unitsPerPound).toFixed(2);
+  return { day: date, first: row.first, today: pounds(row.today), month: pounds(row.month), total: pounds(row.total) };
+}
+
 // studio/membership.mjs
 var import_node_http = __toESM(require("node:http"), 1);
 function syncRequest(socketPath2, emails) {
@@ -125,6 +137,7 @@ function database() {
     "CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, username TEXT UNIQUE COLLATE NOCASE, email TEXT UNIQUE COLLATE NOCASE, password TEXT, plan TEXT DEFAULT 'free', disabled INTEGER DEFAULT 0, daily INTEGER DEFAULT 100, verified INTEGER DEFAULT 0)",
     "CREATE TABLE IF NOT EXISTS tokens(digest TEXT PRIMARY KEY, purpose TEXT, email TEXT COLLATE NOCASE, expires INTEGER, UNIQUE(purpose,email))",
     "CREATE TABLE IF NOT EXISTS sessions(digest TEXT PRIMARY KEY, user TEXT REFERENCES users(id), expires INTEGER)",
+    "CREATE TABLE IF NOT EXISTS estimated_charges(user TEXT REFERENCES users(id), day TEXT, units INTEGER NOT NULL, PRIMARY KEY(user,day))",
     "CREATE TABLE IF NOT EXISTS usage(user TEXT, day TEXT, kind TEXT, n INTEGER, PRIMARY KEY(user,day,kind))",
     "CREATE TABLE IF NOT EXISTS submissions(id TEXT PRIMARY KEY, author TEXT, filename TEXT, content TEXT, status TEXT, UNIQUE(author,filename))"
   ].join(";"));
@@ -470,7 +483,7 @@ function dashboard(user) {
         if (station.report) estimated += 0.01;
       }
     }
-    return { ...usageFor(person), completed, estimated: estimated.toFixed(2) };
+    return { ...usageFor(person), completed, estimated: estimated.toFixed(2), charges: usageSummary(db2, person.id, day()) };
   });
   details.pending = db2.prepare("SELECT email,expires FROM tokens WHERE purpose='invite' AND expires>?").all(Date.now());
   details.review = db2.prepare("SELECT s.id,s.filename,s.content,u.username FROM submissions s JOIN users u ON s.author=u.id WHERE status='pending'").all();

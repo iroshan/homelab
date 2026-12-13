@@ -702,6 +702,23 @@ if($('insertPrimeBtn'))$('insertPrimeBtn').onclick=e=>{
 
 const studioAccount=document.body.dataset.account;
 const examDateKey=studioAccount&&studioAccount!=='owner'?'sca_exam_date_'+studioAccount:'sca_exam_date';
+function renderCharges(charges){
+  if(!studioAccount || !charges)return;
+  $('usageCounter').hidden=false;
+  $('usageMonth').textContent='£'+charges.month;
+  $('usageToday').textContent='£'+charges.today;
+  const since=charges.first ? new Date(charges.first).toLocaleDateString('en-GB',{timeZone:'UTC',day:'numeric',month:'short',year:'numeric'}) : '';
+  $('usageSince').replaceChildren(since?'Since '+since:'All time',node('strong','£'+charges.total));
+}
+window.addEventListener('studio-charges',ev=>renderCharges(ev.detail));
+function refreshCharges(){
+  if(studioAccount && !document.hidden)call('usageCharges').then(renderCharges).catch(()=>{});
+}
+document.addEventListener('visibilitychange',refreshCharges);
+if(studioAccount)setInterval(()=>{
+  if(tab==='practice' && !$('welcome').hidden)refreshCharges();
+},60000);
+
 let practiceDetailsReady=false;
 function savedExamDate(){
   // Use a previously saved browser date until this account answers the question.
@@ -1777,6 +1794,7 @@ function renderReport(s){
   }
 }
 function render(next){
+  renderCharges(next.charges);
   state=next;const s=state.current, live=s?.stage==='live',ended=s?.stage==='ended';
   if(state.notice)warn(state.notice);
   $('pool').textContent=state.stationMode==='telephone'?state.telephone:state.remote;

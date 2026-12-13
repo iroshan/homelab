@@ -205,7 +205,9 @@ function adminPage(data){
     const intro=el('div','','profile');
     intro.append(el('strong',person.username+(person.id==='owner'?' · Administrator':'')),
       el('div',person.email+(person.verified?' · Verified':' · Unverified'),'meta'),
-      el('div',person.completed+' stations · £'+person.estimated+' estimated · '+person.used+' requests today','meta'));
+      el('div',person.completed+' stations · '+person.used+' requests today','meta'),
+      el('div','Estimated usage charge · £'+person.charges.month+' this month · £'+person.charges.total+' since tracking began','meta'),
+      el('div','Consultations only · £'+person.estimated+' estimated cost across all stations','meta'));
     row.append(intro);
     if(person.id!=='owner'){
       const plan=select(row,'Plan',{free:'Free',premium:'Premium'},person.plan);
