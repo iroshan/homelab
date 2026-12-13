@@ -701,7 +701,186 @@ if($('insertPrimeBtn'))$('insertPrimeBtn').onclick=e=>{
 };
 
 const studioAccount=document.body.dataset.account;
+const managedMember=!!studioAccount&&studioAccount!=='owner';
 const examDateKey=studioAccount&&studioAccount!=='owner'?'sca_exam_date_'+studioAccount:'sca_exam_date';
+let stopVoiceNote=null;
+
+function setupVoiceNote(panel,form,submit){
+  const box=form.querySelector('.voice-note');
+  const record=box.querySelector('.record-note');
+  const discard=box.querySelector('.discard-note');
+  const preview=box.querySelector('audio');
+  const label=box.querySelector('.note-state');
+  let note=null;
+
+  function clear(){
+    preview.pause();
+    preview.removeAttribute('src');
+    preview.hidden=discard.hidden=true;
+    note=null;
+    record.hidden=false;
+    label.textContent='Up to 60 seconds';
+  }
+  discard.onclick=clear;
+  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){
+    record.hidden=true;
+    label.textContent='Voice notes are unavailable in this browser.';
+    return {value:()=>null,clear:()=>{}};
+  }
+  record.onclick=async()=>{
+    if(record.getAttribute('aria-pressed')==='true'){stopVoiceNote?.();return;}
+    if(stopVoiceNote||state?.current?.stage==='live'||mic||testMic||tutorMic){
+      label.textContent='Finish the current microphone session first.';
+      return;
+    }
+    for(const audio of document.querySelectorAll('audio'))audio.pause();
+    let stream,media,interval,timeout,stopped=false,failed=false;
+    const chunks=[];
+    const observer=new MutationObserver(()=>{
+      if(!panel.open||!panel.isConnected||panel.closest('[hidden]'))stop();
+    });
+    function stop(){
+      if(stopped)return;
+      stopped=true;
+      clearInterval(interval);
+      clearTimeout(timeout);
+      observer.disconnect();
+      window.removeEventListener('pagehide',stop);
+      document.removeEventListener('visibilitychange',onVisibility);
+      if(media?.state==='recording')media.stop();
+      stream?.getTracks().forEach(t=>t.stop());
+      if(stopVoiceNote===stop)stopVoiceNote=null;
+      record.setAttribute('aria-pressed','false');
+      record.textContent='Record voice note';
+      record.disabled=submit.disabled=!!media&&!failed;
+      label.textContent=failed?'Could not record. Check microphone permission or type a comment.':'Up to 60 seconds';
+    }
+    function onVisibility(){if(document.hidden)stop();}
+    stopVoiceNote=stop;
+    observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','hidden']});
+    window.addEventListener('pagehide',stop);
+    document.addEventListener('visibilitychange',onVisibility);
+    record.disabled=submit.disabled=true;
+    label.textContent='Waiting for microphone…';
+    try{
+      stream=await navigator.mediaDevices.getUserMedia({audio:true});
+      if(stopped){stream.getTracks().forEach(t=>t.stop());return;}
+      const mimeType=['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'].find(type=>MediaRecorder.isTypeSupported(type));
+      if(!mimeType)throw Error('Unsupported audio format');
+      media=new MediaRecorder(stream,{mimeType,audioBitsPerSecond:64000});
+      media.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
+      media.onerror=()=>{failed=true;stop();};
+      media.onstop=()=>{
+        stop();
+        if(failed||!panel.isConnected)return;
+        const blob=new Blob(chunks,{type:mimeType.split(';')[0]});
+        if(blob.size<32||blob.size>2*1024*1024){
+          record.disabled=submit.disabled=false;
+          label.textContent='Recording empty or too large. Please record again.';
+          return;
+        }
+        record.disabled=submit.disabled=true;
+        const reader=new FileReader();
+        reader.onload=()=>{
+          note=reader.result;
+          preview.src=note;
+          record.hidden=true;
+          preview.hidden=discard.hidden=false;
+          label.textContent='Voice note attached';
+        };
+        reader.onerror=()=>{label.textContent='Please record again.';};
+        reader.onloadend=()=>{record.disabled=submit.disabled=false;};
+        reader.readAsDataURL(blob);
+      };
+      media.start();
+      record.disabled=false;
+      record.setAttribute('aria-pressed','true');
+      record.textContent='Stop recording';
+      const start=Date.now();
+      const tick=()=>{label.textContent='Recording · '+Math.floor((Date.now()-start)/1000)+' / 60 s';};
+      tick();
+      interval=setInterval(tick,1000);
+      timeout=setTimeout(stop,60000);
+    }catch{failed=true;stop();}
+  };
+  return {value:()=>note,clear};
+}
+
+function mountContentReport(kind,sourceId){
+  if(!studioAccount)return;
+  const audio=kind==='audio';
+  const host=$(audio?'audioReport':'stationReport');
+  if(host.dataset.source===sourceId)return;
+  host.dataset.source=sourceId;
+  const panel=$('reportTemplate').content.firstElementChild.cloneNode(true);
+  const form=panel.querySelector('form');
+  const status=panel.querySelector('p[role=status]');
+  const summary=panel.querySelector('summary');
+  const {category,comment,position}=form.elements;
+  summary.textContent=audio?'Give feedback on this audio':'Give feedback on this case';
+  const options=audio
+    ? ['Outdated guidance','Clinical inaccuracy','Audio quality','Other']
+    : ['Gave too much information','Broke character','Inconsistent details','Feedback or marking','Other'];
+  for(const label of options)category.append(node('option',label));
+  comment.placeholder=audio?'What did you hear? Add a guideline or source if you know it.':'What did the role-player say or reveal too early?';
+  category.required=false;
+  category.options[0].textContent='Choose an issue (optional)';
+  if(audio){
+    position.closest('label').hidden=false;
+    panel.addEventListener('toggle',()=>{
+      const player=$('epPlayer');
+      if(!panel.open||player.ended||position.value||!player.currentTime)return;
+      const t=Math.floor(player.currentTime);
+      position.value=Math.floor(t/60)+':'+String(t%60).padStart(2,'0');
+    });
+  }
+  let requestId=crypto.randomUUID();
+  const submit=form.querySelector('button[type=submit]');
+  const voice=setupVoiceNote(panel,form,submit);
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(submit.disabled)return;
+    status.hidden=false;
+    let seconds=null;
+    if(audio&&position.value.trim()){
+      const time=/^(\d{1,4}):([0-5]\d)$/.exec(position.value.trim());
+      if(!time){
+        status.textContent='Enter minutes and seconds, for example 4:35.';
+        position.focus();
+        return;
+      }
+      seconds=Number(time[1])*60+Number(time[2]);
+    }
+    if((!category.value||category.value==='Other')&&!comment.value.trim()&&!voice.value()){
+      status.textContent='Choose an issue, record a voice note or write a comment.';
+      return;
+    }
+    const payload={kind,sourceId,requestId,category:category.value||'Other',comment:comment.value,position:seconds,voice:voice.value()};
+    submit.disabled=true;
+    status.textContent='Sending…';
+    try{
+      await call('reportContent',payload);
+      status.textContent='Thank you. Your feedback was sent for review.';
+      form.reset();
+      voice.clear();
+      form.hidden=true;
+      requestId=crypto.randomUUID();
+      const again=node('button','Report another issue');
+      again.type='button';
+      again.className='quiet';
+      again.onclick=()=>{
+        status.hidden=true;
+        form.hidden=false;
+        again.remove();
+        category.focus();
+      };
+      panel.append(again);
+    }catch(error){status.textContent=error.message;}
+    finally{submit.disabled=false;}
+  };
+  host.replaceChildren(panel);
+}
+
 function renderCharges(charges){
   if(!studioAccount || !charges)return;
   $('usageCounter').hidden=false;
@@ -1486,7 +1665,7 @@ historySearch.oninput=()=>{
 };
 function formatTranscriptText(s){
   const mode=s.modality==='video'?'Video':'Telephone';
-  const dur=s.started&&s.ended?Math.round((s.ended-s.started)/1000):null;
+  const dur=s.activeSec??null;
   const durStr=dur!=null?` · ${Math.floor(dur/60)}m ${String(dur%60).padStart(2,'0')}s`:'';
   const header=`Station ${String(s.number).padStart(3,'0')} (${mode}${durStr}) — ${s.topic||''}`.trim();
   const body=s.turns.map((t,i)=>`${i+1}. ${t.role==='doctor'?'GP':'Patient'}: ${t.text}`).join('\n');
@@ -1851,7 +2030,7 @@ function render(next){
       const eng=s.stage==='live'?(s.voiceEngine||state.voiceEngine):state.voiceEngine;
       const localLabel=state.activeSpeechBackend==='google-tts'?'Google Cloud Speech + ChatGPT':state.activeSpeechBackend==='deepgram'?'Deepgram + ChatGPT':'Local speech';
       const engMap={'openai-realtime':'OpenAI Realtime','vertex-live':'Vertex AI Live (GCP)','gemini-live':'Gemini Live','local':localLabel};
-      if(eng&&engMap[eng]){$('enginePill').textContent=engMap[eng];$('enginePill').hidden=false;}
+      if(!managedMember&&eng&&engMap[eng]){$('enginePill').textContent=engMap[eng];$('enginePill').hidden=false;}
       else $('enginePill').hidden=true;
     }
     if($('quickPause')){
@@ -1923,12 +2102,13 @@ function render(next){
     const techBits=[];
     if(ended){
       const engName=s.usage?.model||s.voiceEngine;
-      if(engName)techBits.push(`Engine: ${engName}`);
+      if(!managedMember&&engName)techBits.push(`Engine: ${engName}`);
       if(s.originalNumber&&s.originalNumber!==s.number)techBits.push(`At time of practice: station ${s.originalNumber}`);
       if(s.estimate)techBits.push(`Estimated spend: £${s.estimate.gbp.toFixed(2)} (${s.estimate.measured?'recorded usage':'estimated call'} plus feedback allowance)`);
-      if(s.report?.model)techBits.push(`Feedback: ${s.report.provider?s.report.provider+' · ':''}${s.report.model}`);
+      if(!managedMember&&s.report?.model)techBits.push(`Feedback: ${s.report.provider?s.report.provider+' · ':''}${s.report.model}`);
     }
     if($('finishedHeader'))$('finishedHeader').hidden=!ended;
+    if(ended)mountContentReport('station',s.id);
     if(ended){
       const bestNext=best100Next();
       const filterNext=nextInListArgs();
@@ -2579,7 +2759,7 @@ if($('ingestRun'))action('ingestRun',async()=>{
     });
     $('ingestFilename').value=res.filename;
     $('ingestMd').value=res.markdown;
-    renderIngestValidation(res.validation,`Converted via ${res.provider} (${res.model})`);
+    renderIngestValidation(res.validation,managedMember?'Converted':`Converted via ${res.provider} (${res.model})`);
     $('ingestPreviewCard').hidden=false;
     if($('ingestStatus'))$('ingestStatus').textContent='Validated! Review below and click Save.';
   }finally{btn.disabled=false;}
@@ -2733,6 +2913,7 @@ action('debriefEpisode',generateAttemptAudio);
 action('feedbackAndAudio',generateAttemptAudio);
 
 window.studioUI={
+  mountContentReport,
   showTab,
   syncUrl,
   getState:()=>state,
@@ -2750,6 +2931,8 @@ window.studioUI={
 window.studio.onExpired(()=>ended(true).catch(e=>warn(e.message)));
 (async()=>{
   try{
+    // Audio routes depend on episodes-ui.js, loaded after this script.
+    if(document.readyState==='loading')await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));
     render(await call('state'));
     await applyRouteFromLocation();
     if(state.connected)render(await call('refresh'));

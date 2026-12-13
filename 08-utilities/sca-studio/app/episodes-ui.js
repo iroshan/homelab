@@ -610,11 +610,13 @@
       if (!card || !audio) return;
       card.hidden = false;
       $('epPlayTitle').textContent = meta.title || 'Episode';
-      $('epPlayMeta').textContent = `${meta.modality || 'telephone'} · ${meta.engine || 'gemini_flash'} · ${fmtDuration(meta.durationMs)}${meta.cachedBlocks ? ` · Cache ${meta.cachedBlocks}/${meta.totalBlocks}` : ''}`;
+      const managed=document.body.dataset.account&&document.body.dataset.account!=='owner';
+      $('epPlayMeta').textContent = `${meta.modality || 'telephone'}${managed?'':' · '+(meta.engine || 'gemini_flash')} · ${fmtDuration(meta.durationMs)}${meta.cachedBlocks ? ` · Cache ${meta.cachedBlocks}/${meta.totalBlocks}` : ''}`;
 
       const fmt = meta.files?.m4b ? 'm4b' : meta.files?.mp3 ? 'mp3' : null;
       if (!fmt) throw Error('No rendered audio file found for this episode.');
       audio.src = `/episode-audio/${encodeURIComponent(meta.id)}/${fmt}`;
+      window.studioUI.mountContentReport('audio',meta.id);
       audio.load();
       audio.play().catch(() => {});
 
@@ -732,7 +734,11 @@
   if ($('epPlayer')) {
     $('epPlayer').addEventListener('play', syncMiniPlayer);
     $('epPlayer').addEventListener('pause', syncMiniPlayer);
-    $('epPlayer').addEventListener('ended', syncMiniPlayer);
+    $('epPlayer').addEventListener('ended', () => {
+      syncMiniPlayer();
+      const report = $('audioReport').querySelector('details');
+      if (report) report.open = true;
+    });
   }
   if ($('miniPlayPause')) $('miniPlayPause').onclick = () => {
     const a = $('epPlayer'); if (!a) return;
@@ -825,7 +831,7 @@
       for (const job of items.slice().reverse()) {
         const row = el('div', '', 'ep-queue-row');
         const head = el('div', '', 'row');
-        const title = el('strong', `${job.title} (${job.action === 'script_only' ? 'Script' : job.engine})`);
+        const title = el('strong', `${job.title} (${job.action === 'script_only' ? 'Script' : document.body.dataset.account&&document.body.dataset.account!=='owner'?'Audio':job.engine})`);
         const pill = el('span', job.status.toUpperCase(), 'pill ' + (job.status === 'done' ? 'done' : job.status === 'error' ? 'safety' : job.status === 'running' ? 'video' : ''));
         head.append(title, pill);
         const bar = el('div', '', 'ep-progress');

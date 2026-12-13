@@ -127,7 +127,45 @@ function entryPage(mode,mail){
   if(mode==='signin')box.append(button('Forgot password?',()=>entryPage('forgot',mail)));
   else box.append(button('Back to sign in',()=>entryPage('signin',mail)));
 }
+function reportRow(report){
+  const row=el('details');
+  const at=report.position===null?'':' · '+Math.floor(report.position/60)+':'+String(report.position%60).padStart(2,'0');
+  const kind=report.kind==='audio'?'Audio':'Case';
+  row.append(el('summary',kind+' · '+report.category+at+' — '+report.title),
+    el('p',report.username+' · '+new Date(report.created).toLocaleString('en-GB'),'meta'));
+  if(report.comment)row.append(el('pre',report.comment));
+  if(report.voiceType){
+    const listen=button('Listen to voice note',async()=>{
+      const {audio}=await request({action:'reportVoice',id:report.id});
+      const player=el('audio');
+      player.controls=true;
+      player.src=audio;
+      player.setAttribute('aria-label','Feedback voice note');
+      listen.replaceWith(player);
+      player.play().catch(()=>{});
+    });
+    row.append(listen);
+  }
+  row.append(el('p',[report.caseFile,report.sourceId].filter(Boolean).join(' · '),'meta'));
+  if(report.resolved)row.append(el('p','Resolved '+new Date(report.resolved).toLocaleString('en-GB'),'meta'));
+  row.append(button(report.resolved?'Reopen':'Mark resolved',async()=>{
+    await request({action:'reviewReport',id:report.id,resolved:!report.resolved});
+    await openPage();
+    document.getElementById('reports')?.scrollIntoView();
+  }));
+  return row;
+}
 function adminPage(data){
+  const inbox=card('Case and audio reports · '+data.reports.length+' open');
+  inbox.id='reports';
+  for(const report of data.reports)inbox.append(reportRow(report));
+  if(!data.reports.length)inbox.append(el('p','All caught up.','meta'));
+  if(data.resolvedReports.length){
+    const archive=el('details');
+    archive.append(el('summary','Recently resolved'));
+    for(const report of data.resolvedReports)archive.append(reportRow(report));
+    inbox.append(archive);
+  }
   if(data.mailbox){
     const box=card('Email delivery');
     box.id='mailbox';
@@ -198,8 +236,31 @@ function adminPage(data){
       }));
     invite.append(row);
   }
+  const policy=card('Member AI settings');
+  const controls=el('form');
+  policy.append(el('p','These settings apply to members only. Live consultation quality stays the same. Your own advanced settings are separate.','meta'),controls);
+  const paused=select(controls,'Member AI requests',{active:'Allow new requests',paused:'Pause new requests'},data.ai.paused?'paused':'active');
+  const quality=select(controls,'Default quality',{standard:'Standard',enhanced:'Enhanced'},data.ai.quality);
+  function preset(key,title){
+    const box=el('details');
+    box.append(el('summary',title+' models'));
+    const models={'gemini-3.8-flash':'Gemini 3.8 Flash','gemini-3.1-pro-preview':'Gemini 3.1 Pro (preview)'};
+    const feedback=select(box,'Written feedback',models,data.ai[key].feedback);
+    const script=select(box,'Audio scripts',models,data.ai[key].script);
+    const voice=select(box,'Episode voices',{gemini_flash:'Flash',gemini_pro:'Pro',chirp_hd:'Chirp 3 HD'},data.ai[key].voice);
+    controls.append(box);
+    return ()=>({feedback:feedback.value,script:script.value,voice:voice.value});
+  }
+  const standard=preset('standard','Standard');
+  const enhanced=preset('enhanced','Enhanced');
+  submit(controls,'Save AI settings',async()=>{
+    await request({action:'aiDefaults',config:{paused:paused.value==='paused',quality:quality.value,standard:standard(),enhanced:enhanced()}});
+    await openPage();
+    message('Member AI settings saved.');
+  });
   const people=card('Members and usage');
   people.append(el('p','Daily limits count AI requests, including live connections and individual audio generation calls. Limits reset at midnight UTC. Consultation costs are estimates and exclude episode generation.','meta'));
+  people.append(el('p','Monthly limits use the estimated usage charge and reset on the first day of each month (UTC). Leave blank for unlimited. Requests already running can exceed the limit.','meta'));
   for(const person of data.people){
     const row=el('form','','person');
     const intro=el('div','','profile');
@@ -214,9 +275,16 @@ function adminPage(data){
       const limit=field(row,'Daily limit','daily','number','off',String(person.daily));
       limit.min=0;
       limit.max=10000;
+      const tier=select(row,'AI quality',{default:'Use default',standard:'Standard',enhanced:'Enhanced'},person.ai.quality);
+      const monthly=field(row,'Monthly limit (£)','monthly','number','off',person.ai.monthlyPence===null?'':String(person.ai.monthlyPence/100));
+      monthly.required=false;
+      monthly.placeholder='Unlimited';
+      monthly.min='0';
+      monthly.step='0.01';
+      monthly.max='10000';
       const access=select(row,'Access',{active:'Active',suspended:'Suspended'},person.disabled?'suspended':'active');
       submit(row,'Save',async()=>{
-        const result=await request({action:'manage',id:person.id,daily:Number(limit.value),plan:plan.value,disabled:access.value==='suspended'});
+        const result=await request({action:'manage',id:person.id,quality:tier.value,monthlyPence:monthly.value===''?null:Math.round(Number(monthly.value)*100),daily:Number(limit.value),plan:plan.value,disabled:access.value==='suspended'});
         await openPage();
         message('Saved changes for '+person.username+'.'+(result.pending?' Cloudflare sync pending.':''),result.pending);
       });
@@ -254,6 +322,11 @@ async function openPage(){
   const profile=card(active.username);
   profile.append(el('p',active.email+' · '+(active.id==='owner'?'Administrator':active.plan==='premium'?'Premium':'Free')),
     el('p',active.used+(active.daily===null?'':' of '+active.daily)+' AI requests today','meta'));
+  if(active.ai){
+    const {effective,paused,monthlyPence}=active.ai;
+    profile.append(el('p',(effective==='enhanced'?'Enhanced':'Standard')+' quality'+(paused?' · AI requests paused':'')+
+      (monthlyPence===null?'':' · Monthly limit £'+(monthlyPence/100).toFixed(2)),'meta'));
+  }
   if(!active.verified&&data.mail)profile.append(button('Verify my email',async()=>{
     await request({action:'verifyRequest'});
     message('Check your inbox for the verification link.');

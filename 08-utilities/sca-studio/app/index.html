@@ -340,6 +340,7 @@
                 <button type="button" id="openTutorBtn" class="quiet">Practise with tutor</button>
                 <button type="button" id="replay" class="quiet">Replay station</button>
               </div>
+              <div id="stationReport"></div>
               <details class="review-tools"><summary>Attempt details, exports and MP3</summary><p id="attemptTechMeta" class="meta" hidden></p><div class="actions debrief-tools">
                 <button type="button" id="copytranscript" class="quiet">Copy transcript</button>
                 <button type="button" id="copyreview" class="quiet">Copy full review</button>
@@ -781,6 +782,7 @@
             </div>
           </div>
           <audio id="epPlayer" controls preload="metadata" style="width:100%;margin-top:12px"></audio>
+          <div id="audioReport"></div>
           <div id="epPlayDownloads" class="actions" style="margin-top:10px"></div>
           <div id="epChapterList" class="ep-chapters"></div>
           <div id="epPlayAutopsy" class="ep-autopsy-pane" hidden style="margin-top:16px"></div>
@@ -1008,6 +1010,31 @@
       </details>
       <p id="releaseInfo" class="meta" style="margin-top:12px"></p>
     </section>
+    <template id="reportTemplate">
+      <details class="content-report">
+        <summary></summary>
+        <form>
+          <label>What did you notice?
+            <select name="category" required><option value="">Choose an issue</option></select>
+          </label>
+          <label hidden>Audio time (optional)
+            <input name="position" autocomplete="off" placeholder="Minutes:seconds" maxlength="7">
+          </label>
+          <div class="voice-note">
+            <button type="button" class="record-note">Record voice note</button>
+            <button type="button" class="discard-note quiet" hidden>Discard</button>
+            <span class="meta note-state" role="status">Up to 60 seconds</span>
+            <audio controls hidden aria-label="Preview voice note"></audio>
+          </div>
+          <label>Comments (optional)
+            <textarea name="comment" rows="3" maxlength="1200"></textarea>
+          </label>
+          <p class="meta">Only the administrator can review your feedback, voice note, username and case or audio reference. Leave out real patient details.</p>
+          <button class="primary" type="submit">Send feedback</button>
+        </form>
+        <p role="status" hidden></p>
+      </details>
+    </template>
     <!-- Quick Jump Command Palette (Ctrl+K) -->
     <div id="cmdModal" class="cmd-modal" hidden role="dialog" aria-modal="true" aria-label="Quick jump to station">
       <div class="cmd-sheet">

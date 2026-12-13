@@ -10,7 +10,17 @@
       if(res.ok)sessionChannel.postMessage('logout');
       location.replace('/account');
     };
-    if(account!=='owner')document.getElementById('advancedSettings').hidden=true;
+    if(account!=='owner'){
+      document.getElementById('advancedSettings').hidden=true;
+      for(const id of ['epProvider','epTtsEngine','ingestProvider']){
+        document.getElementById(id).parentElement.hidden=true;
+      }
+      document.getElementById('tutorStt').hidden=true;
+      const tutor=document.getElementById('tutorVoice');
+      const voices=[...tutor.options].filter(option=>option.value.startsWith('gemini-tts:'));
+      for(const option of voices)option.textContent=option.textContent.replace(/^.*?: /,'');
+      tutor.replaceChildren(...voices);
+    }
   }
   const expiredListeners = new Set();
   const episodeListeners = new Set();

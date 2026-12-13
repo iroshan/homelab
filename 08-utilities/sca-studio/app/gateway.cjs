@@ -24,6 +24,47 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 // studio/gateway.mjs
 var import_node_http2 = __toESM(require("node:http"), 1);
 
+// studio/core.mjs
+var UNIT_DAYS = { minute: 1 / 1440, min: 1 / 1440, hour: 1 / 24, hr: 1 / 24, day: 1, week: 7, wk: 7, month: 30, mth: 30, year: 365, yr: 365 };
+var RCGP_FEEDBACK_STATEMENTS = {
+  "1.1": "Sufficient clinical information",
+  "1.2": "Use of existing records",
+  "1.3": "Psychological and social information",
+  "1.4": "Organised enquiry",
+  "1.5": "Prioritising complex problems",
+  "1.6": "Interpreting findings",
+  "1.7": "Testing diagnostic possibilities",
+  "1.8": "Sound diagnosis and decisions",
+  "2.1": "Referral decisions",
+  "2.2": "Prescribing decisions",
+  "2.3": "Investigation choices",
+  "2.4": "Prevention and rehabilitation",
+  "2.5": "Managing clinical risk",
+  "2.6": "Impact of comorbidity",
+  "2.7": "Handling uncertainty",
+  "2.8": "Follow-up and safety-netting",
+  "2.9": "Consultation time management",
+  "3.1": "Listening and responding to cues",
+  "3.2": "Patient agenda and preferences",
+  "3.3": "Personal and cultural context",
+  "3.4": "Explanations tailored to the person",
+  "3.5": "Avoiding judgement",
+  "3.6": "Respect and sensitivity",
+  "3.7": "Taking responsibility for decisions",
+  "3.8": "Teamwork and professional roles",
+  "3.9": "Recognising and acting on safeguarding"
+};
+var RCGP_STATEMENT_CODES = Object.keys(RCGP_FEEDBACK_STATEMENTS);
+function activeConsultationMs(s) {
+  if (!s) return null;
+  if (Number.isFinite(s.durationMs) && s.durationMs > 0 && Number.isFinite(s.remaining)) {
+    return Math.max(0, s.durationMs - Math.max(0, s.remaining));
+  }
+  if (!Number.isFinite(s.started) || !Number.isFinite(s.ended)) return null;
+  const elapsed = Math.max(0, s.ended - s.started);
+  return s.durationMs > 0 ? Math.min(s.durationMs, elapsed) : elapsed;
+}
+
 // studio/usage-cost.mjs
 var unitsPerPound = 1e9;
 function usageSummary(db3, user, date) {
@@ -138,7 +179,14 @@ function database() {
     "CREATE TABLE IF NOT EXISTS tokens(digest TEXT PRIMARY KEY, purpose TEXT, email TEXT COLLATE NOCASE, expires INTEGER, UNIQUE(purpose,email))",
     "CREATE TABLE IF NOT EXISTS sessions(digest TEXT PRIMARY KEY, user TEXT REFERENCES users(id), expires INTEGER)",
     "CREATE TABLE IF NOT EXISTS estimated_charges(user TEXT REFERENCES users(id), day TEXT, units INTEGER NOT NULL, PRIMARY KEY(user,day))",
+    "CREATE TABLE IF NOT EXISTS ai_defaults(id INTEGER PRIMARY KEY CHECK(id=1), config TEXT NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS member_ai(user TEXT PRIMARY KEY REFERENCES users(id), quality TEXT NOT NULL, monthlyPence INTEGER)",
     "CREATE TABLE IF NOT EXISTS usage(user TEXT, day TEXT, kind TEXT, n INTEGER, PRIMARY KEY(user,day,kind))",
+    `CREATE TABLE IF NOT EXISTS content_reports(
+      id INTEGER PRIMARY KEY, author TEXT NOT NULL REFERENCES users(id), requestId TEXT NOT NULL,
+      kind TEXT NOT NULL, sourceId TEXT NOT NULL, title TEXT NOT NULL, caseFile TEXT,
+      category TEXT NOT NULL, comment TEXT NOT NULL, position INTEGER, created INTEGER NOT NULL,
+      voice BLOB, voiceType TEXT, resolved INTEGER, UNIQUE(author,requestId))`,
     "CREATE TABLE IF NOT EXISTS submissions(id TEXT PRIMARY KEY, author TEXT, filename TEXT, content TEXT, status TEXT, UNIQUE(author,filename))"
   ].join(";"));
   return db;
@@ -159,6 +207,30 @@ function requireValid(condition, message) {
 }
 function day() {
   return (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+}
+var initialAI = {
+  paused: false,
+  quality: "standard",
+  standard: { feedback: "gemini-3.8-flash", script: "gemini-3.8-flash", voice: "gemini_flash" },
+  enhanced: { feedback: "gemini-3.1-pro-preview", script: "gemini-3.1-pro-preview", voice: "gemini_flash" }
+};
+function aiDefaults() {
+  const row = database().prepare("SELECT config FROM ai_defaults WHERE id=1").get();
+  return row ? JSON.parse(row.config) : initialAI;
+}
+function setDefaults(config) {
+  const valid = (p) => ["gemini-3.8-flash", "gemini-3.1-pro-preview"].includes(p?.feedback) && ["gemini-3.8-flash", "gemini-3.1-pro-preview"].includes(p.script) && ["gemini_flash", "gemini_pro", "chirp_hd"].includes(p.voice);
+  requireValid(typeof config?.paused === "boolean" && ["standard", "enhanced"].includes(config.quality) && valid(config.standard) && valid(config.enhanced), "Check the quality settings.");
+  const pick = ({ feedback, script, voice }) => ({ feedback, script, voice });
+  const safe = { paused: config.paused, quality: config.quality, standard: pick(config.standard), enhanced: pick(config.enhanced) };
+  database().prepare("INSERT OR REPLACE INTO ai_defaults VALUES(1,?)").run(JSON.stringify(safe));
+}
+function memberAI(id) {
+  const settings = aiDefaults();
+  const row = database().prepare("SELECT quality,monthlyPence FROM member_ai WHERE user=?").get(id);
+  const quality = row?.quality || "default";
+  const effective = quality === "default" ? settings.quality : quality;
+  return { quality, effective, monthlyPence: row?.monthlyPence ?? null, paused: settings.paused, ...settings[effective] };
 }
 function tokenFor(purpose, email, lifetime) {
   const value = (purpose === "invite" && mailEnabled() ? "mail-" : "") + random();
@@ -466,7 +538,18 @@ function dashboard(user) {
   const info = usageFor(user);
   const submissions = db2.prepare("SELECT id,filename,status FROM submissions WHERE author=?").all(user.id);
   const details = { info, submissions, mail: mailEnabled() };
-  if (user.id !== "owner") return details;
+  if (user.id !== "owner") {
+    const { effective, paused, monthlyPence } = memberAI(user.id);
+    info.ai = { effective, paused, monthlyPence };
+    return details;
+  }
+  details.ai = aiDefaults();
+  details.reports = db2.prepare(`SELECT r.id,r.kind,r.sourceId,r.title,r.caseFile,r.category,r.comment,
+    r.position,r.created,r.resolved,r.voiceType,u.username FROM content_reports r JOIN users u ON u.id=r.author
+    WHERE r.resolved IS NULL ORDER BY r.created DESC`).all();
+  details.resolvedReports = db2.prepare(`SELECT r.id,r.kind,r.sourceId,r.title,r.caseFile,r.category,r.comment,
+    r.position,r.created,r.resolved,r.voiceType,u.username FROM content_reports r JOIN users u ON u.id=r.author
+    WHERE r.resolved IS NOT NULL ORDER BY r.resolved DESC LIMIT 50`).all();
   details.mailbox = mailbox();
   details.access = access.status();
   details.people = db2.prepare("SELECT id,username,email,plan,verified,disabled,daily FROM users ORDER BY username").all().map((person) => {
@@ -478,12 +561,12 @@ function dashboard(user) {
         if (station.stage !== "ended") continue;
         completed++;
         const cost = station.usage?.usd ?? station.usage?.costUsd;
-        const minutes = Math.max(1, Math.min(14, (station.ended - station.started || 0) / 6e4));
+        const minutes = Math.max(1, Math.min(14, (activeConsultationMs(station) || 0) / 6e4));
         estimated += Number.isFinite(cost) && cost >= 0 ? cost * 0.79 : station.voiceEngine === "local" ? 0 : minutes * 0.018;
         if (station.report) estimated += 0.01;
       }
     }
-    return { ...usageFor(person), completed, estimated: estimated.toFixed(2), charges: usageSummary(db2, person.id, day()) };
+    return { ...usageFor(person), ai: memberAI(person.id), completed, estimated: estimated.toFixed(2), charges: usageSummary(db2, person.id, day()) };
   });
   details.pending = db2.prepare("SELECT email,expires FROM tokens WHERE purpose='invite' AND expires>?").all(Date.now());
   details.review = db2.prepare("SELECT s.id,s.filename,s.content,u.username FROM submissions s JOIN users u ON s.author=u.id WHERE status='pending'").all();
@@ -549,13 +632,32 @@ async function accountAction(req, res, user) {
     return { submitted: true };
   }
   requireOwner(user);
+  if (action === "aiDefaults") {
+    setDefaults(body.config);
+    return { saved: true };
+  }
+  if (action === "reportVoice") {
+    requireValid(Number.isSafeInteger(body.id), "Invalid report.");
+    const note = db2.prepare("SELECT voice,voiceType FROM content_reports WHERE id=?").get(body.id);
+    requireValid(note?.voice, "Voice note unavailable.");
+    return { audio: "data:" + note.voiceType + ";base64," + Buffer.from(note.voice).toString("base64") };
+  }
+  if (action === "reviewReport") {
+    requireValid(Number.isSafeInteger(body.id) && typeof body.resolved === "boolean", "Invalid report.");
+    const result2 = db2.prepare("UPDATE content_reports SET resolved=? WHERE id=?").run(body.resolved ? Date.now() : null, body.id);
+    requireValid(result2.changes === 1, "Report unavailable.");
+    return { saved: true };
+  }
   if (action === "connectMailbox") {
     throttle("mailbox", 5, 6e5);
     return configureMailbox(body.mailboxPassword, () => session(req)?.digest === user.digest);
   }
   if (["invite", "cancelInvite", "manage", "syncAccess"].includes(action)) {
     if (action === "manage") {
-      const { id, daily, plan, disabled } = body;
+      const { id, daily, plan, disabled, quality, monthlyPence } = body;
+      if (quality !== void 0 || monthlyPence !== void 0) {
+        requireValid(["default", "standard", "enhanced"].includes(quality) && (monthlyPence === null || Number.isSafeInteger(monthlyPence) && monthlyPence >= 0 && monthlyPence <= 1e6), "Check quality and monthly limit.");
+      }
       requireValid(typeof id === "string" && id !== "owner" && ["free", "premium"].includes(plan) && typeof disabled === "boolean" && Number.isInteger(daily) && daily >= 0 && daily <= 1e4, "Check the account and daily request limit.");
     } else if (action === "syncAccess") {
       requireValid(socketPath, "Automatic access is not configured.");
@@ -572,8 +674,11 @@ async function accountAction(req, res, user) {
         return { cancelled: true };
       }
       const { id, daily, plan, disabled } = body;
-      const changed = db2.prepare("UPDATE users SET daily=?,plan=?,disabled=? WHERE id=?").run(daily, plan, Number(disabled), id);
-      requireValid(changed.changes === 1, "Unknown account.");
+      transaction(() => {
+        const changed = db2.prepare("UPDATE users SET daily=?,plan=?,disabled=? WHERE id=?").run(daily, plan, Number(disabled), id);
+        requireValid(changed.changes === 1, "Unknown account.");
+        if (body.quality !== void 0) db2.prepare("INSERT OR REPLACE INTO member_ai VALUES(?,?,?)").run(id, body.quality, body.monthlyPence);
+      });
       if (disabled) {
         revoke(id);
         db2.prepare("DELETE FROM tokens WHERE purpose='reset' AND email=(SELECT email FROM users WHERE id=?)").run(id);
@@ -637,7 +742,7 @@ async function route(req, res) {
   }
   if (publicAssets.has(url.pathname)) return page(res, url.pathname.slice(1), publicAssets.get(url.pathname));
   if (url.pathname === "/account") {
-    res.setHeader("Content-Security-Policy", "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+    res.setHeader("Content-Security-Policy", "default-src 'self'; media-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
     return page(res, "account.html", "text/html");
   }
   if (!user) {
