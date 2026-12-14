@@ -305,8 +305,6 @@ function buildCasesUrl(){
   if(libPlanChip&&libPlanChip!=='top100')params.set('plan',libPlanChip.replace(/^plan_/,''));
   const q=($('libsearch')?.value||'').trim();
   if(/^#?\d+$/.test(q))params.set('q',q);
-  const src=$('libSourceFilter')?.value||'all';
-  if(src!=='all')params.set('src',src);
   const qs=params.toString();
   return '/cases'+(qs?'?'+qs:'');
 }
@@ -400,7 +398,6 @@ async function applyRouteFromLocation(){
         document.querySelectorAll('[data-plan-chip]').forEach(x=>x.classList.toggle('active',x.dataset.planChip===chipVal));
       }
       if(!bankPosition&&$('libsearch'))$('libsearch').value=/^#?\d+$/.test(params.get('q'))?params.get('q'):'';
-      if(!bankPosition)$('libSourceFilter').value=params.get('src')||'all';
       showTab('library',{fromRoute:true});
       return;
     }
@@ -659,7 +656,7 @@ function matchesStationQuery(c,qRaw,reveal=false){
     return c.plan?.rank===n||c.number===n;
   }
   if(String(c.number).padStart(3,'0').includes(q)||c.modality.includes(q))return true;
-  return reveal&&!c.plan?.mock&&[c.title,c.plan?.focus,c.plan?.ceg?'ceg'+c.plan.ceg:''].some(t=>t?.toLowerCase().includes(q));
+  return reveal&&!c.plan?.mock&&[c.title,c.plan?.focus,c.plan?.cegName,c.plan?.ceg?'ceg'+c.plan.ceg:''].some(t=>t?.toLowerCase().includes(q));
 }
 
 function feedbackPending(h){return h.hasDoctorTurns&&!h.hasDebrief;}
@@ -1430,7 +1427,7 @@ async function openCribSheetModal(file){
   try{
     const res=await call('getCribSheet',{file});
     if($('cribTitle'))$('cribTitle').textContent=`Station ${String(res.number).padStart(3,'0')} · ${res.title}`;
-    if($('cribMeta'))$('cribMeta').textContent=`${res.modality==='video'?'Video':'Telephone'}${res.plan?` · Plan #${res.plan.rank} (${res.plan.weekShort} · CEG${res.plan.ceg})`:''}`;
+    if($('cribMeta'))$('cribMeta').textContent=`${res.modality==='video'?'Video':'Telephone'}${res.plan?` · Plan #${res.plan.rank} (${res.plan.weekShort}${res.plan.cegName?` · ${res.plan.cegName}`:res.plan.ceg?` · CEG ${res.plan.ceg}`:''})`:''}`;
     $('cribPracticeBtn').hidden=false;
     const fresh=state.allCatalog.find(c=>!c.done&&!c.plan?.mock&&c.file!==file&&!state.history.some(h=>h.file===c.file));
     $('freshBrief').hidden=!fresh;
@@ -1523,7 +1520,7 @@ function renderLibraryChunk(reset=true){
     metaBits.push(c.modality==='video'?'Video':'Tel');
     if(c.hasImages)metaBits.push('Photo');
     if(showTopics&&c.plan&&!c.plan.mock&&(isPlanView||libPlanChip==='repeat')&&c.plan.drill)metaBits.push(c.plan.drill);
-    else if(!c.plan)metaBits.push((c.sourcePlatform||'scarevision').toUpperCase());
+    else if(!c.plan&&c.custom)metaBits.push('Custom');
     mainBtn.append(Object.assign(node('span',metaBits.join(' · ')),{className:'case-card-sub'}));
     mainBtn.onclick=async()=>{
       try{warn('');await openBrief(c);}catch(e){warn(e.message);}
@@ -1625,7 +1622,7 @@ function showStationModes(c){
 }
 $('closeModes').onclick=()=>$('stationModes').close();
 const bankFields=[
-  ['groupFilter','Clinical group',c=>[c.plan?.ceg].flat().filter(n=>Number.isInteger(n)&&n>0).map(n=>'CEG '+n)],
+  ['groupFilter','Clinical group',c=>c.plan?.cegName?[c.plan.cegName]:[c.plan?.ceg].flat().filter(n=>Number.isInteger(n)&&n>0).map(n=>'Clinical Group '+n)],
   ['challengeFilter','Challenge',c=>[c.challenge]],
   ['difficultyFilter','Difficulty',c=>[c.difficulty]]
 ];
@@ -1653,7 +1650,7 @@ function bankFilters(){
   if($('libsearch').value.trim())chip('Search',()=>$('libsearch').value='');
   if(/^plan_w/.test(libPlanChip))chip('Week '+libPlanChip.slice(-1),()=>libPlanChip='top100');
   for(const f of libFacets)chip(document.querySelector('[data-facet="'+f+'"]').textContent,()=>libFacets.delete(f));
-  for(const id of ['libSourceFilter','libSort']){
+  for(const id of ['libSort']){
     const el=$(id);
     if(el.selectedIndex>0)chip(el.selectedOptions[0].textContent,()=>el.selectedIndex=0);
   }
@@ -1667,7 +1664,7 @@ function clearCaseFilters(chip=libPlanChip){
   bankPosition=null;
   for(const [id] of bankFields)$(id).value='';
   libPlanChip=chip;
-  libFacets.clear();$('libsearch').value='';$('libSourceFilter').value='all';$('libSort').value='auto';
+  libFacets.clear();$('libsearch').value='';$('libSort').value='auto';
   renderLibrary();
   if(tab==='library')syncUrl(buildCasesUrl(),true);
 }
@@ -1685,7 +1682,6 @@ function renderLibrary(limit=40){
   document.querySelector('[data-nav="library"]').title='Station list ('+total+' cases)';
   const q=($('libsearch')?.value||'').trim().toLowerCase();
   if($('libSearchClear'))$('libSearchClear').hidden=!q;
-  const srcFilter=$('libSourceFilter')?.value||'all';
   const sortMode=$('libSort')?.value||'auto';
   const isPlanView=libPlanChip==='top100'||libPlanChip.startsWith('plan_');
 
@@ -1717,7 +1713,6 @@ function renderLibrary(limit=40){
     if(libFacets.has('photo')&&!c.hasImages)return false;
     if(libFacets.has('has_audio')&&!state.episodeByFile?.[c.file]?.hasAudio)return false;
     if(libFacets.has('custom')&&!c.custom)return false;
-    if(srcFilter!=='all'&&(c.sourcePlatform||'scarevision')!==srcFilter)return false;
     return matchesStationQuery(c,q,showTopics);
   });
 
@@ -1765,7 +1760,6 @@ document.querySelectorAll('#libFacetChips button').forEach(b=>{
 });
 if($('libSearchClear'))$('libSearchClear').onclick=()=>{$('libsearch').value='';renderLibrary();$('libsearch').focus();};
 for(const [id] of bankFields)$(id).onchange=()=>renderLibrary();
-if($('libSourceFilter'))$('libSourceFilter').onchange=renderLibrary;
 if($('libSort'))$('libSort').onchange=renderLibrary;
 if($('libLoadMore'))$('libLoadMore').onclick=()=>{libRenderLimit+=40;renderLibraryChunk(false);};
 if($('libAddCaseBtn'))$('libAddCaseBtn').onclick=()=>showTab('ingest');
@@ -2553,8 +2547,9 @@ function render(next){
 
     const pt=parsePatientInfo(s.brief);
     if($('patientMeta'))$('patientMeta').textContent=pt.name?(pt.age?`${pt.name}, ${pt.age}`:pt.name):'';
-    if($('startAvatar'))$('startAvatar').textContent=pt.initials;
-    if($('liveAvatar'))$('liveAvatar').textContent=pt.initials;
+    const tone=String((pt.initials||'PT').split('').reduce((a,ch)=>a+ch.charCodeAt(0),0)%4);
+    if($('startAvatar')){$('startAvatar').textContent=pt.initials;$('startAvatar').dataset.tone=tone;}
+    if($('liveAvatar')){$('liveAvatar').textContent=pt.initials;$('liveAvatar').dataset.tone=tone;}
     if($('liveCallerName'))$('liveCallerName').textContent=pt.name?`${pt.name}${pt.age?' · '+pt.age:''}`:'Live consultation';
     if($('startTitle'))$('startTitle').textContent=s.stage==='paused'?'Consultation paused':(pt.name?`${pt.name} is waiting`:'Your patient is waiting');
     if($('startEyebrow'))$('startEyebrow').textContent=s.stage==='paused'?'Paused · Timer frozen':'Step 1 · Read brief & prepare';

@@ -2455,3 +2455,25 @@ html { scroll-padding-top: 80px; }
   gap: 10px;
   flex-wrap: wrap;
 }
+
+/* Phase 5C: Fictional avatar tones, subtle signal smoothness & reduced-motion support */
+.caller-avatar[data-tone="0"] { background: var(--primary-container); color: var(--on-primary-container); border: 2px solid var(--primary); }
+.caller-avatar[data-tone="1"] { background: #e0f2fe; color: #075985; border: 2px solid #0284c7; }
+.caller-avatar[data-tone="2"] { background: #fef3c7; color: #92400e; border: 2px solid #d97706; }
+.caller-avatar[data-tone="3"] { background: #f3e8ff; color: #6b21a8; border: 2px solid #9333ea; }
+:root[data-theme="dark"] .caller-avatar[data-tone="1"] { background: #0c4a6e; color: #bae6fd; border-color: #38bdf8; }
+:root[data-theme="dark"] .caller-avatar[data-tone="2"] { background: #78350f; color: #fde68a; border-color: #fbbf24; }
+:root[data-theme="dark"] .caller-avatar[data-tone="3"] { background: #581c87; color: #e9d5ff; border-color: #c084fc; }
+
+#signal i {
+  transition: transform 90ms ease-out, opacity 120ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

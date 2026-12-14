@@ -27856,6 +27856,9 @@ var STUDY_PLAN_WEEKS = [
   { id: "w5", label: "Week 5 \xB7 4\u201310 Jan (#49\u201362)", short: "W5", focus: "Photos, referrals, eating/cardiac/safeguarding risks" },
   { id: "w6", label: "Week 6 \xB7 11\u201317 Jan (#63\u201376)", short: "W6", focus: "Timed blocks, DVLA, psychiatry & complex care" },
   { id: "w7", label: "Week 7 \xB7 18\u201324 Jan (#77\u201388)", short: "W7", focus: "First-pass completion, lipids, alcohol & ethics" },
+  { id: "ext1", label: "Next Best \xB7 Tier 1\u20132 (#101\u2013118)", short: "NB1", focus: "High-risk prescribing, emergencies & high-friction dilemmas" },
+  { id: "ext2", label: "Next Best \xB7 Tier 3\u20134 (#119\u2013145)", short: "NB2", focus: "Complex multimorbidity, paediatrics, colleagues & safeguarding" },
+  { id: "ext3", label: "2025\u20132026 Guideline Addendum (#146\u2013157)", short: "ADD", focus: "Dedicated 2025\u20132026 NICE, MHRA, CoSRH & BASHH updates" },
   { id: "mock", label: "Reserved Mock \xB7 30\u201331 Jan (#89\u2013100)", short: "MOCK", focus: "Cold 12-station rehearsal (9 Video + 3 Audio \xB7 all 12 CEGs)" }
 ];
 var WEEK_BY_ID = new Map(STUDY_PLAN_WEEKS.map((w) => [w.id, w]));
@@ -27981,9 +27984,86 @@ var RAW_ENTRIES = [
   [97, "mock", 9, "Brother_died_from_HCM_Daniel_Okoro.md", "MOCK #10 (Video \xB7 CEG9): Focused inherited cardiac family history, red-flag syncope screen & ICC referral."],
   [98, "mock", 10, "Heavy_Periods_Epilepsy_Katie_Gleeson.md", "MOCK #9 (Video \xB7 CEG10): AED interactions with hormonal HMB/contraception + MHRA pregnancy prevention rules."],
   [99, "mock", 11, "011_Hypercalcaemia_in_Older_Female_with_Cancer_History_Margaret_English.md", "MOCK #3 (Video \xB7 CEG11): Mild hypercalcaemia + breast Ca history -> 2WW clinic, PTH/Vit D & stop Vit D."],
-  [100, "mock", 12, "Son_calling_to_discuss_mother_s_care_urgently_Mrs_Ruth_Morrison.md", "MOCK #12 (Audio \xB7 CEG12): Angry paramedic son challenging DNACPR \u2014 de-escalate & explain care still offered."]
+  [100, "mock", 12, "Son_calling_to_discuss_mother_s_care_urgently_Mrs_Ruth_Morrison.md", "MOCK #12 (Audio \xB7 CEG12): Angry paramedic son challenging DNACPR \u2014 de-escalate & explain care still offered."],
+  // Next Best · Tier 1–2 (Cases 101–118 · 18 new cases from Gemini Research Top 100)
+  [101, "ext1", 6, "Acute_MI_1_Jack_Dawson.md", "Immediate 999 ambulance transfer, acute ACS ownership, calm exploration if patient minimises or refuses admission."],
+  [102, "ext1", 3, "Colorectal_Cancer_Suspected_Jenna_Jenkins.md", "NICE NG12 (Apr 2026): Symptomatic FIT >=10 ug/g -> urgent suspected cancer referral; explicit safety-netting if FIT <10."],
+  [103, "ext1", 10, "Chronic_Migraine_Leanne_Rhymes.md", "MHRA Jun 2024 Topiramate PPP: Contraindicated in pregnancy & childbearing potential unless PPP met; safe preventive options."],
+  [104, "ext1", 6, "Type_I_Diabetes_DKA_Joss_Stone.md", "Paediatric red flag on audio: polydipsia/polyuria/vomiting/ketosis -> immediate same-day hospital referral."],
+  [105, "ext1", 6, "Sudden_hearing_loss_Helen_Brooks.md", "Sudden unilateral hearing loss on audio -> distinguish conductive vs sudden sensorineural; urgent/same-day ENT pathway."],
+  [106, "ext1", 1, "Asthma_5_11_yr_old_Simone_Regis.md", "NICE NG245 paediatric asthma: engage parent & child, check spacer technique, warn of montelukast neuropsychiatric risks."],
+  [107, "ext1", 12, "Incorrect_Prescribing_Duty_of_Candour_Margaret_Ellis.md", "Duty of Candour: prompt unreserved apology, explain what happened & clinical safety plan, log learning event."],
+  [108, "ext1", 12, "Angry_Patient_Medication_Stopped_Aaron_Matthews.md", "De-escalate anger waves calmly, acknowledge frustration, explore why medication mattered, negotiate safe alternatives."],
+  [109, "ext1", 12, "Possible_Cancer_Referral_Dilemma_Samantha_Barnes.md", "Patient refusing urgent referral: explore root fear, state ultimate risk candidly, confirm capacity, tailored safety-net."],
+  [110, "ext1", 8, "Gender_Dysphoria_Private_'Shared_Care'_Request_Rebecca_Spinney.md", "RCGP Apr 2025 & NHSE Oct 2026: Affirming care, safe shared-care criteria, harm reduction & single NHS national waiting list."],
+  [111, "ext1", 11, "Thrombocytosis_Lung_Ca_Martin_Rees.md", "Incidental cancer clue on phone: recognise unexplained thrombocytosis as cancer warning signal; urgent CXR & red-flag history."],
+  [112, "ext1", 10, "Phobia_Diazepam_Request_John_Carter.md", "MHRA Jan 2026: Explain benzodiazepine risks (sedation, dependence, withdrawal) non-judgementally; psychological alternatives."],
+  [113, "ext1", 12, "Fit_Note_1_Phillip_Harrop.md", "Occupational medicine: distinguish not fit vs may be fit for work with phased return/amended duties; explore workplace stress."],
+  [114, "ext1", 1, "Angry_Parent,_Health_Anxiety_Timothy_Barker.md", "De-escalate parental fear masking as anger; thorough safety assessment + specific safety-net + agreed review plan."],
+  [115, "ext1", 7, "Third_Party_Information_Request_Jenny_Snow.md", "Confidentiality on phone: never confirm/disclose without verified consent/LPA, yet listen attentively to safety concerns."],
+  [116, "ext1", 5, "Health_Anxiety_Brian_Adams.md", "Tolerating uncertainty (D2.7): avoid feeding reassurance loops with unindicated scans; validate distress & offer CBT."],
+  [117, "ext1", 6, "Husband_calling_wife_had_a_funny_turn_last_night_with_face_droop_and_arm_weakness_Dorothy_Haines.md", "Acute TIA vs stroke proxy call: confirm symptoms resolved (ongoing -> 999), urgent TIA clinic, antiplatelet & DVLA advice."],
+  [118, "ext1", 8, "Sickle_Cell_Crisis_Daniel_Okoro.md", "EDI & acute pain equity: avoid stigmatising opioid bias; screen chest/neuro/fever red flags -> urgent hospital analgesia."],
+  // Next Best · Tier 3–4 (Cases 119–145 · 27 new cases from Gemini Research Top 100)
+  [119, "ext2", 3, "Type_II_Diabetes_Social_Anna_Harding.md", "NICE NG28 (Feb 2026) + social deprivation: address cost/food barriers; initiate/optimise MR metformin + SGLT2i."],
+  [120, "ext2", 4, "Postural_Hypotension_and_Dehydration_Margaret_Grey.md", "Polypharmacy & sick-day rules on audio: link dizziness to antihypertensives/dehydration; screen AKI/delirium; individualise BP."],
+  [121, "ext2", 11, "Abnormal_liver_tests_Sanjay_Mehta.md", "Structured LFT workup on audio: systematic liver screen, fibrosis risk stratification, non-judgemental alcohol/metabolic advice."],
+  [122, "ext2", 8, "Neutropenia_Ethnic_Variation_Adewale_Okafor.md", "EDI diagnostics on audio: recognise benign ethnic variation after excluding infection/drugs/haem red flags; avoid invasive tests."],
+  [123, "ext2", 9, "Telephone_appointment_for_dizziness_Margaret_Wilson.md", "Undifferentiated dizziness on phone: disentangle peripheral vertigo vs presyncope vs posterior-circulation stroke red flags."],
+  [124, "ext2", 9, "Rheumatoid_Arthritis_Patricia_McLennon.md", "Early inflammatory arthritis: small-joint synovitis/morning stiffness -> urgent rheumatology referral without waiting for antibodies."],
+  [125, "ext2", 9, "Sleep_Apnoea_John_Roberts_.md", "OSA + occupational driving: assess daytime sleepiness, urgent sleep clinic referral, clear DVLA stop-driving counselling."],
+  [126, "ext2", 9, "MND_Bulbar_ALS_Arthur_Thompson.md", "High-complexity neurology: bulbar dysarthria/dysphagia red flags -> urgent neurology referral, swallow safety & uncertainty."],
+  [127, "ext2", 3, "Pancreatic_Cancer_Poor_Diabetic_Control_Jane_Morris.md", "Hidden malignancy signal: new/worsening glycaemic control with weight loss/abdominal symptoms -> urgent pancreatic imaging."],
+  [128, "ext2", 9, "Myeloma_Candice_Bartholomew.md", "Myeloma workup: persistent bone/back pain or fragility fracture in older adult -> FBC, calcium, renal, inflammatory & paraprotein."],
+  [129, "ext2", 2, "Suspected_Miscarriage_Jessica_Chen.md", "Early pregnancy emergency + grief: rule out ectopic pregnancy explicitly (immediate ED/EPAU if red flags); compassionate care."],
+  [130, "ext2", 2, "Obstetric_Cholestasis_Catherine_Okafor.md", "Late-pregnancy pruritus: urgent LFTs/bile acids & prompt maternity referral; fetal movements; RSV (>=28w) & pertussis vaccines."],
+  [131, "ext2", 2, "Erectile_Dysfunction_Michael_Johnson.md", "Embarrassed patient + vascular marker: safe space, screen CVD/diabetes/meds (SSRIs/finasteride), check PDE-5i contraindications."],
+  [132, "ext2", 5, "Bipolar_Hypomania_John_Farrow.md", "Risk, insight & prescribing: screen overspending/driving/psychosis/self-harm; stop antidepressant monotherapy; urgent CMHT."],
+  [133, "ext2", 5, "Zopiclone_withdrawal_after_abrupt_cessation_of_sleep_medication_Leonardo_Alessi.md", "MHRA Jan 2026 Z-drugs: non-judgemental language, recognise acute withdrawal, agree gradual tapering & non-drug sleep strategies."],
+  [134, "ext2", 1, "Contraception_Teenager_Lacey_Clarke.md", "Fraser competence + UKMEC 2025/MHRA Dec 2026: screen exploitation/partner age, offer LARC/condoms, desogestrel/etonogestrel advice."],
+  [135, "ext2", 4, "Dementia_Paramedic_Consultation_Delerium_Hilary_Rosebottom.md", "Acute delirium vs dementia colleague call: check obs/sepsis/AKI/meds; align admission vs community care with ReSPECT/wishes."],
+  [136, "ext2", 10, "Pharmacist_calling_about_a_prescription_you_signed_Imran_Shah.md", "Prescribing error collaboration: thank pharmacist non-defensively, halt dispensing, contact patient transparently, log learning event."],
+  [137, "ext2", 6, "Care_Home_Nurse_Acute_Limb_Ischaemia_John_Dunn.md", "Acute limb ischaemia colleague call: immediate emergency transfer balanced against frailty/ReSPECT wishes; analgesia & handover."],
+  [138, "ext2", 4, "Palliative_Care_Nurse_Request_John_Riley.md", "NICE NG31 anticipatory prescribing colleague call: review baseline symptoms/renal status; prescribe individualised PRN meds."],
+  [139, "ext2", 12, "Debriefing_ANP_Managing_Mistakes_Joanna_Gray.md", "Clinical leadership & psychological safety: prioritise patient safety/candour first, support distressed colleague, learning review."],
+  [140, "ext2", 7, "Safeguarding_Back_Pain_Jasmine_Smith.md", "Hidden domestic abuse clue: uncover coercive control behind somatic back pain; verify privacy, assess safety/children, support."],
+  [141, "ext2", 7, "Domestic_Abuse_Forced_Marriage_Aisha_Khan.md", "Honour-based abuse / forced marriage: never involve family/family interpreters; assess travel/safety risk, specialist safety plan."],
+  [142, "ext2", 7, "Carer_Breakdown_Safeguarding_Jane_Smith.md", "Adult safeguarding & carer burnout: recognise exhaustion causing unsafe care; compassionate validation + adult social care/respite."],
+  [143, "ext2", 7, "LD_Reflux_in_a_Non_Verbal_Individual_Amir_Rahman.md", "Reasonable adjustments & diagnostic overshadowing: engage patient directly alongside carer; investigate physical pain/reflux."],
+  [144, "ext2", 7, "COPD_Exacerbation_in_a_Homeless_Patient_John_Doe.md", "Inclusion health + Oct 2026 vaccine update: pragmatic exacerbation care addressing housing barriers + offer pneumococcal vaccine."],
+  [145, "ext2", 8, "Female_Genital_Mutilation_Fatima_Yusuf.md", "FGM safeguarding & sensitivity: distinguish adult FGM (specialist clinic + daughters risk check) vs under-18 mandatory police report."],
+  // 2025–2026 Guideline-Update Addendum (Cases 146–157 · A1–A12)
+  [146, "ext3", 10, "Type_II_Diabetes_New_John_Johnson.md", "NICE NG28 (Feb 2026): Default first-line MR metformin + SGLT2i dual therapy (triple with SC semaglutide <=1 mg if ASCVD)."],
+  [147, "ext3", 10, "Wants_to_change_contraception_keeps_forgetting_the_pill_Nia_Campbell.md", "CoSRH UKMEC 2025 & MHRA Dec 2026: LARC counselling + desogestrel/etonogestrel meningioma contraindication & risk communication."],
+  [148, "ext3", 10, "Androgenic_Alopecia_Jeremy_Crafter.md", "MHRA May 2026: Finasteride 1 mg psychiatric/suicidal thoughts & sexual dysfunction safety counselling."],
+  [149, "ext3", 1, "Ethan_booked_an_appointment_to_discuss_his_skin_and_treatment_options_Ethan_Brooks.md", "MHRA Jan 2026: Isotretinoin under-18 second-prescriber rule removed; BAD video, 2-page risk form, mental/sexual monitoring."],
+  [150, "ext3", 5, "Smoking_Cessation_Charleen_Dillon.md", "NICE NG209 (Feb 2025): Cytisine (25-day regimen) and varenicline alongside combination NRT & adult nicotine vapes."],
+  [151, "ext3", 2, "STI_Prophylaxis_Ryan_Anderson.md", "BASHH 2025\u20132026: DoxyPEP (200 mg 24\u201372h) + 4CMenB gonorrhoea vaccine via GUM + HIV PrEP."],
+  [152, "ext3", 2, "Endometriosis_Sarah_Jones.md", "NICE NG73 (Nov 2024): Offer TVUS in primary care even if exam normal; scan, initial treatment & referral run in parallel."],
+  [153, "ext3", 3, "Ulcerative_colitis_flare_with_increased_bowel_frequency_Laura_Bennett.md", "MHRA Dec 2025: Acute UC flare escalation + mesalazine idiopathic intracranial hypertension (IIH) symptom warning."],
+  [154, "ext3", 10, "Dysuria_frequency_and_urgency_fourth_UTI_in_6_months_Carla_Mendes.md", "NICE NG112 (Dec 2024): Methenamine hippurate non-antibiotic prophylaxis + vaginal oestrogen before daily antibiotics."],
+  [155, "ext3", 4, "Fragility_Fracture_Gillian_Grace.md", "NOGG Dec 2024: Prompt bisphosphonate post-fracture, IV zoledronate 1st-line post-hip fracture via FLS, 5-yr/3-yr review."],
+  [156, "ext3", 1, "Gender_Dysphoria_Adolescent_James_Schofield.md", "Jan 2025 statutory ban: Under-18 puberty blockers banned; refer via local CAMHS (not direct to tertiary CYP clinic)."],
+  [157, "ext3", 5, "Gambling_Disorder_Martin_Hoyland.md", "NICE NG248 (Jan 2025): Routine screening, immediate suicide risk assessment, check aripiprazole trigger, NHS gambling clinic."]
 ];
 var normKey = (f) => String(f || "").replace(/\.md$/i, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+var CEG_NAMES = {
+  1: "Children & Young People",
+  2: "Gender, Reproductive & Sexual Health",
+  3: "Long-Term Conditions & Cancer",
+  4: "Older Adults, Frailty & End of Life",
+  5: "Mental Health",
+  6: "Urgent & Unscheduled Care",
+  7: "Health Disadvantage & Vulnerabilities",
+  8: "Ethnicity, Culture & Diversity",
+  9: "Genetics & Undifferentiated Disease",
+  10: "Prescribing, Medicines & Multimorbidity",
+  11: "Cancer & Diagnostic Complexity",
+  12: "Professional Conversations & Dilemmas"
+};
+function cegName(n) {
+  return CEG_NAMES[n] || (Number.isInteger(n) && n > 0 ? `Clinical Group ${n}` : "");
+}
 var STUDY_PLAN_ENTRIES = RAW_ENTRIES.map(([rank, week, ceg, matchFile, focus]) => {
   const wk = WEEK_BY_ID.get(week);
   return {
@@ -27992,6 +28072,7 @@ var STUDY_PLAN_ENTRIES = RAW_ENTRIES.map(([rank, week, ceg, matchFile, focus]) =
     weekShort: wk?.short || week.toUpperCase(),
     weekLabel: wk?.label || week,
     ceg,
+    cegName: cegName(ceg),
     mock: week === "mock",
     mockOrder: MOCK_ORDER.get(rank) || null,
     matchFile,
@@ -33893,7 +33974,7 @@ function visible(s, episodeBySession = {}) {
     durationMs: s.durationMs ?? 72e4,
     created: s.created,
     started: s.started,
-    plan: p ? { rank: p.rank, weekShort: p.weekShort, weekLabel: p.weekLabel, ceg: p.ceg, mock: p.mock, mockOrder: p.mockOrder } : null,
+    plan: p ? { rank: p.rank, weekShort: p.weekShort, weekLabel: p.weekLabel, ceg: p.ceg, cegName: p.cegName, mock: p.mock, mockOrder: p.mockOrder } : null,
     appVersion: s.appVersion || null,
     recogniser: s.recogniser || null,
     voiceEngine: s.voiceEngine || voiceEngine(),
@@ -34042,18 +34123,17 @@ function state2() {
       modality: c.modality,
       custom: !!c.custom,
       hasImages: !!c.hasImages,
-      sourcePlatform: c.sourcePlatform || "scarevision",
       done: doneFiles.has(c.file),
       safety: safetyFiles.has(c.file),
       assessmentId: latestByFile.get(c.file)?.id,
       bookmarked: bookmarkSet.has(c.file),
       needsRepeat: repeatSet.has(c.file),
       hasCrib: cribJsonSet.has(safeBase(c.file)),
-      plan: p ? { rank: p.rank, week: p.week, weekShort: p.weekShort, weekLabel: p.weekLabel, ceg: p.ceg, mock: p.mock, mockOrder: p.mockOrder, focus: p.focus } : null
+      plan: p ? { rank: p.rank, week: p.week, weekShort: p.weekShort, weekLabel: p.weekLabel, ceg: p.ceg, cegName: p.cegName, mock: p.mock, mockOrder: p.mockOrder, focus: p.focus } : null
     };
   };
-  const allCatalog = bank.filter((c) => c.playable).map(mapItem);
-  const catalogNumbers = new Map(allCatalog.map((c) => [c.file, c.number]));
+  const allCatalog = bank.filter((c) => c.playable && (matchStudyPlan(c.file) || c.custom)).map(mapItem);
+  const catalogNumbers = new Map(bank.map((c) => [c.file, c.number]));
   arrangeBest100(allCatalog, db2.sessions, latestByFile);
   const episodeByFile = buildEpisodeByFileIndex();
   const episodeBySession = buildEpisodeBySessionIndex();
@@ -34065,9 +34145,9 @@ function state2() {
     appVersion,
     charges: currentCharges(),
     buildInfo,
-    bank: bank.length,
-    telephone: bank.filter((c) => c.telephone).length,
-    video: bank.filter((c) => c.video).length,
+    bank: allCatalog.length,
+    telephone: allCatalog.filter((c) => c.modality === "telephone").length,
+    video: allCatalog.filter((c) => c.modality === "video").length,
     remote: allCatalog.length,
     feedbackName: feedbackName(),
     examDate: db2.examDate ?? null,

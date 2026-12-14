@@ -231,7 +231,7 @@ function renderProgress(){
   const scope=node('select','');scope.setAttribute('aria-label','Topic coverage scope');
   scope.append(new Option('Best 100 training','plan'),new Option('All practice stations','all'));
   const list=element('div','topic-list');
-  topics.append(scope,meta('Uses recorded CEG tags only. A station may belong to several groups. Reserved mocks are excluded.'),list);
+  topics.append(scope,meta('Grouped by RCGP Clinical Experience Group. Reserved mocks are excluded.'),list);
   function drawTopics(){
     list.replaceChildren();
     const rows=scope.value==='plan'?plan.training:[...byFile.values()].filter(c=>!c.plan?.mock);
@@ -253,7 +253,7 @@ function renderProgress(){
         for(const c of cs.filter(c=>!c.assessmentId))d.append(practise(c,'Open briefing · '+stationLabel(c)));
       }));
     }
-    for(const [tag,cs] of [...tags].sort(([a],[b])=>a-b))showGroup('CEG '+tag,cs);
+    for(const [tag,cs] of [...tags].sort(([a],[b])=>a-b))showGroup(cs[0]?.plan?.cegName||('Clinical Group '+tag),cs);
     if(untagged.length)showGroup('Untagged',untagged);
     else list.append(meta('No untagged stations.'));
   }
