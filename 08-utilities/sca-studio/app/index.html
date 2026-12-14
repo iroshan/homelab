@@ -57,6 +57,7 @@
   </aside>
 
   <main id="main-content" tabindex="-1">
+    <button type="button" class="primary" id="returnCall" hidden>Return to consultation</button>
     <div id="message" role="alert" hidden></div>
 
     <section id="practice">
@@ -159,6 +160,7 @@
             </div>
 
             <div class="command-controls">
+              <button type="button" id="roomMic" hidden>Mic off</button>
               <button type="button" id="quickPause" class="ctrl-warn" hidden>Pause</button>
               <button type="button" id="quickEnd" class="ctrl-danger" hidden>End station</button>
             </div>
@@ -169,15 +171,15 @@
             <div class="pacing-phases">
               <div class="phase-meter dg">
                 <div class="phase-head">
-                  <span class="phase-title"><i class="dot dg"></i>Data Gathering</span>
-                  <span class="phase-time" id="dgTime">00:00 / 06:00</span>
+                  <span class="phase-title"><i class="dot dg"></i>Elapsed</span>
+                  <span class="phase-time" id="dgTime">00:00</span>
                 </div>
                 <div class="phase-track"><div class="phase-fill" id="dgBar"></div></div>
               </div>
               <div class="phase-meter cm">
                 <div class="phase-head">
-                  <span class="phase-title"><i class="dot cm"></i>Clinical Management</span>
-                  <span class="phase-time" id="cmTime">00:00 / 06:00</span>
+                  <span class="phase-title"><i class="dot cm"></i>Remaining</span>
+                  <span class="phase-time" id="cmTime">00:00</span>
                 </div>
                 <div class="phase-track"><div class="phase-fill" id="cmBar"></div></div>
               </div>
@@ -196,7 +198,8 @@
           <button type="button" data-mltab="notes">Brief</button>
           <button type="button" data-mltab="photos" id="mobilePhotosTab" hidden>Photos <span id="mobilePhotosBadge" class="tab-badge"></span></button>
           <button type="button" data-mltab="pad">My notes</button>
-          <button type="button" data-mltab="guide">Guide</button>
+          <button type="button" data-mltab="guide" hidden>Guide</button>
+          <button type="button" data-mltab="coach" hidden>Coach</button>
         </div>
 
         <div class="station-grid">
@@ -213,8 +216,16 @@
                 </div>
               </div>
 
-              <p class="meta" id="beginNotice">Begin starts the consultation timer and may incur usage charges.</p>
-              <label id="guideOption"><input type="checkbox" id="guided"> Guided practice with pacing and handbook</label>
+              <section id="roomCheck" aria-label="Preparation">
+                <p id="beginNotice"></p>
+                <div class="sound-row"><button type="button" id="checkInput">Check microphone</button>
+                  <meter id="inputLevel" min="0" max="1" value="0" aria-label="Microphone level"></meter>
+                </div>
+                <small id="inputResult" role="status">Local level check only. No recording or transcription.</small>
+                <small id="soundRoute">Audio uses your device defaults.</small>
+              </section>
+              <label id="guideOption"><input type="checkbox" id="guided"> Guided practice with optional tools</label>
+              <label id="paceOption" hidden><input type="checkbox" id="paceEnabled" checked> Show elapsed and remaining time bars</label>
               <div class="actions start-primary-actions">
                 <button type="button" id="preptimer" class="primary btn-lg">Start reading · 3 min</button>
                 <button id="begin" class="btn-lg">Begin consultation</button>
@@ -276,6 +287,7 @@
 
               <div class="live-status-panel">
                 <p id="phase" aria-live="polite"></p>
+                <p id="connectionNote" role="status" hidden></p>
                 <div id="signal"><i></i></div>
                 <p id="caption" hidden></p>
               </div>
@@ -325,7 +337,7 @@
               <h2 id="finishedTitle">Station review</h2>
               <p id="topic" class="meta"></p>
               <div class="actions debrief-generation" aria-label="Feedback and audio">
-                <button type="button" id="feedbackAndAudio" class="primary" hidden>Generate feedback and audio</button>
+                <button type="button" id="feedbackAndAudio" class="primary" hidden>Generate feedback and revision audio</button>
                 <button type="button" id="debriefEpisode" hidden>Generate audio</button>
                 <button type="button" id="mark">Generate feedback</button>
                 <button type="button" id="nextPlan" class="primary" hidden>Next in plan</button>
@@ -442,6 +454,7 @@
                 <button type="button" class="chip" data-tprompt="What were the 2 biggest reasons I dropped marks on this attempt, and what exact phrasing should I use next time?" data-tmode="discuss">Why I dropped marks</button>
               </div>
 
+              <section hidden id="retryContext" class="moment-box"></section>
               <div id="tutorLog" class="chat-log tutor-log"></div>
 
               <div class="tutor-voice-bar">
@@ -459,6 +472,7 @@
             </div>
 
             <!-- Transcript Panel -->
+            <div hidden id="turnReturn"></div>
             <details class="card transcript-card" id="transcript" open hidden>
               <summary>Consultation transcript</summary>
               <div id="turns" class="chat-log"></div>
@@ -573,7 +587,7 @@
           <button type="button" class="m3-chip" data-plan-chip="plan_w7">Week 7</button>
 </div>
         <div id="libFacetChips" class="m3-chip-row" aria-label="Quick filters">
-          <button type="button" class="m3-chip" data-facet="unseen">Unseen</button>
+          <button type="button" class="m3-chip" data-facet="unseen">Not attempted</button>
           <button type="button" class="m3-chip" data-facet="done">Completed</button>
           <button type="button" class="m3-chip" data-facet="video">Video</button>
           <button type="button" class="m3-chip" data-facet="telephone">Telephone</button>
@@ -584,6 +598,9 @@
         <div class="lib-toolbar-meta">
           
           <div class="lib-toolbar-selects">
+            <select id="groupFilter" aria-label="Clinical experience group"></select>
+            <select id="challengeFilter" aria-label="Consultation challenge"></select>
+            <select id="difficultyFilter" aria-label="Difficulty"></select>
             <select id="libSourceFilter" aria-label="Filter by source">
               <option value="all">All sources</option>
               <option value="scaprep">SCAprep</option>
@@ -604,7 +621,9 @@
           </div>
         </div>
         </details>
-        <div class="results-summary"><p id="libcount" class="meta"></p><button id="clearCaseFilters" hidden>Clear filters</button></div>
+        <div id="activeFilters" aria-label="Active filters"></div>
+        <div class="results-summary"><p id="libcount" role="status" class="meta"></p><button id="clearCaseFilters" hidden>Reset filters</button>
+          <button id="randomMatch" class="primary">Random from results</button></div>
       </div>
 
       <!-- Guided 12-Station Cold Mock Runner Banner -->
@@ -763,8 +782,29 @@
       <!-- Sub-tab 2: My Audio Library & Chapter Player -->
       <div id="epPaneLibrary">
        <div id="epLibJobs" class="ep-lib-jobs" hidden></div>
+       <section id="epPlaylistsCard" class="card ep-playlists-card" aria-labelledby="epPlaylistsHeading">
+         <div class="row ep-playlists-head">
+           <div>
+             <div class="eyebrow">Personalised revision playlists</div>
+             <h3 id="epPlaylistsHeading" style="margin:2px 0 4px">Listen by priority</h3>
+             <p id="epPlaylistDesc" class="meta" style="margin:0"></p>
+           </div>
+           <div class="actions" style="margin:0">
+             <button type="button" id="epPlaylistPlayAll" class="primary" hidden>Play playlist</button>
+           </div>
+         </div>
+         <div id="epPlaylistTabs" class="ep-playlist-tabs" role="tablist" aria-label="Revision playlists"></div>
+         <div id="epPlaylistItems" class="ep-playlist-items"></div>
+       </section>
        <div class="ep-lib-grid">
         <div id="epPlayerCard" class="card ep-player-card" hidden>
+          <div id="epPlaylistBar" class="ep-playlist-bar" hidden>
+            <span id="epPlaylistBarLabel" class="meta"></span>
+            <div class="actions" style="margin:0">
+              <button type="button" id="epPlaylistPrev" class="quiet">Previous</button>
+              <button type="button" id="epPlaylistNext" class="quiet">Next</button>
+            </div>
+          </div>
           <div class="row">
             <div>
               <div class="eyebrow" id="epPlayMeta">Now Playing</div>
@@ -782,6 +822,10 @@
             </div>
           </div>
           <p id="epGuidance" role="status" hidden></p>
+          <div id="epResumeNote" class="ep-resume-note" role="status" hidden>
+            <span id="epResumeText" class="meta"></span>
+            <button type="button" id="epResumeRestart" class="quiet">Start from 0:00</button>
+          </div>
           <audio id="epPlayer" controls preload="metadata" style="width:100%;margin-top:12px"></audio>
           <div id="audioReport"></div>
           <div id="epPlayDownloads" class="actions" style="margin-top:10px"></div>
@@ -1069,6 +1113,12 @@
       </details>
     </template>
     <!-- Quick Jump Command Palette (Ctrl+K) -->
+    <dialog id="stationModes" aria-labelledby="modeHeading">
+      <div class="mode-top"><span class="eyebrow">Choose how to practise</span><button id="closeModes" aria-label="Close modes">Close</button></div>
+      <h2 id="modeHeading"></h2>
+      <p class="meta" id="modeMeta"></p>
+      <div id="modeOptions"></div>
+    </dialog>
     <div id="cmdModal" class="cmd-modal" hidden role="dialog" aria-modal="true" aria-label="Quick jump to station">
       <div class="cmd-sheet">
         <div class="cmd-head">

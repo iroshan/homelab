@@ -47,6 +47,7 @@ function parsePatientInfo(brief){
 function setWorkspaceTab(name){
   if(name!=='tutor')stopTutorVoice();
   activeWorkspaceTab=name;
+  $('turnReturn').hidden=name!=='transcript'||!turnLink;
   for(const [k,id] of [['transcript','wtabTranscript'],['debrief','wtabDebrief'],['tutor','wtabTutor'],['scheme','wtabScheme']]){
     $(id)?.classList.toggle('selected',k===name);
   }
@@ -74,6 +75,7 @@ function stopTutorVoice(){
 }
 function setTutorMode(m){
   tutorMode=m==='drill'?'drill':'discuss';
+  if(state?.current)renderTutor(state.current);
   $('tutorModeDiscuss')?.classList.toggle('selected',tutorMode==='discuss');
   $('tutorModeDrill')?.classList.toggle('selected',tutorMode==='drill');
   if($('tutorInput'))$('tutorInput').placeholder=tutorMode==='drill'
@@ -83,9 +85,10 @@ function setTutorMode(m){
 function renderTutor(s){
   const log=$('tutorLog');if(!log)return;
   log.replaceChildren();
-  const msgs=s?.tutor||[];
+  renderMoment(s);
+  const msgs=(s?.tutor||[]).filter(t=>!moment||tutorMode!=='drill'||(t.retry?.turn===moment.n&&t.retry.index===moment.index&&t.retry.skill===moment.skill));
   if(!msgs.length){
-    const empty=node('p','Pick a quick prompt above, click Speak to Tutor, or ask a question below.');
+    const empty=node('p',moment&&tutorMode==='drill'?'Your tutor will compare your response with the saved turn.':'Pick a quick prompt above, click Speak to Tutor, or ask a question below.');
     empty.className='meta';empty.style.margin='8px 4px';
     log.append(empty);
   }else{
@@ -143,11 +146,14 @@ async function sendTutorMessage(text,overrideMode){
   try{
     const speak=$('tutorSpeak')?.checked!==false;
     const voice=$('tutorVoice')?.value||state?.tutorVoice||'bf_emma';
-    const res=await call('tutorTurn',{id:s.id,text:clean,mode:tutorMode,speak,voice});
+    const selected=tutorMode==='drill'&&moment?.id===s.id?moment:null;
+    const res=await call('tutorTurn',{id:s.id,text:clean,mode:tutorMode,speak,voice,
+      retryTurn:selected?.n,retryFinding:selected?.index});
     if(state?.current?.id===s.id){
       state.current.tutor=res.tutor||[];
       renderTutor(state.current);
     }
+    if(state.current?.id!==s.id||activeWorkspaceTab!=='tutor'||tab!=='practice'||selected&&selected!==moment)return;
     if(speak&&res.voiceError){
       warn(res.voiceError);
       if($('tutorStatus'))$('tutorStatus').textContent=res.voiceError;
@@ -184,7 +190,7 @@ function updateAudioButton(s){
   const working=exportingAudio.has(s.id);
   $('mp3').disabled=working || (!s.turns.length && s.audioStatus==='transcript');
   $('mp3').textContent=working?'Preparing MP3…':ready?(isWeb?'Download MP3':'Show MP3 in folder'):s.audioStatus==='pending'?'Save recorded MP3':'Create transcript MP3';
-  $('mp3status').textContent=working?(isWeb?'Preparing MP3 on server…':'Saving on this laptop…'):s.audioStatus==='recorded'?'Recorded consultation · microphone and patient playback':s.audioStatus==='replay'?'Transcript replay · two generated voices':s.audioStatus==='transcript'?'Transcript replay available with two generated voices.':'';
+  $('mp3status').textContent=working?(isWeb?'Preparing MP3 on server…':'Saving on this laptop…'):s.audioStatus==='recorded'?'Recorded consultation · microphone and patient playback':s.audioStatus==='replay'?'Revision audio · generated transcript replay':s.audioStatus==='transcript'?'Transcript replay available with two generated voices.':'';
   if(s.audioIncomplete && s.audioStatus==='recorded')$('mp3status').textContent+=' · Part of the audio could not be captured.';
   const player=$('mp3player');
   if(player){
@@ -326,10 +332,23 @@ function syncReviewContent(){
     renderReport(s);renderFullCase(s);renderTutor(s);setWorkspaceTab(activeWorkspaceTab);
   }
 }
+function syncActiveRoom(){
+  const stage=state?.current?.stage;
+  const active=stage==='live'||stage==='paused';
+  document.body.classList.toggle('is-live-call',tab==='practice'&&active);
+  $('returnCall').hidden=tab==='practice'||!active;
+  $('returnCall').textContent=stage==='paused'?'Return to paused consultation':'Return to consultation · timer running';
+}
+$('returnCall').onclick=()=>{showTab('practice');setMobileLiveTab('call');$('quickPause').focus();};
 function showTab(name,opts={}){
+  stopInputCheck();
+  if(tab==='library'&&name!=='library'){
+    bankPosition={y:window.scrollY,limit:libRenderLimit};
+    if($('stationModes').open)$('stationModes').close();
+  }
   if(name!=='setup'){stopTest();sampleVersion++;stopPreview();}
   if(name!=='practice'){stopTutorVoice();}
-  if(name!=='practice'&&tab==='practice'&&state?.current?.stage==='live'&&(mic||window.studioRealtime?.isActive())){stopMic();micStoppedByTab=true;}
+  if(name!=='practice'&&tab==='practice'&&state?.current?.stage==='live'){stopMic();micStoppedByTab=true;}
   reviewRouteMessage=opts.reviewMessage||'';
   if(name==='practice'){
     practiceOverview=!!opts.overview;
@@ -346,7 +365,12 @@ function showTab(name,opts={}){
     renderProgress();
     $('insightsTitle').focus();
   }else $('progressContent').replaceChildren();
-  if(name==='library')renderLibrary();
+  if(name==='library'){
+    const pos=bankPosition;
+    renderLibrary(pos?.limit);
+    if(pos)requestAnimationFrame(()=>{if(tab==='library')window.scrollTo(0,pos.y);});
+    bankPosition=null;
+  }
   if(name!=='history'){
     $('past').replaceChildren();$('sprintPatternChips').replaceChildren();$('progress').replaceChildren();
   }
@@ -354,6 +378,7 @@ function showTab(name,opts={}){
     $('histSearch').value=historyQuery;
     renderHistory();
   }
+  syncActiveRoom();
   syncReviewContent();
   window.studioEpisodes?.syncMiniPlayer?.();
   if(name==='episodes')window.studioEpisodes?.onOpen();
@@ -374,8 +399,8 @@ async function applyRouteFromLocation(){
         libPlanChip=chipVal;
         document.querySelectorAll('[data-plan-chip]').forEach(x=>x.classList.toggle('active',x.dataset.planChip===chipVal));
       }
-      if($('libsearch'))$('libsearch').value=/^#?\d+$/.test(params.get('q'))?params.get('q'):'';
-      if($('libSourceFilter'))$('libSourceFilter').value=params.get('src')||'all';
+      if(!bankPosition&&$('libsearch'))$('libsearch').value=/^#?\d+$/.test(params.get('q'))?params.get('q'):'';
+      if(!bankPosition)$('libSourceFilter').value=params.get('src')||'all';
       showTab('library',{fromRoute:true});
       return;
     }
@@ -619,9 +644,10 @@ function setTopics(reveal){
   const toggle=$('showTopics'),search=$('libsearch');
   toggle.setAttribute('aria-pressed',String(reveal));
   toggle.textContent=reveal?'Hide case titles':'Reveal case titles';
-  search.value='';
+  if(!/^#?\d+$/.test(search.value)&&!['video','telephone'].includes(search.value.toLowerCase()))search.value='';
   search.placeholder=reveal?'Search by topic, patient or #plan rank':'Station number, modality or #plan rank';
   search.setAttribute('aria-label',search.placeholder);
+  if(!reveal&&$('libSort').value==='az')$('libSort').value='auto';
   renderLibrary();
 }
 $('showTopics').onclick=()=>setTopics(!showTopics);
@@ -712,14 +738,22 @@ let activeInspectorTab='notes', activeMobileLiveTab='call';
 function applyGuidance(s){
   const mock=s.mockSlot||state.allCatalog.some(c=>c.file===s.file&&c.plan?.mock);
   const guided=!mock&&$('guided').checked;
-  $('beginNotice').hidden=s.stage!=='brief';
+  $('roomCheck').hidden=s.stage!=='brief';
+  $('beginNotice').textContent=(s.mockSlot?'Mock reading runs automatically. ':'Start reading gives you 3 minutes. ')+
+    'Begin starts the '+(s.mockSlot?'12':$('minutes').value)+'-minute call, requests the microphone and may incur usage charges.';
+  $('paceOption').hidden=s.stage!=='brief'||!guided;
+  const canCoach=guided&&window.studio?.isWeb&&['live','paused'].includes(s.stage);
+  document.querySelector('[data-mltab="guide"]').hidden=!guided;
+  document.querySelector('[data-mltab="coach"]').hidden=!canCoach;
+  if((activeMobileLiveTab==='guide'&&!guided)||(activeMobileLiveTab==='coach'&&!canCoach))setMobileLiveTab('call');
+  if(s.stage!=='brief')stopInputCheck();
   $('guideOption').hidden=s.stage!=='brief'||!!mock;
-  $('pacingStrip').hidden=!guided;
+  $('pacingStrip').hidden=!guided||!$('paceEnabled').checked;
   document.querySelector('[data-itab="handbook"]').hidden=!guided&&s.stage!=='ended';
   $('itabCoach').hidden=!guided||!window.studio?.isWeb||!['live','paused'].includes(s.stage);
   if((activeInspectorTab==='coach'&&$('itabCoach').hidden)||(activeInspectorTab==='handbook'&&!guided&&s.stage!=='ended'))setInspectorTab('notes');
 }
-$('guided').onchange=()=>applyGuidance(state.current);
+$('paceEnabled').onchange=$('guided').onchange=()=>applyGuidance(state.current);
 function setInspectorTab(name){
   activeInspectorTab=name;
   document.querySelectorAll('#inspectorTabs button').forEach(b=>{b.classList.toggle('selected',b.dataset.itab===name);b.setAttribute('aria-pressed',String(b.dataset.itab===name));});
@@ -737,6 +771,7 @@ document.querySelectorAll('#inspectorTabs button').forEach(b=>{
 });
 
 function setMobileLiveTab(name){
+  if((name==='guide'||name==='coach')&&document.querySelector('[data-mltab="'+name+'"]').hidden)return;
   activeMobileLiveTab=name;
   document.querySelectorAll('#mobileLiveTabs button').forEach(b=>{b.classList.toggle('selected',b.dataset.mltab===name);b.setAttribute('aria-pressed',String(b.dataset.mltab===name));});
   const isCall=name==='call';
@@ -745,6 +780,7 @@ function setMobileLiveTab(name){
   if(name==='notes'||name==='photos')setInspectorTab('notes');
   else if(name==='pad')setInspectorTab('scratchpad');
   else if(name==='guide')setInspectorTab('handbook');
+  else if(name==='coach')setInspectorTab('coach');
   if(name==='photos'){
     const firstPhoto=$('brief')?.querySelector('.case-photo');
     if(firstPhoto)firstPhoto.scrollIntoView({behavior:'smooth',block:'center'});
@@ -1151,11 +1187,18 @@ function renderSitting(){
   }
 }
 
-async function openBrief(c){
+let openingBrief=false;
+async function openBrief(c,guided=false){
+  if(openingBrief)return;
+  openingBrief=true;
+  try{
   prepDeadline=0;
   render(await call('sheet',{file:c.file}));
-  showTab('practice');setMobileLiveTab('call');$('preptimer').focus();
+  if(guided&&!c.plan?.mock){$('guided').checked=true;applyGuidance(state.current);}
+  showTab('practice');setMobileLiveTab('call');
+  (state.current.mockSlot?$('begin'):$('preptimer')).focus();
   call('warm').catch(e=>warn(e.message));
+  }finally{openingBrief=false;}
 }
 $('insightsHistory').onclick=()=>openHistory('all');
 function openHistory(filter){
@@ -1483,9 +1526,7 @@ function renderLibraryChunk(reset=true){
     else if(!c.plan)metaBits.push((c.sourcePlatform||'scarevision').toUpperCase());
     mainBtn.append(Object.assign(node('span',metaBits.join(' · ')),{className:'case-card-sub'}));
     mainBtn.onclick=async()=>{
-      warn('');
-      try{prepDeadline=0;render(await call('sheet',{file:c.file}));showTab('practice');call('warm').catch(e=>warn(e.message));}
-      catch(e){warn(e.message);}
+      try{warn('');await openBrief(c);}catch(e){warn(e.message);}
     };
 
     const actions=document.createElement('div');
@@ -1536,6 +1577,13 @@ function renderLibraryChunk(reset=true){
         document.querySelectorAll('.case-menu[open]').forEach(other=>{if(other!==menu)other.open=false;});
       }
     });
+    if(!c.plan?.mock){
+      const modes=node('button','Modes');modes.type='button';modes.onclick=()=>showStationModes(c);
+      modes.className='choose-modes';
+      modes.setAttribute('aria-label','Modes for '+stationLabel(c));
+      modes.setAttribute('aria-haspopup','dialog');
+      modes.disabled=blocked;actions.append(modes);
+    }
     actions.append(menu);
     card.append(mainBtn,actions);
     frag.append(card);
@@ -1548,7 +1596,76 @@ function renderLibraryChunk(reset=true){
   }
 }
 
+let bankPosition=null;
+function showStationModes(c){
+  const dialog=$('stationModes'),options=$('modeOptions');
+  const attempt=state.history.find(h=>h.file===c.file&&h.hasDebrief);
+  $('modeHeading').textContent=stationLabel(c);
+  $('modeMeta').textContent=(c.modality==='video'?'Video':'Telephone')+' · '+(c.done?'Previously attempted':'No completed attempt');
+  options.replaceChildren();
+  const mode=(name,description,run,available=true)=>{
+    const b=learningButton('',async()=>{dialog.close();await run();});
+    b.append(node('strong',name),node('span',description));
+    b.disabled=!available;options.append(b);
+  };
+  const review=async drill=>{
+    const next=await call('review',{id:attempt.id});
+    if(next.current?.id!==attempt.id)throw Error('Attempt unavailable.');
+    render(next);showTab('practice');setMobileLiveTab('call');
+    if(drill){setWorkspaceTab('tutor');setTutorMode('drill');$('tutorInput').focus();}
+    else{setWorkspaceTab('scheme');$('fullcase').open=true;$('wtabScheme').focus();}
+  };
+  mode('Exam','Candidate notes only. Open the briefing before starting.',()=>openBrief(c));
+  mode('Guided practice','Optional pacing, handbook and coaching during practice.',()=>openBrief(c,true));
+  mode('Learn',attempt?'Review the scheme and actor notes from your latest debrief.':c.hasCrib?'Reveal the teaching sheet.':'No teaching sheet yet. Complete a marked attempt first.',
+    ()=>attempt?review(false):openCribSheetModal(c.file),!!attempt||c.hasCrib);
+  const canDrill=!!attempt&&window.studio?.isWeb;
+  mode('Focused drill',canDrill?'Open the tutor for your latest debrief. Sending a response may use credits.':'Requires a marked attempt and the web tutor.',()=>review(true),canDrill);
+  dialog.showModal();
+}
+$('closeModes').onclick=()=>$('stationModes').close();
+const bankFields=[
+  ['groupFilter','Clinical group',c=>[c.plan?.ceg].flat().filter(n=>Number.isInteger(n)&&n>0).map(n=>'CEG '+n)],
+  ['challengeFilter','Challenge',c=>[c.challenge]],
+  ['difficultyFilter','Difficulty',c=>[c.difficulty]]
+];
+function fieldValues(c,get){
+  const values=get(c).filter(v=>typeof v==='string'&&v.trim());
+  return values.length?values:['Unknown'];
+}
+function bankFilters(){
+  const host=$('activeFilters');host.replaceChildren();
+  const chip=(label,remove)=>{
+    const b=node('button',label+' ×');b.type='button';b.setAttribute('aria-label','Remove '+label);
+    b.onclick=()=>{remove();renderLibrary();($('activeFilters').firstElementChild||$('libsearch')).focus();};
+    host.append(b);
+  };
+  for(const [id,title,get] of bankFields){
+    const select=$(id),prev=select.value;
+    const values=new Set(state.allCatalog.filter(c=>!c.plan?.mock).flatMap(c=>fieldValues(c,get)));
+    select.replaceChildren(new Option('All · '+title,''));
+    for(const value of [...values].sort((a,b)=>a.localeCompare(b,'en',{numeric:true})))select.add(new Option(title+' · '+value,value));
+    if(values.has(prev))select.value=prev;
+    if(libPlanChip==='plan_mock')select.value='';
+    select.disabled=libPlanChip==='plan_mock';
+    if(select.value)chip(title+' · '+select.value,()=>select.value='');
+  }
+  if($('libsearch').value.trim())chip('Search',()=>$('libsearch').value='');
+  if(/^plan_w/.test(libPlanChip))chip('Week '+libPlanChip.slice(-1),()=>libPlanChip='top100');
+  for(const f of libFacets)chip(document.querySelector('[data-facet="'+f+'"]').textContent,()=>libFacets.delete(f));
+  for(const id of ['libSourceFilter','libSort']){
+    const el=$(id);
+    if(el.selectedIndex>0)chip(el.selectedOptions[0].textContent,()=>el.selectedIndex=0);
+  }
+  return host.childElementCount;
+}
+action('randomMatch',async()=>{
+  const pool=libFilteredCache.filter(c=>!c.plan?.mock);
+  if(pool.length)await openBrief(pool[Math.floor(Math.random()*pool.length)]);
+});
 function clearCaseFilters(chip=libPlanChip){
+  bankPosition=null;
+  for(const [id] of bankFields)$(id).value='';
   libPlanChip=chip;
   libFacets.clear();$('libsearch').value='';$('libSourceFilter').value='all';$('libSort').value='auto';
   renderLibrary();
@@ -1558,7 +1675,7 @@ $('clearCaseFilters').onclick=()=>{clearCaseFilters(/^plan_w/.test(libPlanChip)?
 $('browsePlan').onclick=()=>{clearCaseFilters('top100');showTab('library');$('libsearch').focus();};
 $('backToPlan').onclick=openPlanHome;
 
-function renderLibrary(){
+function renderLibrary(limit=40){
   const list=$('liblist'), count=$('libcount');
   if(!list||!state?.allCatalog)return;
   const total=state.allCatalog.length;
@@ -1573,9 +1690,11 @@ function renderLibrary(){
   const isPlanView=libPlanChip==='top100'||libPlanChip.startsWith('plan_');
 
   const week=/^plan_w[1-7]$/.test(libPlanChip);
-  const countFilters=libFacets.size+Number(srcFilter!=='all')+Number(sortMode!=='auto');
-  $('filterCaption').textContent='Filter and sort'+(week?' · Week '+libPlanChip.slice(-1):'')+(countFilters?' ('+countFilters+')':'');
-  $('clearCaseFilters').hidden=!q&&!countFilters&&!week;
+  $('libSort').querySelector('[value=az]').disabled=!showTopics;
+  const countFilters=bankFilters();
+  $('filterCaption').textContent='Filter and sort'+(countFilters?' ('+countFilters+')':'');
+  $('clearCaseFilters').hidden=!countFilters;
+  if(tab==='library')syncUrl(buildCasesUrl(),true);
   for(const b of document.querySelectorAll('[data-facet],[data-plan-chip]')){
     const active=b.dataset.facet?libFacets.has(b.dataset.facet):b.dataset.planChip===libPlanChip;
     b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));
@@ -1590,6 +1709,7 @@ function renderLibrary(){
       const wk=libPlanChip.slice(5);
       if(c.plan?.week!==wk)return false;
     }
+    if(bankFields.some(([id,,get])=>$(id).value&&!fieldValues(c,get).includes($(id).value)))return false;
     if(libFacets.has('unseen')&&c.done)return false;
     if(libFacets.has('done')&&!c.done)return false;
     if(libFacets.has('video')&&c.modality!=='video')return false;
@@ -1611,9 +1731,11 @@ function renderLibrary(){
   }
 
   libFilteredCache=items;
-  libRenderLimit=40;
+  libRenderLimit=Number.isInteger(limit)?limit:40;
   renderMockBanner();
   const blocked=['live','paused'].includes(state.current?.stage);
+  $('randomMatch').hidden=libPlanChip==='plan_mock';
+  $('randomMatch').disabled=blocked||!items.length;
   const doneInView=items.filter(c=>c.done).length;
   if(count){
     count.textContent=`Showing ${items.length} station${items.length===1?'':'s'} (${doneInView} completed)`+(blocked?' · End active call to switch stations':'');
@@ -1642,6 +1764,7 @@ document.querySelectorAll('#libFacetChips button').forEach(b=>{
   };
 });
 if($('libSearchClear'))$('libSearchClear').onclick=()=>{$('libsearch').value='';renderLibrary();$('libsearch').focus();};
+for(const [id] of bankFields)$(id).onchange=()=>renderLibrary();
 if($('libSourceFilter'))$('libSourceFilter').onchange=renderLibrary;
 if($('libSort'))$('libSort').onchange=renderLibrary;
 if($('libLoadMore'))$('libLoadMore').onclick=()=>{libRenderLimit+=40;renderLibraryChunk(false);};
@@ -2012,6 +2135,12 @@ function buttons(){
   $('doctor').disabled=wait;$('form').querySelector('button').disabled=wait;
   $('interrupt').disabled=!reply&&!rt;
   const micReady=!!mic||realtimeMicReady;
+  const roomMic=$('roomMic');
+  roomMic.hidden=state?.current?.stage!=='live';
+  roomMic.dataset.connected=String(micReady);
+  roomMic.textContent=micReady?'Mute':rt?'Stop mic':'Enable mic';
+  roomMic.title=$('micstatus').textContent;
+  roomMic.setAttribute('aria-label',roomMic.textContent+' · '+roomMic.title);
   const canEndSpeech=state?.current?.stage==='live'&&!ending&&micReady;
   if($('endspeech'))$('endspeech').disabled=!canEndSpeech;
   if($('mobileEndSpeechBtn'))$('mobileEndSpeechBtn').disabled=!canEndSpeech;
@@ -2040,13 +2169,167 @@ function formatSpeed(s){
   if(s.latencies.length)return 'Typical reply '+(medianMs(s.latencies)/1000).toFixed(1)+' s ('+s.latencies.length+', legacy)';
   return '';
 }
+let reviewId=null, moment=null, turnLink=null;
+function resetReview(id){
+  if(id===reviewId)return;
+  reviewId=id;
+  moment=turnLink=null;
+  stopTutorVoice();
+  $('tutorInput').value='';
+  $('retryContext').replaceChildren();
+  $('turnReturn').replaceChildren();
+  $('retryContext').hidden=$('turnReturn').hidden=true;
+  setTutorMode('discuss');
+}
+function validTurn(s,n,role){
+  const turn=Number.isInteger(n)&&n>0?s.turns[n-1]:null;
+  return turn?.role===role&&turn.text?.trim()?turn:null;
+}
+function focusReview(el){
+  if(!el)return;
+  el.tabIndex=-1;
+  el.focus({preventScroll:true});
+  el.scrollIntoView({block:'center'});
+}
+function backToFinding(link){
+  if(link.id!==state.current?.id)return;
+  setWorkspaceTab('debrief');
+  const anchor=$(link.anchor)||$('report');
+  if(anchor.tagName==='DETAILS')anchor.open=true;
+  focusReview(anchor);
+}
+function showTurn(s,n,anchor){
+  if(state.current?.id!==s.id)return;
+  turnLink={id:s.id,anchor,n};
+  setWorkspaceTab('transcript');
+  $('transcript').open=true;
+  const row=$('turns').children[n-1];
+  $('turns').querySelector('.turn-match')?.classList.remove('turn-match');
+  row.classList.add('turn-match');
+  $('turns').querySelector('.inline-return')?.remove();
+  const back=learningButton('Back to feedback',()=>backToFinding(turnLink));
+  back.className='inline-return quiet';
+  row.append(back);
+  $('turnReturn').replaceChildren(learningButton('Back to feedback · turn '+n,()=>backToFinding(turnLink)));
+  $('turnReturn').hidden=false;
+  focusReview(row);
+}
+function startRetry(s,n,index,anchor){
+  if(state.current?.id!==s.id||s.stage!=='ended'||!validTurn(s,n,'doctor')||$('wtabTutor').disabled)return;
+  const f=s.report?.findings?.[index];
+  stopTutorVoice();
+  moment={id:s.id,anchor,n,index,skill:f?.text||'GP wording',cue:f?.patientTurn};
+  setWorkspaceTab('tutor');
+  setTutorMode('drill');
+  renderTutor(s);
+  $('tutorInput').focus();
+  $('retryContext').scrollIntoView({block:'center'});
+}
+function renderMoment(s){
+  const box=$('retryContext');
+  box.replaceChildren();
+  const m=moment;
+  box.hidden=!m||s?.id!==m.id||tutorMode!=='drill';
+  document.querySelector('.tutor-chips').hidden=!box.hidden;
+  if(box.hidden)return;
+  const original=validTurn(s,m.n,'doctor');
+  if(!original){box.hidden=true;document.querySelector('.tutor-chips').hidden=false;return;}
+  box.append(node('strong','Retry turn '+m.n+' · '+m.skill));
+  const cue=validTurn(s,m.cue,'patient');
+  if(cue&&m.cue<m.n)box.append(node('h4','Patient cue'),reviewedTurn(cue));
+  const pair=node('div','');pair.className='retry-pair';
+  const before=node('div',''),after=node('div','');
+  before.append(node('h4','Original response'),reviewedTurn(original));
+  const tries=(s.tutor||[]).filter(t=>t.role==='user'&&t.retry?.turn===m.n&&t.retry.index===m.index&&t.retry.skill===m.skill);
+  after.append(node('h4',tries.length?'Latest retry · '+tries.length+' saved':'Your retry'),node('span',tries.at(-1)?.text||'Say or type how you would respond now.'));
+  pair.append(before,after);
+  box.append(pair,node('p','Tutor practice may use credits. Your assessment and safety flags stay unchanged.'),
+    learningButton('Back to feedback',()=>backToFinding(m)),
+    learningButton('Finish retry',()=>{moment=null;renderTutor(s);}));
+}
+function retryButton(s,n,index,anchor){
+  const btn=learningButton('Retry this moment',()=>startRetry(s,n,index,anchor));
+  btn.className='quiet';
+  btn.disabled=!window.studio?.isWeb;
+  if(btn.disabled)btn.textContent='Retry available on web';
+  return btn;
+}
+function addEvidence(row,s,f,index){
+  const evidence=node('details','');
+  evidence.id='evidence-'+index;
+  const valid=[];
+  for(const [key,role,title] of [['patientTurn','patient','Patient'],['doctorTurn','doctor','Your response'],['outcomeTurn','patient','Patient follow-up']]){
+    const n=f[key],turn=validTurn(s,n,role);
+    if(!turn||valid.includes(n)||key==='outcomeTurn'&&n<=f.doctorTurn)continue;
+    valid.push(n);
+    evidence.append(node('h4',title+' · '+n),reviewedTurn(turn),
+      learningButton('View turn '+n,()=>showTurn(s,n,evidence.id)));
+  }
+  if(!valid.length){row.append(node('p','No matching transcript turn was saved.'));return;}
+  evidence.prepend(node('summary','Evidence · '+(valid.length>1?'turns ':'turn ')+valid.join(', ')));
+  if(validTurn(s,f.doctorTurn,'doctor')){
+    const rw=s.report.rewrites?.find(r=>r.turn===f.doctorTurn);
+    if(rw?.better)evidence.append(node('h4','Suggested wording'),node('p',rw.better));
+    evidence.append(retryButton(s,f.doctorTurn,index,evidence.id));
+  }else evidence.append(node('p','No verified GP response for this finding.'));
+  row.append(evidence);
+}
+function reviewNotice(panel,s){
+  const box=node('div','');box.className='review-note';
+  box.append(node('span','AI coaching can be wrong. Check clinical advice and doses against current UK guidance before use.'));
+  const form=$('stationReport').querySelector('details');
+  if(form&&$('stationReport').dataset.source===s.id)box.append(learningButton('Report an error',()=>{
+    form.open=true;
+    const category=form.querySelector('select');
+    category.value='Feedback or marking';
+    form.querySelector('textarea').placeholder='Describe the issue without identifying information.';
+    form.querySelector('textarea').focus();
+  }));
+  panel.append(box);
+  for(const old of [...(s.priorReports||[])].reverse()){
+    const d=node('details','');
+    d.append(node('summary','Earlier feedback · '+(old.version?'v'+old.version:'legacy')+' · archived'),
+      node('p','Historical educational feedback. Verify clinical advice before use.'));
+    for(const k of ['correction','safetyCap','globalJudgement','overallBand','strength','opportunity','drill','gathering','management','relating']){
+      if(old[k])d.append(node('h4',k),node('p',old[k]));
+    }
+    for(const f of old.findings||[])d.append(node('strong',f.text),node('p',[f.status,f.note].filter(Boolean).join(' · ')));
+    panel.append(d);
+  }
+}
+function reviewSummary(panel,s,r){
+  const focus=node('section','');focus.className='moment-box';focus.id='reviewFocus';
+  if(r.strength)focus.append(node('h4','What worked'),node('p',r.strength));
+  const gaps=r.findings.filter(f=>['absent','partial'].includes(f.status));
+  gaps.sort((a,b)=>Number(b.id===r.safetyId)-Number(a.id===r.safetyId));
+  if(gaps.length){
+    focus.append(node('h4','Priorities to review'));
+    for(const f of gaps.slice(0,3)){
+      const i=r.findings.indexOf(f);
+      const b=learningButton(f.text,()=>{
+        const target=$('evidence-'+i);
+        if(target){target.open=true;focusReview(target);}
+        else focusReview($('finding-'+i));
+      });
+      b.className='priority-link';focus.append(b);
+    }
+  }
+  const target=gaps.find(f=>validTurn(s,f.doctorTurn,'doctor'));
+  const n=target?.doctorTurn||r.rewrites?.find(w=>validTurn(s,w.turn,'doctor'))?.turn;
+  if(r.drill)focus.append(node('h4','Next practice drill'),node('p',r.drill));
+  if(n)focus.append(retryButton(s,n,target?r.findings.indexOf(target):null,focus.id));
+  if(focus.childElementCount)panel.append(focus);
+}
 function renderReport(s){
-  const panel=$('report'),r=s.report,drillHost=$('finishedDrillHost');
+  const panel=$('report'),r=s.report?{...s.report,findings:Array.isArray(s.report.findings)?s.report.findings:[]}:null,drillHost=$('finishedDrillHost');
   panel.replaceChildren();
   if(drillHost)drillHost.replaceChildren();
   renderDebriefActions(s);
   $('copytranscript').disabled=!s.turns.length;
   $('copyreview').disabled=!s.turns.length;
+  if(s.stage!=='ended')return;
+  if(state.reportJob?.sessionId===s.id&&state.reportJob.status==='error')
+    panel.append(node('p','Feedback generation failed. Your saved consultation is still available. Retry when ready.'));
   if(!r){
     if(!s.turns.some(t=>t.role==='doctor')){
       const msg=node('p','No spoken or typed doctor turns were saved for this station, so feedback cannot be generated.');
@@ -2057,9 +2340,11 @@ function renderReport(s){
     }
     return;
   }
+  reviewNotice(panel,s);
   if(r.version!==2&&r.version!==3&&r.version!==4){
+    if(r.safetyCap){const alert=node('section',r.safetyCap);alert.className='safety-banner';panel.append(alert);}
     for(const [k,title] of Object.entries({gathering:'Data gathering',management:'Clinical management',relating:'Relating to others',quote:'Your words',strength:'What worked',opportunity:'Missed opportunity',drill:'Practise on replay'}))
-      panel.append(node('h4',title),node('p',r[k]));
+      if(r[k])panel.append(node('h4',title),node('p',r[k]));
     return;
   }
   const bandLabels={clear_pass:'Clear Pass (CP)',pass:'Pass (P)',borderline_pass:'Pass (P)',borderline_fail:'Fail (F)',fail:'Fail (F)',clear_fail:'Clear Fail (CF)'};
@@ -2072,17 +2357,13 @@ function renderReport(s){
     correction.append(node('h3','Clinical correction'),node('p',r.correction),link);
     topTarget.append(correction);
   }
-  const priority=r.findings.find(f=>f.id===r.safetyId);
-  if(r.safetyCap||priority){
+  const priority=r.safetyId!=null&&r.findings.find(f=>f.id===r.safetyId);
+  if(r.safetyCap||priority||r.safetyId!=null){
     const box=node('section','');box.className='safety-banner';
-    box.append(node('h3','Critical Safety Priority'),node('p',r.safetyCap||priority.note));
+    box.append(node('h3','Critical Safety Priority'),node('p',r.safetyCap||priority?.note||priority?.text||'Safety flagged in the saved report. Review the case before repeating.'));
     topTarget.append(box);
   }
-  if(r.drill){
-    const drill=node('section','');drill.id='reviewDrill';drill.className='review-drill';
-    drill.append(node('h3','Your next practice drill'),node('p',r.drill));topTarget.append(drill);
-  }
-  if(r.bands){
+  if(r.bands||r.globalJudgement||r.overallBand){
     const grid=node('div','');grid.className='bands';
     if(r.globalJudgement||r.overallBand){
       const ob=node('div','');
@@ -2094,7 +2375,7 @@ function renderReport(s){
     }
     for(const [key,title] of [['d1','Data Gathering'],['d2','Clinical Management (Weighted)'],['d3','Relating to Others']]){
       const b=node('div','');
-      const v=r.bands[key]||'';
+      const v=r.bands?.[key]||'Unrated';
       const cls=v==='pass'?'borderline_pass':v==='fail'?'borderline_fail':v;
       b.className='band '+cls;
       b.append(node('span',title),node('strong',bandLabels[v]||v));
@@ -2102,6 +2383,11 @@ function renderReport(s){
     }
     panel.append(grid);
   }
+  if(r.globalJudgement&&r.overallBand&&r.globalJudgement.includes('fail')!==r.overallBand.includes('fail')){
+    const mismatch=node('p','Saved results disagree. The overall estimate was '+(bandLabels[r.overallBand]||r.overallBand)+'. Review the evidence alongside the global judgement.');
+    mismatch.className='safety-banner';panel.append(mismatch);
+  }
+  reviewSummary(panel,s,r);
   const relatingSource=r.findings.find(f=>f.domain===3&&f.source)?.source;
   if(relatingSource){
     const note=node('p',relatingSource==='studio-case'?'Relating to others includes Studio coaching criteria tailored to this case.':'Relating to others uses general Studio coaching criteria for this case.');
@@ -2129,19 +2415,30 @@ function renderReport(s){
     }
     panel.append(row);
   }
-  for(const [title,value] of [['What worked',r.strength],['Focus for replay',r.opportunity],['ICE & dilemma check',r.iceCheck],['Pacing & structure',r.pacingNote],['Remote / virtual examination',r.virtualExamNote],['A line to try',r.example]]){
+  for(const [title,value] of [['Focus for replay',r.opportunity],['ICE & dilemma check',r.iceCheck],['Pacing & structure',r.pacingNote],['Remote / virtual examination',r.virtualExamNote],['A line to try',r.example]]){
     if(value)panel.append(node('h4',title),node('p',value));
   }
   if(r.rewrites?.length){
     panel.append(node('h3','Say this instead (targeted rewrites)'));
     for(const rw of r.rewrites){
       const card=node('div','');card.className='rewrite';
-      card.append(node('b',`Turn ${rw.turn} — you said: “${rw.said}”`),node('p',`Try instead: “${rw.better}”`),node('p',rw.why));
+      card.id='rewrite-'+r.rewrites.indexOf(rw);
+      const gp=validTurn(s,rw.turn,'doctor');
+      if(gp){
+        card.append(node('b','Your saved response · turn '+rw.turn),reviewedTurn(gp),
+          learningButton('View turn '+rw.turn,()=>showTurn(s,rw.turn,card.id)),
+          retryButton(s,rw.turn,null,card.id));
+      }else card.append(node('b','No matching GP turn'));
+      if(rw.said&&rw.said!==gp?.text){
+        const old=node('details','');
+        old.append(node('summary','Unverified wording from the original feedback'),node('p',rw.said));card.append(old);
+      }
+      card.append(node('h4','Suggested wording'),node('p',rw.better),node('p',rw.why||''));
       panel.append(card);
     }
   }
   const noteText=r.version===4
-    ?'Full-criteria AI practice coaching (band estimates are practice guides, not official RCGP scores). Expand any criterion for verbatim transcript turns.'
+    ?'Full-criteria AI practice coaching (band estimates are practice guides, not official RCGP scores). Expand a criterion to check its linked transcript turns when available.'
     :'AI practice coaching on selected criteria (band estimates are practice guides, not official RCGP scores).';
   const noteEl=node('p',noteText);noteEl.className='meta';panel.append(noteEl);
   const labels={met:'Met',partial:'Partly met',absent:'Not addressed',unclear:'Insufficient evidence'};
@@ -2175,19 +2472,12 @@ function renderReport(s){
       const row=node('div','');row.className='crit-row';
       const ch=node('div','');ch.className='crit-head';
       const ic=node('span',icons[f.status]||'—');ic.className='crit-icon '+f.status;ic.title=labels[f.status];
-      const ct=node('span',`${f.text} — ${labels[f.status].toLowerCase()}`);ct.className='crit-text';
+      const ct=node('span',`${f.text} — ${(labels[f.status]||labels.unclear).toLowerCase()}`);ct.className='crit-text';
       ch.append(ic,ct);row.append(ch);
       if(f.note){const cn=node('p',f.note);cn.className='crit-note';row.append(cn);}
-      const turns=[...new Set([f.doctorTurn,f.patientTurn,f.outcomeTurn].filter(Boolean))].sort((a,b)=>a-b);
-      if(turns.length){
-        const evidence=node('details','');
-        evidence.append(node('summary',`Transcript evidence (turn ${turns.join(', ')})`));
-        for(const n of turns){
-          const turn=s.turns[n-1];
-          if(turn)evidence.append(node('h4',(turn.role==='doctor'?'You · GP':'Patient')+' · turn '+n),node('p',turn.text));
-        }
-        row.append(evidence);
-      }
+      const index=r.findings.indexOf(f);
+      row.id='finding-'+index;
+      addEvidence(row,s,f,index);
       card.append(row);
     }
     if(dom){
@@ -2209,7 +2499,7 @@ function renderReport(s){
 }
 function render(next){
   renderCharges(next.charges);
-  state=next;const s=state.current, live=s?.stage==='live',ended=s?.stage==='ended';
+  state=next;resetReview(state.current?.id);const s=state.current, live=s?.stage==='live',ended=s?.stage==='ended';
   if(state.notice)warn(state.notice);
   $('pool').textContent=state.allCatalog.filter(c=>!c.plan?.mock).length;
   if($('poollabel'))$('poollabel').textContent='practice stations · mocks separate';
@@ -2219,6 +2509,7 @@ function render(next){
   renderSprintHome(plan);
   renderLearning(plan);renderSitting();
   if(!s)document.body.classList.remove('is-live-call');
+  if(!live&&(mic||window.studioRealtime?.isActive()))stopMic();
   if($('navIngest'))$('navIngest').hidden=!window.studio?.isWeb;
   if(s&&s.stage!=='ended')practiceOverview=false;
   updatePracticeView();
@@ -2286,6 +2577,11 @@ function render(next){
     if($('quickEnd'))$('quickEnd').hidden=!['live','paused'].includes(s.stage);
     if($('quickNext'))$('quickNext').hidden=s.stage!=='ended'||!!s.mockSlot;
     if($('brief').dataset.station!==s.id){
+      stopInputCheck();
+      $('inputResult').textContent='Local level check only. No recording or transcription.';
+      $('soundRoute').textContent='Audio uses your device defaults.';
+      $('connectionNote').hidden=true;
+      $('paceEnabled').checked=true;
       $('guided').checked=false;
       record(s.brief);$('brief').dataset.station=s.id;$('notes').open=true;
       let savedNote='';
@@ -2326,7 +2622,7 @@ function render(next){
     $('minutes').disabled=!!s.mockSlot;
     if(s.mockSlot)$('minutes').value='12';
     if($('picker'))$('picker').hidden=s.stage!=='brief';
-    $('begin').disabled=!readyToBegin;
+    $('begin').disabled=!readyToBegin||startingCall;
     $('begin').textContent=s.stage==='paused'?'Resume consultation':'Begin consultation';
     $('begin').classList.toggle('primary',s.stage==='paused'||!!prepDeadline);
     $('random').hidden=s.stage!=='brief';
@@ -2413,8 +2709,9 @@ function render(next){
   }
   if(tab==='insights')renderProgress();
   if(tab==='history')renderHistory();
-  if(tab==='library')renderLibrary();
+  if(tab==='library'&&!openingBrief)renderLibrary(libRenderLimit);
   buttons();clock();
+  syncActiveRoom();
   syncReviewContent();
   window.studioEpisodes?.syncMiniPlayer?.();
   if(tab==='episodes')window.studioEpisodes?.onStateChange(state);
@@ -2422,23 +2719,13 @@ function render(next){
 function updatePacing(s,sec){
   if(!$('dgBar')||!$('cmBar'))return;
   const totalSec=s.stage==='brief'?Number($('minutes').value)*60:Math.round((s.durationMs??720000)/1000);
-  const halfSec=Math.max(1,Math.round(totalSec/2));
+  if(!Number.isFinite(sec)||!totalSec)return;
   const elapsed=s.stage==='brief'?0:Math.max(0,Math.min(totalSec,totalSec-sec));
-  const dg=Math.min(elapsed,halfSec);
-  const cm=Math.max(0,elapsed-halfSec);
-  $('dgTime').textContent=`${fmtMMSS(dg)} / ${fmtMMSS(halfSec)}`;
-  $('cmTime').textContent=`${fmtMMSS(cm)} / ${fmtMMSS(totalSec-halfSec)}`;
-  $('dgBar').style.width=(dg/halfSec*100).toFixed(1)+'%';
-  $('cmBar').style.width=(cm/Math.max(1,totalSec-halfSec)*100).toFixed(1)+'%';
-  if($('pacingHint')){
-    if(s.stage==='brief')$('pacingHint').textContent=prepDeadline?'Reading prep timer active':`Target: ${fmtMMSS(halfSec)} Data Gathering · ${fmtMMSS(totalSec-halfSec)} Management`;
-    else if(s.stage==='paused')$('pacingHint').textContent='Paused · timer frozen';
-    else if(s.stage==='ended')$('pacingHint').textContent=`Completed in ${fmtMMSS(elapsed)}`;
-    else if(sec<=120)$('pacingHint').textContent='Final 2 min · safety-netting & wrap-up';
-    else if(elapsed>=halfSec-20&&elapsed<=halfSec+25)$('pacingHint').textContent='Halfway · transition to Clinical Management';
-    else if(elapsed<halfSec)$('pacingHint').textContent='Phase 1 · Data Gathering & ICE';
-    else $('pacingHint').textContent='Phase 2 · Clinical Management & shared plan';
-  }
+  $('dgTime').textContent=fmtMMSS(elapsed);
+  $('cmTime').textContent=fmtMMSS(totalSec-elapsed);
+  $('dgBar').style.width=(elapsed/totalSec*100)+'%';
+  $('cmBar').style.width=((totalSec-elapsed)/totalSec*100)+'%';
+  $('pacingHint').textContent=s.stage==='paused'?'Paused':sec<=120?'Final 2 minutes':'Follow the patient’s priorities';
 }
 function clock(){
   const s=state?.current;if(!s)return;
@@ -2471,7 +2758,44 @@ function caption(text='',draft=false){
   $('caption').hidden=!text||(draft&&!$('captions').checked);
   $('caption').textContent=text;
 }
-function stopMic(){realtimeMicReady=false;caption();recorder?.attachMic(null);recorder?.attachRemote?.(null);clearFlush();micRequest++;mic?.close();mic=null;window.studioRealtime?.stop();$('microphone').textContent='Enable microphone';$('micstatus').textContent='Microphone off';$('signal').style.setProperty('--level',0);if(phase==='recognising')setPhase('idle','Microphone off');buttons();}
+function stopMic(){
+  micOpening=false;
+  $('microphone').disabled=$('roomMic').disabled=false;
+  realtimeMicReady=false;caption();recorder?.attachMic(null);recorder?.attachRemote?.(null);clearFlush();micRequest++;mic?.close();mic=null;window.studioRealtime?.stop();$('microphone').textContent='Enable microphone';$('micstatus').textContent='Microphone off';$('signal').style.setProperty('--level',0);if(phase==='recognising')setPhase('idle','Microphone off');buttons();}
+// The pre-call check never invokes speech recognition, recording or a provider.
+let inputCheck=null,inputTimer=0;
+function stopInputCheck(){
+  clearTimeout(inputTimer);
+  if(inputCheck){
+    inputCheck.close();inputCheck=null;
+    $('inputResult').textContent='Microphone check stopped.';
+  }
+  $('checkInput').textContent='Check microphone';$('inputLevel').value=0;
+}
+action('checkInput',async()=>{
+  if(inputCheck){stopInputCheck();return;}
+  if(state.current?.stage!=='brief')return;
+  const device=new LaptopMic(()=>false,()=>false,()=>{},()=>{},level=>{
+    if(inputCheck===device)$('inputLevel').value=Math.min(1,level*10);
+  });
+  inputCheck=device;$('checkInput').textContent='Stop check';
+  $('inputResult').textContent='Waiting for microphone permission…';
+  try{
+    await device.open();
+    if(inputCheck!==device){device.close();return;}
+    $('inputResult').textContent='Speak to check the level. Stops automatically after 8 seconds.';
+    inputTimer=setTimeout(stopInputCheck,8000);
+    const micName=device.stream?.getAudioTracks()[0]?.label||'Default microphone';
+    const devices=await navigator.mediaDevices.enumerateDevices?.().catch(()=>[])||[];
+    const output=devices.find(d=>d.kind==='audiooutput'&&d.deviceId==='default')?.label;
+    if(inputCheck===device)$('soundRoute').textContent=micName+' · '+(output||'System audio output');
+  }catch(e){
+    if(inputCheck!==device)return;
+    stopInputCheck();
+    $('inputResult').textContent=e.name==='NotAllowedError'?'Permission denied. Allow your microphone and try again.':e.name==='NotFoundError'?'No microphone found. Connect one and try again.':'Unable to check the microphone. Check your device settings.';
+  }
+});
+window.addEventListener('pagehide',()=>{stopInputCheck();stopTest();stopTutorVoice();stopMic();});
 function stopTest(){testRequest++;testMic?.close();testMic=null;$('testmic').textContent='Test microphone';}
 let preview;
 function stopPreview(){preview?.pause();preview=null;}
@@ -2479,7 +2803,33 @@ function unfinishedAcknowledgement(text){
   const phrase=text.toLowerCase().replace(/[^a-z\s]/g,' ').replace(/\s+/g,' ').trim();
   return /^(?:(?:okay|ok|right|mm|hm|mhm|yeah|um|uh|well|yes) )*(?:and|but|so)$/.test(phrase);
 }
+let micOpening=false;
 async function startMic(){
+  if(micOpening||tab!=='practice'||state?.current?.stage!=='live'||ending)return;
+  const ticket=micOpening=Symbol();
+  $('microphone').disabled=$('roomMic').disabled=true;
+  $('connectionNote').hidden=true;
+  try{await switchMic();}
+  catch(e){
+    if(micOpening!==ticket)return;
+    if(e.name==='AbortError'&& (tab!=='practice'||state?.current?.stage!=='live'))return;
+    stopMic();
+    const reason=e.name==='NotAllowedError'?'Microphone permission denied. Allow microphone access in your browser.':
+      e.name==='NotFoundError'?'No microphone found. Connect a device and retry.':'Voice setup failed. Check your connection and microphone.';
+    $('connectionNote').textContent=reason+' The timer continues. Pause or select Enable mic to retry.';
+    $('connectionNote').hidden=false;
+    $('phase').textContent='Voice unavailable';
+    warn(reason);
+   }finally{
+    if(micOpening===ticket){
+      micOpening=false;
+      $('microphone').disabled=$('roomMic').disabled=false;
+      buttons();
+    }
+  }
+}
+$('roomMic').onclick=()=>startMic();
+async function switchMic(){
   if(window.studioRealtime?.isRealtimeMode(state)){
     if(window.studioRealtime.isActive()){stopMic();return;}
     micStoppedByTab=false;
@@ -2490,9 +2840,15 @@ async function startMic(){
       setStatus(phaseText,statusText){
         if(req!==micRequest)return;
         realtimeMicReady=statusText.startsWith('Live ·');
+        const lost=statusText==='Disconnected'||statusText==='Microphone off';
+        $('connectionNote').hidden=!lost;
+        if(lost){
+          $('connectionNote').textContent='Voice disconnected. The timer continues. Pause or enable the microphone again.';
+          queueMicrotask(()=>{if(req===micRequest)stopMic();});
+        }
         $('phase').textContent=phaseText;$('micstatus').textContent=statusText;buttons();
       },
-      setPhase(phaseText){$('phase').textContent=phaseText;},
+      setPhase(phaseText){if(req===micRequest)$('phase').textContent=phaseText;},
       setCaption(text,draft){caption(text,draft);},
       onTurns(patch){
         if(!patch||state?.current?.id!==s.id||!Array.isArray(patch.turns))return;
@@ -2513,10 +2869,10 @@ async function startMic(){
         if($('transcript')&&activeWorkspaceTab==='transcript')$('transcript').hidden=false;
       },
       onState(next){if(state?.current?.id===s.id)render(next);},
-      onError(msg){warn(msg);},
+      onError(msg){if(req===micRequest)warn(msg);},
       getRecorder(){return recorder;},
       attachMic(stream){
-        if(!s.recordAudio||!stream)return;
+        if(req!==micRequest||!s.recordAudio||!stream)return;
         if(recorder?.id===s.id){recorder.attachMic(stream);return;}
         const candidate=new StationRecorder(s.id);
         startingRecording=(async()=>{
@@ -2821,7 +3177,7 @@ action('preptimer',()=>{
   clock();
 });
 const syncBriefOptSummary=()=>{if($('briefOptionsSummary'))$('briefOptionsSummary').textContent=`Options · ${$('minutes').value} min · ${$('recordAudio').checked?'Save MP3':'No MP3'} · Switch station`;};
-if($('minutes'))$('minutes').onchange=syncBriefOptSummary;
+
 if($('recordAudio'))$('recordAudio').onchange=syncBriefOptSummary;
 action('next',async()=>{prepDeadline=0;render(await call('sheet',nextInListArgs()));call('warm').catch(e=>warn(e.message));});
 if($('nextPlan'))action('nextPlan',async()=>{const args=best100NextArgs();if(!args)return;prepDeadline=0;render(await call('sheet',args));call('warm').catch(e=>warn(e.message));});
@@ -2848,16 +3204,40 @@ async function pauseStation(){
   stopMic();await cut();await startingRecording;await closeRecording();
   render(await call('pause',{id:s.id}));
 }
+let startingCall=false;
 action('begin',async()=>{
-  stopTest();stopPreview();const wasWaiting=!!state.current?.waiting;
-  const id=state.current?.id;
-  const next=await call('begin',{minutes:Number($('minutes').value),recordAudio:$('recordAudio').checked});
-  savePrepDeadline(id,0);
-  render(next);
-  if(window.innerWidth<=1100)$('notes').open=false;
-  call('warm').catch(e=>warn(e.message));
-  try{await startMic();}catch(e){warn('Microphone unavailable. You can type your turns. '+e.message);}
-  if(wasWaiting&&state.current?.waiting)doctorTurn('',false).catch(e=>warn(e.message));
+  const current=state?.current;
+  if(startingCall||ending||!['brief','paused'].includes(current?.stage))return;
+  const beginTicket=startingCall=Symbol();$('begin').disabled=true;
+  stopInputCheck();stopTest();stopPreview();
+  const id=current.id;
+  try{
+    let next;
+    try{
+      next=await call('begin',{id,minutes:Number($('minutes').value),recordAudio:$('recordAudio').checked});
+    }catch(e){
+      // A lost response may follow a successful Begin. Never replay it automatically.
+      const actual=await call('state').catch(()=>null);
+      if(actual)render(actual);
+      if(actual?.current?.id===id&&actual.current.stage==='live'){
+        warn('Consultation started. The timer is running. Enable the microphone or pause.');
+        return;
+      }
+      throw e;
+    }
+    if(next.current?.id!==id||next.current.stage!=='live')throw Error('Station changed. Refresh to see your active station.');
+    savePrepDeadline(id,0);
+    render(next);
+    if(tab!=='practice'){micStoppedByTab=true;return;}
+    if(window.innerWidth<=1100)$('notes').open=false;
+    call('warm').catch(e=>warn(e.message));
+    startingCall=false;
+    await startMic();
+    if(state.current?.id===id&&current.waiting&&state.current?.waiting&&state.current.stage==='live'&&tab==='practice')doctorTurn('',false).catch(e=>warn(e.message));
+  }finally{
+    if(startingCall===beginTicket)startingCall=false;
+    $('begin').disabled=!!startingCall||state?.canBegin===false;
+  }
 });
 action('microphone',startMic);if($('endspeech'))action('endspeech',endMySpeech);action('interrupt',async()=>{diagnostic('manual-interrupt');await cut();});
 if($('pausebtn'))action('pausebtn',pauseStation);
@@ -2973,6 +3353,7 @@ if($('tutorMicBtn'))action('tutorMicBtn',async()=>{
       if($('tutorStatus'))$('tutorStatus').textContent=`Transcribing your speech (${sttLabel})…`;
       try{
         const heard=await call('listen',{data,backend:stt,source:'tutor'});
+        if(tutorMic!==device||activeWorkspaceTab!=='tutor')return;
         if(heard&&heard.trim())await sendTutorMessage(heard.trim());
         else if($('tutorStatus'))$('tutorStatus').textContent='Listening — speak your next response…';
       }catch(e){warn(e.message);}
@@ -3080,8 +3461,8 @@ function renderDebriefActions(s){
   combine.disabled=jobActive||sending||marking;
   audioButton.hidden=!web||(!hasDoctor&&!audio?.hasAudio);
   audioButton.disabled=sending||jobActive||(!audio?.hasAudio&&marking);
-  audioButton.textContent=audio?.hasAudio?'Play audio':jobActive?'Audio in progress':job?.status==='error'?'Retry audio':'Generate audio';
-  if(s.audioCorrection&&!audio?.hasAudio&&!jobActive&&job?.status!=='error')audioButton.textContent='Generate corrected audio';
+  audioButton.textContent=audio?.hasAudio?'Play revision audio':jobActive?'Revision audio in progress':job?.status==='error'?'Retry revision audio':'Generate revision audio';
+  if(s.audioCorrection&&!audio?.hasAudio&&!jobActive&&job?.status!=='error')audioButton.textContent='Generate corrected revision audio';
   $('audioCorrection').hidden=!s.audioCorrection||!!audio?.hasAudio;
   $('audioCorrection').textContent='Earlier audio was withdrawn after a clinical correction. Generate a new episode to revise this attempt.';
   audioButton.classList.toggle('ready',!!audio?.hasAudio);
@@ -3152,7 +3533,7 @@ $('model').onchange=async()=>{
 };
 $('voice').onchange=async()=>render(await call('settings',{voiceChoice:$('voice').value}));
 $('recogniser').onchange=async()=>{render(await call('settings',{recogniser:$('recogniser').value}));call('warm').catch(e=>warn(e.message));};
-$('minutes').onchange=clock;
+$('minutes').onchange=()=>{syncBriefOptSummary();applyGuidance(state.current);clock();};
 $('captions').onchange=async()=>{if($('caption').textContent.startsWith('Draft'))caption();render(await call('settings',{liveCaptions:$('captions').checked}));};
 $('protectPlayback').onchange=async()=>render(await call('settings',{protectPlayback:$('protectPlayback').checked}));
 action('sample',async()=>{if(state.current?.stage==='live')throw Error('Use the sound check between stations.');stopTest();stopPreview();const v=++sampleVersion;
@@ -3192,6 +3573,11 @@ window.studioUI={
   showTab,
   syncUrl,
   getState:()=>state,
+  openAttempt:async id=>{
+    if(!id)return;
+    warn('');
+    try{render(await call('review',{id}));showTab('practice');}catch(e){warn(e.message);}
+  },
   onEpisodeQueue(queue){
     const s=state?.current;
     if(s?.stage!=='ended')return;

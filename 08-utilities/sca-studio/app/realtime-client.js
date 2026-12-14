@@ -1,6 +1,12 @@
 (() => {
   const $ = id => document.getElementById(id);
   let active = null;
+  let opening = null;
+  // Cancel a partially opened voice session even before the normal controller exists.
+  function duringSetup(signal,release){
+    if(signal.aborted){release();signal.throwIfAborted();}
+    signal.addEventListener('abort',release,{once:true});
+  }
   let setupMounted = false;
   let latestState = null;
 
@@ -403,20 +409,25 @@
   async function startOpenAIRealtime(station, hooks) {
     hooks.setStatus('Connecting OpenAI Realtime WebRTC…', 'Connecting…');
     const sess = await call('realtimeSession', { id: station.id });
+    hooks.signal.throwIfAborted();
     const rawStream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
+    duringSetup(hooks.signal,()=>rawStream.getTracks().forEach(t=>t.stop()));
     // Preserve Chrome's hardware WebRTC AEC link in near_field mode (OpenAI runs server-side neural noise_reduction).
     // Apply browser Web Audio rumble filtering only in far_field mode.
     const nrMode = sess.noiseReduction || latestState?.noiseReduction || 'near_field';
     const cleaned = nrMode === 'far_field' ? buildCleanMicStream(rawStream, 'far_field') : { stream: rawStream, cleanup: () => {} };
     const stream = cleaned.stream;
     const stopMeter = startLevelMeter(stream);
+    duringSetup(hooks.signal,()=>{stopMeter();cleaned.cleanup();});
     const pc = new RTCPeerConnection();
+    duringSetup(hooks.signal,()=>pc.close());
     const audioEl = document.createElement('audio');
     audioEl.autoplay = true;
     audioEl.playsInline = true;
     document.body.appendChild(audioEl);
+    duringSetup(hooks.signal,()=>audioEl.remove());
 
     let remoteStream = null;
     pc.ontrack = (ev) => {
@@ -472,6 +483,12 @@
           },
         }));
       }
+    };
+    pc.onconnectionstatechange=()=>{
+      if(userStopped)return;
+      if(pc.connectionState==='failed')hooks.setStatus('Voice connection failed','Disconnected');
+      if(pc.connectionState==='disconnected')hooks.setStatus('Network interrupted','Waiting for network…');
+      if(pc.connectionState==='connected'&&dc.readyState==='open')hooks.setStatus('Live call · speak naturally','Live · OpenAI');
     };
     dc.onclose = () => {
       if (!userStopped) hooks.setStatus('Live voice connection closed', 'Disconnected');
@@ -539,6 +556,7 @@
     const sdpRes = await fetch('https://api.openai.com/v1/realtime/calls', {
       method: 'POST',
       headers: { Authorization: `Bearer ${sess.clientSecret}`, 'Content-Type': 'application/sdp' },
+      signal: hooks.signal,
       body: offer.sdp,
     });
     if (!sdpRes.ok) {
@@ -601,11 +619,14 @@
   async function startGeminiLive(station, hooks, engine = 'gemini-live') {
     const isVertex = engine === 'vertex-live';
     hooks.setStatus(isVertex ? 'Connecting Vertex AI Gemini Live…' : 'Connecting Google Gemini Live…', 'Connecting…');
+    hooks.signal.throwIfAborted();
     const rawStream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
     });
+    duringSetup(hooks.signal,()=>rawStream.getTracks().forEach(t=>t.stop()));
     const nrMode = latestState?.noiseReduction || 'near_field';
     const captureCtx = new AudioContext({ sampleRate: 16000 });
+    duringSetup(hooks.signal,()=>captureCtx.close().catch(()=>{}));
     await captureCtx.audioWorklet.addModule('/capture.js');
     const micSrc = captureCtx.createMediaStreamSource(rawStream);
     const worklet = new AudioWorkletNode(captureCtx, 'studio-capture');
@@ -625,6 +646,7 @@
     feedNode.connect(worklet).connect(mute).connect(captureCtx.destination);
     await captureCtx.resume();
     const stopMeter = startLevelMeter(rawStream, captureCtx, feedNode);
+    duringSetup(hooks.signal,stopMeter);
     const cleaned = { cleanup: () => {} };
     const stream = rawStream;
     for (const track of rawStream.getAudioTracks()) {
@@ -634,7 +656,9 @@
     }
 
     const playCtx = new AudioContext({ sampleRate: 24000 });
+    duringSetup(hooks.signal,()=>playCtx.close().catch(()=>{}));
     await playCtx.resume();
+    hooks.signal.throwIfAborted();
     let nextPlayAt = 0;
     const activeSources = new Set();
     const stopPlayback = () => {
@@ -648,6 +672,7 @@
 
     let doctorBuf = '';
     let patientBuf = '';
+    duringSetup(hooks.signal,()=>ws.close());
     let userStopped = false;
     const unsavedTurns = [];
     let flushing = false;
@@ -926,17 +951,27 @@
     isActive() { return !!active; },
     async start(station, engine, hooks) {
       this.stop();
-      const ctrl = (engine === 'gemini-live' || engine === 'vertex-live')
-        ? await startGeminiLive(station, hooks, engine)
-        : await startOpenAIRealtime(station, hooks);
-      active = ctrl;
-      return ctrl;
+      const request=new AbortController();
+      opening=request;
+      const guarded={...hooks,signal:request.signal};
+      try{
+        const ctrl=(engine==='gemini-live'||engine==='vertex-live')
+          ? await startGeminiLive(station,guarded,engine)
+          : await startOpenAIRealtime(station,guarded);
+        if(request.signal.aborted){ctrl.stop();request.signal.throwIfAborted();}
+        active=ctrl;
+        return ctrl;
+      }catch(error){
+        request.abort();
+        throw error;
+      }finally{if(opening===request)opening=null;}
     },
     interrupt() { active?.interrupt(); },
     commitSpeech() { return !!active?.commitSpeech?.(); },
     async flush() { if (active?.flush) await active.flush(); },
     async sendText(text) { if (active) await active.sendText(text); },
     stop() {
+      opening?.abort();
       if (!active) return;
       const old = active;
       active = null;

@@ -117,6 +117,48 @@ function renderProgress(){
   if(!picks.querySelector('button'))picks.append(learningButton('View practice options',openPlanHome));
   picks.append(node('small','Opens a briefing. Your plan stays unchanged.'));
   hero.append(notes,picks);host.append(hero);
+  if(data.crossSession){
+    const cs=data.crossSession;
+    const csCard=card('Cross-session coaching','cross-session-card');
+    csCard.append(meta(`Local summary from ${cs.analysedCount} recent ${cs.analysedCount===1?'debrief':'debriefs'} on this account · £0 · No data sent to external AI.`));
+    const findings=Array.isArray(cs.findings)?cs.findings:[];
+    if(!findings.length){
+      csCard.append(node('p',cs.analysedCount?'No recurring cross-session gaps detected in this window yet.':'Complete and debrief a few stations to unlock cross-session patterns.'));
+    }else{
+      let activeCat='all';
+      const filters=element('div','cs-filter-row');
+      const listHost=element('div','cs-findings');
+      const cats=[['all','All'],['safety','Safety'],['pacing','Pacing'],['patterns','Patterns'],['domains','Domains']];
+      const drawFindings=()=>{
+        filters.replaceChildren();
+        for(const [catKey,catLabel] of cats){
+          const countInCat=catKey==='all'?findings.length:findings.filter(f=>f.category===catKey).length;
+          if(catKey!=='all'&&countInCat===0)continue;
+          const b=element('button','cs-filter-btn'+(activeCat===catKey?' selected':''),`${catLabel} (${countInCat})`);
+          b.type='button';
+          b.onclick=()=>{activeCat=catKey;drawFindings();};
+          filters.append(b);
+        }
+        listHost.replaceChildren();
+        const visible=activeCat==='all'?findings:findings.filter(f=>f.category===activeCat);
+        for(const f of visible){
+          const box=element('div','cs-finding sev-'+(f.severity||'info'));
+          const head=element('div','cs-finding-head');
+          const badgeText=f.severity==='priority'?'Priority':f.severity==='positive'?'Positive':'Pattern';
+          const badgeCls=f.severity==='priority'?'pill safety':f.severity==='positive'?'pill done':'pill video';
+          head.append(node('strong',f.title),element('span',badgeCls,badgeText));
+          box.append(head,meta(f.detail));
+          if(Array.isArray(f.ids)&&f.ids.length){
+            box.append(evidence(`Supporting attempts · ${f.ids.length}`,f.ids));
+          }
+          listHost.append(box);
+        }
+      };
+      csCard.append(filters,listHost);
+      drawFindings();
+    }
+    host.append(csCard);
+  }
   const grid=element('div','progress-grid');host.append(grid);
   const domain=card('Domain performance');
   const trend=card('Recent attempts');

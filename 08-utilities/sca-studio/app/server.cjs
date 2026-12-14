@@ -1638,6 +1638,1522 @@ var require_proper_lockfile = __commonJS({
   }
 });
 
+// studio/core.mjs
+var import_node_fs = __toESM(require("node:fs"), 1);
+var import_node_path = __toESM(require("node:path"), 1);
+var import_node_crypto = require("node:crypto");
+var normal = (s) => String(s || "").replace(/\s+/g, " ").trim();
+var canon = (s) => normal(s).replace(/[’‘`]/g, "'").replace(/[“”]/g, '"').replace(/[‑–—]/g, "-").replace(/[*_#]/g, "").toLowerCase();
+var INTERRUPT_NOTE = "[interrupted; any partial sentence omitted]";
+var FEMALE_NAMES = /* @__PURE__ */ new Set([
+  "sharon",
+  "andrea",
+  "clara",
+  "charlotte",
+  "josephine",
+  "tracey",
+  "jane",
+  "lucy",
+  "claire",
+  "amelia",
+  "priya",
+  "samantha",
+  "jennifer",
+  "elouise",
+  "margaret",
+  "joan",
+  "megan",
+  "sian",
+  "edith",
+  "candice",
+  "evelyn",
+  "georgina",
+  "sarah",
+  "bethany",
+  "emily",
+  "hannah",
+  "jasmine",
+  "patricia",
+  "trish",
+  "emma",
+  "margery",
+  "aisha",
+  "mia",
+  "isla",
+  "naomi",
+  "gemma",
+  "faye",
+  "freya",
+  "raya",
+  "jenny",
+  "mary",
+  "susan",
+  "helen",
+  "rachel",
+  "rebecca",
+  "laura",
+  "kate",
+  "katie",
+  "chloe",
+  "sophie",
+  "olivia",
+  "jessica",
+  "amy",
+  "anna",
+  "alice",
+  "nicola",
+  "karen",
+  "julie",
+  "lisa",
+  "linda",
+  "caroline",
+  "catherine",
+  "elizabeth",
+  "victoria",
+  "louise",
+  "fiona",
+  "joanne",
+  "michelle",
+  "natalie",
+  "paula",
+  "wendy",
+  "diane",
+  "angela",
+  "deborah",
+  "sandra",
+  "sally",
+  "anne",
+  "maria",
+  "sophia",
+  "grace",
+  "zoe",
+  "maya",
+  "leila"
+]);
+var MALE_NAMES = /* @__PURE__ */ new Set([
+  "ben",
+  "benjamin",
+  "roger",
+  "james",
+  "peter",
+  "josh",
+  "joshua",
+  "mark",
+  "gareth",
+  "flavio",
+  "david",
+  "john",
+  "michael",
+  "gerald",
+  "stanley",
+  "eric",
+  "adewale",
+  "jason",
+  "mike",
+  "nathaniel",
+  "daniel",
+  "simon",
+  "jeffrey",
+  "ethan",
+  "joseph",
+  "fabio",
+  "paul",
+  "andrew",
+  "richard",
+  "thomas",
+  "tom",
+  "william",
+  "robert",
+  "george",
+  "harry",
+  "jack",
+  "oliver",
+  "charlie",
+  "henry",
+  "edward",
+  "charles",
+  "arthur",
+  "frederick",
+  "samuel",
+  "sam",
+  "matthew",
+  "matt",
+  "luke",
+  "adam",
+  "alex",
+  "christopher",
+  "chris",
+  "stephen",
+  "steven",
+  "kevin",
+  "brian",
+  "graham",
+  "alan",
+  "martin",
+  "colin",
+  "keith",
+  "ian",
+  "stuart",
+  "neil",
+  "craig",
+  "scott",
+  "liam",
+  "noah",
+  "ryan",
+  "callum",
+  "owen",
+  "mohammed",
+  "ali",
+  "tariq",
+  "raj",
+  "arjun"
+]);
+function callerInfo(brief, actor, number) {
+  const rawSummary = normal(actor.split(/^### Opening (?:Sentence|Statement)/im)[0]);
+  const summary2 = rawSummary.toLowerCase();
+  const openingHead = (actor.match(/^### Opening (?:Sentence|Statement)[^\n]*/im)?.[0] || "").toLowerCase();
+  const briefName = brief.match(/^\*{0,2}Name:\*{0,2}[ \t]*([^\n]{2,60})$/im)?.[1]?.trim() || "";
+  const briefAge = Number(brief.match(/^\*{0,2}Age:\*{0,2}[ \t]*(\d+)/im)?.[1] || 0);
+  const briefGender = (brief.match(/^\*{0,2}(?:Gender|Sex):\*{0,2}[ \t]*(female|male)\b/im)?.[1] || actor.match(/^\*{0,2}(?:Gender|Sex):\*{0,2}[ \t]*(female|male)\b/im)?.[1] || "").toLowerCase();
+  const callerClause = (summary2 + " " + openingHead).split(/\b(?:about your|calling (?:the gp )?(?:about|regarding|to discuss)|discussing your|regarding your|as the carer for|as [a-z’']+s (?:mother|mum|father|dad)|without [a-z]+ present)\b/i)[0];
+  const mName = rawSummary.match(/\b(?:father|mother|mum|dad|carer|nurse):\s*([A-Z][a-z]+(?: [A-Z][a-z]+)?)/i) || rawSummary.match(/\byou are (?:(?:mr|mrs|ms|miss|dr)\.?\s+)?([A-Z][a-z]+(?: [A-Z][a-z]+)?)(?!['’]s\b)/i) || rawSummary.match(/\bnamed ([A-Z][a-z]+(?: [A-Z][a-z]+)?)/i);
+  const fieldName = (text) => text.match(/^\*{0,2}(?:Name|Actor|Speaking with):\*{0,2}[ \t]*([^,\n(]{2,60})/im)?.[1]?.trim();
+  const speaker = brief.match(/^\*{0,2}Speaking with:\*{0,2}[ \t]*([^\n]+)/im)?.[1] || "";
+  const actorHead = actor.split(/^### Opening/im)[0];
+  const actorName = fieldName(actorHead);
+  const speakerName = fieldName("Speaking with: " + speaker);
+  const matchedName = mName?.[1]?.trim();
+  const suffix = mName && rawSummary.slice(mName.index + mName[0].length).match(/^(?:[-‑][\p{L}]+)+/u)?.[0];
+  const candidate = actorName || matchedName && matchedName + (suffix || "") || speakerName || "";
+  const callerName = candidate && /^[A-Z]/.test(candidate) && !/^(?:A|An|The|Hard|Alone|Speaking|Calling|Feeling|Worried|Anxious|Mr|Mrs|Ms|Miss|Dr|This|In|On)\b/.test(candidate) ? candidate : briefName;
+  const callerAge = Number(callerClause.match(/\b(\d{2})\s*(?:-|\u2011)?\s*year(?:-|\u2011)?old\b|\baged\s+(\d{2})\b|,\s*(\d{2}),/)?.slice(1).find(Boolean) || briefAge || 40);
+  const first = (callerName.split(/\s+/)[0] || "").replace(/[^a-z]/gi, "").toLowerCase();
+  const explicitFemale = /\b(?:woman|lady|mother|mum|female|wife|girl|mrs|ms|miss)\b/.test(callerClause) || /\bas [a-z’']+s (?:mother|mum)\b/.test(summary2) || /\((?:mum|mother|wife|daughter)\b/.test(openingHead);
+  const explicitMale = /\b(?:man|gentleman|father|dad|male|husband|boy|mr)\b/.test(callerClause) || /\bas [a-z’']+s (?:father|dad)\b|\bas the father of\b/.test(summary2) || /\((?:dad|father|husband|son)\b/.test(openingHead);
+  const actorGender = actorHead.match(/^\*{0,2}(?:Caller gender|Gender|Sex):\*{0,2}[ \t]*(female|male)\b/im)?.[1]?.toLowerCase();
+  const role = summary2.match(/\byou are (?:mrs?\.? |ms |miss |dr )?[\p{L}’'-]+(?: [\p{L}’'-]+){0,2},\s*(?:(?:aged )?\d{1,2},\s*)?(?:the |a |an |his |her )?(?:\d{1,2}[-‑ ]year[-‑ ]old )?(mother|mum|wife|sister|daughter|female|woman|father|dad|husband|brother|son|male|man)\b/u)?.[1] || speaker.toLowerCase().match(/^(?:mother|mum|father|dad)\b/)?.[0] || speaker.toLowerCase().split("(")[0].match(/^[^,]+,(?:\s*\d+,)?\s*(?:his|her|their|the|patient's|patient’s) (mother|mum|wife|sister|daughter|father|dad|husband|brother|son)\b/)?.[1];
+  const proxy = Boolean(speaker && speakerName !== briefName || callerName && briefName && callerName.toLowerCase() !== briefName.toLowerCase() && /\b(?:about your|on behalf of|as the carer|only voice|speaking alone|registrar|proxy|calling about|your (?:son|daughter|husband|wife))\b/i.test(summary2));
+  const ageGender = brief.match(/^\*{0,2}Age:\*{0,2}[^\n]{0,45}?\b(male|female)\b/im)?.[1]?.toLowerCase();
+  let gender = actorGender?.[0] || (role ? /^(?:mother|mum|wife|sister|daughter|female|woman)$/.test(role) ? "f" : "m" : null);
+  if (!gender && proxy && (FEMALE_NAMES.has(first) || MALE_NAMES.has(first))) gender = FEMALE_NAMES.has(first) ? "f" : "m";
+  if (!gender && !proxy && briefName && callerName === briefName && (speakerName === briefName || !explicitMale && !explicitFemale)) gender = briefGender[0] || ageGender?.[0];
+  if (!gender) gender = explicitFemale && !explicitMale ? "f" : explicitMale && !explicitFemale ? "m" : null;
+  if (!gender) {
+    if (briefGender === "female") gender = "f";
+    else if (briefGender === "male") gender = "m";
+    else if (FEMALE_NAMES.has(first)) gender = "f";
+    else if (MALE_NAMES.has(first)) gender = "m";
+    else if (/\b(?:pregnant|pregnancy|period|periods|endometrium|ovarian|breast|vulv|vaginal|menopause)\b/.test(summary2 + " " + brief.toLowerCase())) gender = "f";
+    else if (/\b(?:prostate|testosterone|erectile|testicle|penis)\b/.test(summary2 + " " + brief.toLowerCase())) gender = "m";
+    else gender = "f";
+  }
+  const voice = gender === "m" ? callerAge >= 50 || number % 2 === 0 ? "bm_george" : "bm_daniel" : callerAge >= 50 || number % 2 === 1 ? "bf_alice" : "bf_emma";
+  return { voice, callerName, patientName: briefName, gender };
+}
+function extractMarkdownImages(text) {
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const m of String(text || "").matchAll(/!\[([^\]]*)\]\(([^)\s]+)\)/g)) {
+    const rawPath = m[2].trim();
+    const base = import_node_path.default.basename(rawPath);
+    if (!base || !/^[a-zA-Z0-9._-]+\.(?:png|jpe?g|webp|gif)$/i.test(base) || seen.has(base)) continue;
+    seen.add(base);
+    out.push({ alt: (m[1] || "Clinical image").trim(), file: base });
+  }
+  return out;
+}
+function parseCaseMarkdown(source, file, number, custom = false) {
+  const normalized = String(source || "").replace(/\r/g, "");
+  const parts = normalized.split(/^## [1-5]\.\s+[^\n]+\n/gm);
+  if (!parts[1]?.trim() || !parts[2]?.trim() || !parts[3]?.trim()) throw Error("Missing station material in " + file);
+  const clean = (s) => s.replace(/\n---\s*$/, "").trim();
+  const [brief, actor, rubric] = parts.slice(1, 4).map(clean);
+  const references = clean(parts[5] || "");
+  const header = parts[0] || "";
+  const isScaPrep = /scaprep/i.test(header);
+  const isNative = /native\s+medical/i.test(header);
+  const sourcePlatform = custom ? "custom" : isScaPrep ? "scaprep" : isNative ? "native" : "scarevision";
+  const missingActor = /role player instructions are missing/i.test(actor);
+  const summary2 = normal(actor.split(/^### Opening/im)[0]).toLowerCase();
+  const headerConsult = (header.match(/>\s*\*\*Consultation:\*\*\s*([^\n]+)/i)?.[1] || "").toLowerCase();
+  const modText = isScaPrep || isNative ? headerConsult + " " + summary2 + " " + normal(brief).toLowerCase() + " " + normal(actor.slice(0, 1200)).toLowerCase() : summary2;
+  const isVideo = /\bvideo\b/.test(headerConsult) || /\b(?:video\s+(?:consult\w*|appointment|call|follow[\s-]up|link)|(?:on|over|via|by)\s+(?:a\s+)?video|requested\s+a\s+video)\b/.test(modText);
+  const isF2F = !/\b(?:telephone|phone|video)\b/.test(headerConsult) && (/\bface[\s-]to[\s-]face\b/.test(headerConsult) || /\bface[\s-]to[\s-]face\s+(?:consultation|appointment|call)\b/.test(summary2));
+  const isVideoOrF2F = isVideo || isF2F;
+  let hasRubric = false, schedule = null;
+  try {
+    schedule = markingSchedule({ file, rubric });
+    hasRubric = true;
+  } catch {
+  }
+  const explicitTel = /\b(?:telephone|phone)\b/.test(headerConsult) || /\b(?:telephone|phone)\s+(?:consultation|appointment|call)\b|\b(?:over|on)\s+the\s+phone\b/.test(modText);
+  const telephone = !missingActor && !isVideoOrF2F && (explicitTel || (isScaPrep || isNative) && hasRubric);
+  const video = !missingActor && !telephone && !isF2F && hasRubric && (isVideo || !isScaPrep && !isNative);
+  const modality = telephone ? "telephone" : video ? "video" : "other";
+  const playable = telephone || video;
+  const title = file.replace(/_/g, " ").replace(/\.md$/, "");
+  const { voice, callerName, patientName, gender } = callerInfo(brief, actor, number);
+  const briefImages = extractMarkdownImages(brief);
+  const refImages = extractMarkdownImages(references);
+  const hasImages = briefImages.length + refImages.length > 0;
+  return { file, number, title, brief, actor, rubric, references, sourcePlatform, briefImages, refImages, hasImages, telephone, video, modality, playable, voice, callerName, patientName, gender, custom, schedule };
+}
+function sanitizeCaseFilename(topic, patientName) {
+  const slug = (s, max = 60) => String(s || "").replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, max);
+  const p = slug(patientName, 40);
+  const t = slug(topic, p ? 60 : 90) || "Custom_Case";
+  const base = p && !t.toLowerCase().includes(p.toLowerCase()) ? `${t}_${p}` : t;
+  return base.slice(0, 90) + ".md";
+}
+function buildCaseMarkdown(data2) {
+  const str = (v, fb = "") => typeof v === "string" && v.trim() ? v.trim() : fb;
+  const list = (v) => Array.isArray(v) ? v.map((x) => String(x || "").trim()).filter(Boolean) : [];
+  const title = str(data2.title, "Custom SCA Case");
+  const patientName = str(data2.patientName, "Patient");
+  const age = str(String(data2.age ?? ""), "40");
+  const genderRaw = str(data2.gender, "").toLowerCase();
+  const genderWord = /^m/.test(genderRaw) ? "male" : /^f/.test(genderRaw) ? "female" : "";
+  const modRaw = str(data2.modality, "telephone").toLowerCase();
+  const modality = modRaw === "video" ? "video" : "telephone";
+  const pmh = list(data2.pmh);
+  const meds = list(data2.medications);
+  const notes = str(data2.medicalNotes, "Booked for a consultation with the GP.");
+  const rawRole = str(data2.roleSummary, "");
+  const modSentence = `This is a ${modality} consultation.`;
+  const hasMod = /\b(?:telephone|phone|video)\s+(?:consultation|appointment|call)\b/i.test(rawRole);
+  const hasGender = genderWord && new RegExp(`\\b(?:${genderWord}|man|woman|male|female|mother|father|mum|dad)\\b`, "i").test(rawRole);
+  const roleLead = hasMod ? rawRole : `${modSentence} ${rawRole || `You are ${patientName}, a ${age}-year-old${genderWord ? " " + genderWord : ""} patient.`}`.trim();
+  const roleSummary = !hasGender && genderWord ? `${roleLead} (${age}-year-old ${genderWord}.)` : roleLead;
+  const openingRaw = str(data2.openingSentence, "Hello doctor, thanks for seeing me.");
+  const opening = /^[“"]/.test(openingRaw) ? openingRaw : `\u201C${openingRaw.replace(/^["“”]+|["“”]+$/g, "")}\u201D`;
+  const openHistory = str(data2.openHistory, "Share your main symptoms naturally when asked.");
+  const historyIfAsked = str(data2.historyIfAsked, "");
+  const ideas = str(data2.ideas, "You are unsure what is causing this and want a clear explanation.");
+  const concerns = str(data2.concerns, "You are worried things will keep getting worse if nothing changes.");
+  const expectations = str(data2.expectations, "You want a practical plan and reassurance.");
+  const howToReact = str(data2.howToReact, "Respond naturally in concise British English; warm up if the doctor listens and explains clearly.");
+  const d1 = list(data2.domain1);
+  const d2 = list(data2.domain2);
+  const d3 = list(data2.domain3);
+  const pitfalls = list(data2.pitfalls);
+  const learningPoints = list(data2.learningPoints);
+  if (!d1.length || !d2.length || !d3.length) {
+    throw Error("Marking schedule needs at least one criterion in each of the 3 domains.");
+  }
+  const fmtCrit = (items) => items.map((t) => `> **[POSITIVE CRITERION]** \u2713 ${t}`).join("\n\n");
+  const lines = [
+    `# MRCGP SCA Case: ${title}`,
+    "",
+    `> **Patient:** ${patientName}, age ${age}`,
+    `> **Source Platform:** Custom Ingested Case`,
+    `> **Status:** Complete`,
+    "",
+    "---",
+    "",
+    "## 1. Candidate Instructions & Patient Medical Record",
+    "",
+    `**Name:** ${patientName}`,
+    `**Age:** ${age}`,
+    "",
+    "### Past Medical History",
+    "",
+    ...pmh.length ? pmh : ["Nil significant"],
+    "",
+    "### Medication History",
+    "",
+    ...meds.length ? meds : ["Nil regular", "NKDA"],
+    "",
+    "### Medical Notes & Reason for Consultation",
+    "",
+    notes,
+    "",
+    "---",
+    "",
+    "## 2. Role Player / Actor Instructions",
+    "",
+    "### Role Summary",
+    "",
+    roleSummary,
+    "",
+    "### Opening Sentence",
+    "",
+    opening,
+    "",
+    "### Open History",
+    "",
+    openHistory,
+    ...historyIfAsked ? ["", "History if asked", historyIfAsked] : [],
+    "",
+    "Ideas",
+    ideas,
+    "",
+    "Concerns",
+    concerns,
+    "",
+    "Expectations",
+    expectations,
+    "",
+    "How to React:",
+    howToReact,
+    "",
+    "---",
+    "",
+    "## 3. Examiner Marking Schedule",
+    "",
+    "### Domain 1: Data Gathering & Diagnosis",
+    "",
+    fmtCrit(d1),
+    "",
+    "### Domain 2: Clinical Management & Medical Complexity",
+    "",
+    fmtCrit(d2),
+    "",
+    "### Domain 3: Relating to Others",
+    "",
+    fmtCrit(d3),
+    ...pitfalls.length ? ["", "### Negative Pitfalls & Safety Alerts", "", ...pitfalls.flatMap((p) => [`> **[NEGATIVE PITFALL]** \u2717 ${p}`, ""])] : [],
+    ...learningPoints.length ? ["", "---", "", "## 4. Key Learning Points & Guidelines", "", ...learningPoints.map((p) => `- ${p}`)] : [],
+    ""
+  ];
+  return {
+    filename: sanitizeCaseFilename(title, patientName),
+    markdown: lines.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd() + "\n"
+  };
+}
+function loadBank(dir, customDir = null, review = null) {
+  const entries = [];
+  if (dir && import_node_fs.default.existsSync(dir)) {
+    for (const file of import_node_fs.default.readdirSync(dir).filter((n) => n.endsWith(".md")).sort()) {
+      entries.push({ dir, file, custom: false });
+    }
+  }
+  if (customDir && import_node_fs.default.existsSync(customDir)) {
+    const existing = new Set(entries.map((e) => e.file.toLowerCase()));
+    for (const file of import_node_fs.default.readdirSync(customDir).filter((n) => n.endsWith(".md")).sort()) {
+      if (!existing.has(file.toLowerCase())) entries.push({ dir: customDir, file, custom: true });
+    }
+  }
+  return entries.map(({ dir: folder, file, custom }, index) => {
+    const source = import_node_fs.default.readFileSync(import_node_path.default.join(folder, file), "utf8");
+    const revised = review && !custom ? review(source, file) : source;
+    const entry = parseCaseMarkdown(revised, file, index + 1, custom);
+    if (revised !== source) entry.clinicalUpdate = true;
+    return entry;
+  });
+}
+function newStation(bank2, history, replay, excludeFile = null, options = {}) {
+  const mode = options?.mode || "telephone";
+  const pickFile = options?.pickFile || null;
+  if (pickFile) {
+    const picked = bank2.find((c2) => c2.file === pickFile && c2.playable);
+    if (!picked) throw Error("Selected station is unavailable.");
+    return { id: (0, import_node_crypto.randomUUID)(), file: picked.file, number: picked.number, modality: picked.modality, created: Date.now(), stage: "brief", deadline: 0, turns: [], latencies: [], turnTimings: [], report: null, pending: null };
+  }
+  const used = new Set(history.map((h) => h.file));
+  const mockSet = options?.excludeMockFiles instanceof Set ? options.excludeMockFiles : new Set(options?.excludeMockFiles || []);
+  const rawPool = mode === "remote" ? bank2.filter((c2) => c2.playable) : bank2.filter((c2) => c2.telephone);
+  const nonMockPool = !replay && mockSet.size ? rawPool.filter((c2) => !mockSet.has(c2.file)) : rawPool;
+  if (!replay && !nonMockPool.length && rawPool.length) throw Error("Only reserved mock stations are available. Change the station pool or open Timed mock.");
+  const pool = nonMockPool;
+  const unseen = pool.filter((c2) => !used.has(c2.file));
+  const baseChoices = unseen.length ? unseen : pool;
+  const filtered = excludeFile && baseChoices.length > 1 ? baseChoices.filter((c2) => c2.file !== excludeFile) : baseChoices;
+  const choices = filtered.length ? filtered : baseChoices;
+  if (!choices.length) throw Error("No stations found.");
+  const c = replay ? bank2.find((c2) => c2.file === replay && (c2.playable || c2.telephone)) : choices[(0, import_node_crypto.randomInt)(choices.length)];
+  if (!c) throw Error("The original case is unavailable.");
+  return { id: (0, import_node_crypto.randomUUID)(), file: c.file, number: c.number, modality: c.modality || (c.telephone ? "telephone" : "video"), created: Date.now(), stage: "brief", deadline: 0, turns: [], latencies: [], turnTimings: [], report: null, pending: null };
+}
+var patientRules = `You are the caller in a fictional UK remote (telephone or video) GP consultation. Play only the person speaking, including when someone calls about a relative or resident. Use LOCKED ACTOR for what you know, what you believe and what would change your mind. LOCKED RECORD supplies background. An actor's belief or request may be mistaken. A condition in the actor's instructions becomes relevant only when it actually happens in the conversation.`;
+function performerBrief(actor) {
+  const historyStart = actor.search(/^### Open History\s*$/im);
+  const perspectiveStart = actor.search(/^Ideas\s*$/im);
+  if (historyStart < 0 || perspectiveStart <= historyStart) return actor;
+  const perspective = actor.slice(perspectiveStart);
+  if (!/^Concerns\s*$/im.test(perspective) || !/^Expectations\s*$/im.test(perspective) || !/^How to React:?\s*$/im.test(perspective)) return actor;
+  return [
+    actor.slice(0, historyStart).trimEnd(),
+    "CALLER'S POINT OF VIEW AND CONDITIONS FOR A CHANGE OF MIND",
+    perspective.trim(),
+    "HISTORY TO DRAW ON AS THE CONVERSATION ALLOWS",
+    actor.slice(historyStart, perspectiveStart).trim()
+  ].join("\n\n");
+}
+function cleanHistoryTurn(t) {
+  const spoken = typeof t.spoken === "string" ? t.spoken : normal(String(t.text || "").replace(/\s*\[interrupted;[^\]]*\]/gi, ""));
+  return spoken;
+}
+function assessmentText(t) {
+  let text = String(formatTurnText(t) ?? "").replace(/\{\s*\}/g, " ");
+  if (t.role === "patient") text = text.replace(/\[(?:(?:mild|deep|long|soft|heavy)\s+)?sighs?(?: of tiredness)?\]/gi, " ");
+  return text.replace(/\s+/g, " ").trim() || "[unclear audio]";
+}
+function formatTurnText(t) {
+  if (t.role !== "patient") return t.text;
+  if (typeof t.spoken === "string") {
+    return (t.spoken + (t.interrupted ? " " + INTERRUPT_NOTE : "")).trim();
+  }
+  return t.text;
+}
+function fluidPatientInput(c, s, protocol2) {
+  const input = [];
+  for (const t of s.turns) {
+    if (t.role === "doctor") {
+      input.push({ role: "user", content: t.text });
+    } else {
+      const spoken = cleanHistoryTurn(t);
+      if (spoken) input.push({ role: "assistant", content: spoken });
+    }
+  }
+  const safeBrief = c.brief.split(/^### Medical Notes & Reason for Consultation\s*$/im)[0].trimEnd();
+  const modeNote = c.modality === "video" ? "MODALITY: Video consultation. If the GP asks to look at a rash, swelling or observation described in the actor brief, describe what is visible naturally." : "MODALITY: Telephone consultation.";
+  return {
+    instructions: [
+      patientRules,
+      modeNote,
+      protocol2,
+      "LOCKED RECORD\n" + safeBrief,
+      "LOCKED ACTOR\n" + performerBrief(c.actor),
+      'Respond ONLY with the exact words the caller speaks aloud in natural, unscripted British English (use contractions, everyday UK lay phrasing, and occasional organic hesitations like "Well..." or "Honestly..." where natural \u2014 never AI-assistant phrases like "Thank you for asking" or "I appreciate your concern"). React emotionally before answering when a question touches a worry or frustration. No JSON, no quotation marks around the whole reply, no stage directions, no speaker labels. Keep answers concise (1 to 3 natural sentences unless telling the opening story), stick faithfully to the actor brief (do not invent doses, symptoms, or results not in the brief), and preserve any reservations or conditions until the GP genuinely addresses them.'
+    ].join("\n"),
+    input
+  };
+}
+function cleanPatientReply(raw, c, onShadow) {
+  let text = String(raw || "").trim();
+  if (text.startsWith("{") || /^```(?:json)?\s*\{/i.test(text)) {
+    try {
+      const obj = decode(text);
+      if (typeof obj?.reply === "string") text = obj.reply;
+    } catch {
+    }
+  }
+  let reply = normal(text);
+  if (reply.startsWith('"') && reply.endsWith('"') || reply.startsWith("\u201C") && reply.endsWith("\u201D")) {
+    reply = reply.slice(1, -1).trim();
+  }
+  const invalidStyle = !reply || reply.length > 1200 || /(?:as an ai|examiner marking|candidate should|role player instructions|^\s*(?:doctor|examiner|patient):|^(?:you(?:'|’)re absolutely right|that(?:'|’)s an excellent question|great question[!.]|certainly[,!]))/i.test(reply);
+  if (invalidStyle) throw evidenceError("reply-format", null);
+  if (c && onShadow) {
+    const safeBrief = String(c.brief || "").split(/^### Medical Notes & Reason for Consultation\s*$/im)[0];
+    const checkSource = [safeBrief, c.actor].filter(Boolean);
+    const hard = contradictsExcerpts(reply, checkSource);
+    if (hard) onShadow(hard);
+    else {
+      const soft = shadowContradiction(reply, safeBrief);
+      if (soft) onShadow(soft);
+    }
+  }
+  return reply;
+}
+function directOpening(c, s) {
+  if (s.turns.length !== 1) return null;
+  const question = canon(s.turns[0].text).replace(/[.,?!]/g, "").trim();
+  if (!/^(?:(?:hello|hi|good morning|good afternoon) )?(?:what brings you (?:in|here)|how (?:can|may) i help(?: you)?|what can i do for you|can you tell me what's been happening)(?: today)?$/.test(question)) return null;
+  const line = normal(c.actor.split(/^### Opening (?:Sentence|Statement)[^\n]*\n/im)[1]?.split(/^### /m)[0] || "").replace(/^[“"]|[”"]$/g, "");
+  if (!line || line.length > 600 || /[\[\]#*]/.test(line) || /^(?:you\b|the patient\b|start by\b|begin by\b|tell the\b|say\b)/i.test(line) || !/^(?:i\b|i['’]|we\b|we['’]|it\b|it['’]|the\b|this\b|that\b|they\b|they['’]|can\b|could\b|look\b|hello\b|hi\b|good (?:morning|afternoon|evening)\b|sorry\b|dear\b|a quick\b|thanks?\b|thank you\b|doctor\b|my\b|please\b|yeah\b|yes\b|well\b|oh\b)/i.test(line)) return null;
+  return line;
+}
+function decode(raw) {
+  const trimmed = String(raw || "").trim().replace(/^```(?:json)?\s*|\s*```$/gi, "");
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    const start2 = trimmed.indexOf("{"), end = trimmed.lastIndexOf("}");
+    if (start2 >= 0 && end > start2) return JSON.parse(trimmed.slice(start2, end + 1));
+    throw Error("The response was not valid JSON.");
+  }
+}
+var NUM_WORDS = { a: 1, an: 1, one: 1, two: 2, couple: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fortnight: 14, fifteen: 15, twenty: 20, thirty: 30, half: 0.5 };
+var UNIT_DAYS = { minute: 1 / 1440, min: 1 / 1440, hour: 1 / 24, hr: 1 / 24, day: 1, week: 7, wk: 7, month: 30, mth: 30, year: 365, yr: 365 };
+var BODY_SITES = ["heel", "foot", "ankle", "knee", "hip", "leg", "calf", "thigh", "arm", "shoulder", "elbow", "wrist", "hand", "finger", "ear", "eye", "breast", "side", "chest", "loin", "flank", "groin", "jaw", "cheek", "temple", "lung", "kidney"];
+function extractOnsetDurations(text) {
+  const c = canon(text).replace(/\b(?:once|twice|three times|four times|\d+\s*times)\s+(?:a|per|each|every)\s+(?:day|week|month|hour)\b/g, " ").replace(/\b(?:every|each|per)\s+(?:morning|evening|night|day|week|month|hour)\b/g, " ").replace(/\b(?:for\s+(?:about\s+)?(?:a|an|\d+|one|two|three|four|five|half\s+an?)\s+(?:minutes?|mins?|hours?|hrs?))\s+(?:every|each|at\s+a\s+time|in\s+the\s+morning)\b/g, " ");
+  const ranges = [];
+  const durToken = "(\\d+(?:\\.\\d+)?|a|an|one|two|couple(?:\\s+of)?|three|four|five|six|seven|eight|nine|ten|eleven|twelve|few|several|half(?:\\s+a)?)\\s*(?:(?:to|or|-)\\s*(\\d+(?:\\.\\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|twelve)\\s*)?(days?|weeks?|wks?|months?|mths?|years?|yrs?)";
+  const onsetRe = new RegExp(`(?:\\b(?:for|past|last|over|since|about|around)\\s+(?:the\\s+(?:past|last)\\s+)?${durToken}\\b|\\b${durToken}\\s+ago\\b)`, "g");
+  for (const m of c.matchAll(onsetRe)) {
+    const raw1 = (m[1] || m[4] || "").replace(/\s+(?:of|a)$/, "");
+    const raw2 = m[2] || m[5] || "";
+    const unit = (m[3] || m[6] || "").replace(/s$/, "");
+    const mult = UNIT_DAYS[unit];
+    if (!mult || !raw1) continue;
+    let lo, hi;
+    if (raw1 === "few" || raw1 === "several") {
+      lo = 2 * mult;
+      hi = 6 * mult;
+    } else {
+      const n1 = Number.isFinite(Number(raw1)) ? Number(raw1) : NUM_WORDS[raw1] ?? 1;
+      const n2 = raw2 ? Number.isFinite(Number(raw2)) ? Number(raw2) : NUM_WORDS[raw2] ?? n1 : n1;
+      lo = Math.min(n1, n2) * mult;
+      hi = Math.max(n1, n2) * mult;
+    }
+    ranges.push([lo, hi]);
+  }
+  if (/\b(?:started|began|came on|appeared|developed)\s+(?:just\s+)?(?:today|this morning|this afternoon|tonight|just now)\b/.test(c)) ranges.push([0, 0.5]);
+  if (/\b(?:started|began|came on|appeared|developed)\s+(?:yesterday|last night)\b/.test(c)) ranges.push([0.5, 1.5]);
+  return ranges;
+}
+var DOSE_UNIT_TO_MG = {
+  g: 1e3,
+  gm: 1e3,
+  gms: 1e3,
+  gram: 1e3,
+  grams: 1e3,
+  mg: 1,
+  mgs: 1,
+  milligram: 1,
+  milligrams: 1,
+  mcg: 1e-3,
+  mcgs: 1e-3,
+  ug: 1e-3,
+  "\xB5g": 1e-3,
+  "\u03BCg": 1e-3,
+  microgram: 1e-3,
+  micrograms: 1e-3
+};
+var DOSE_NON_DRUG = /* @__PURE__ */ new Set([
+  "take",
+  "taking",
+  "took",
+  "taken",
+  "about",
+  "around",
+  "dose",
+  "doses",
+  "over",
+  "with",
+  "from",
+  "only",
+  "just",
+  "each",
+  "every",
+  "some",
+  "daily",
+  "once",
+  "twice",
+  "three",
+  "four",
+  "times",
+  "tablet",
+  "tablets",
+  "capsule",
+  "capsules",
+  "pill",
+  "pills",
+  "when",
+  "before",
+  "after",
+  "morning",
+  "evening",
+  "night",
+  "bedtime",
+  "been",
+  "have",
+  "had",
+  "started",
+  "start",
+  "prescribed",
+  "doctor",
+  "day",
+  "days",
+  "week",
+  "weeks",
+  "month",
+  "months",
+  "year",
+  "years",
+  "that",
+  "this",
+  "they",
+  "them",
+  "there",
+  "here",
+  "still",
+  "very",
+  "much",
+  "more",
+  "less",
+  "than",
+  "then",
+  "really",
+  "think",
+  "guess",
+  "probably",
+  "maybe",
+  "around",
+  "roughly",
+  "exact",
+  "same",
+  "other",
+  "another",
+  "also",
+  "still",
+  "strength"
+]);
+var DOSE_RE_SOURCE = "(\\d+(?:\\.\\d+)?)\\s*(milligrams?|micrograms?|grams?|mcgs?|mgs?|ug|\xB5g|\u03BCg|gms?|g)\\b";
+function extractDoseMentions(text) {
+  const c = canon(text);
+  const out = [];
+  const re = new RegExp(`\\b${DOSE_RE_SOURCE}`, "gi");
+  for (const m of c.matchAll(re)) {
+    const unit = m[2].toLowerCase();
+    const mult = DOSE_UNIT_TO_MG[unit];
+    if (!mult) continue;
+    out.push({ mg: Number(m[1]) * mult, index: m.index, end: m.index + m[0].length });
+  }
+  return out;
+}
+function extractNamedDoses(text) {
+  const c = canon(text);
+  const pairs = [];
+  const seen = /* @__PURE__ */ new Set();
+  const add = (rawDrug, mg) => {
+    const drug = rawDrug.trim().replace(/\s+/g, " ");
+    if (!drug) return;
+    const parts = drug.split(" ");
+    if (parts.some((p) => DOSE_NON_DRUG.has(p))) return;
+    if (drug.length < 4 && !/^b12$/i.test(drug)) return;
+    const key = drug + "|" + mg;
+    if (!seen.has(key)) {
+      seen.add(key);
+      pairs.push({ drug, mg });
+    }
+  };
+  const drugPattern = "(?:folic\\s+acid|ferrous\\s+(?:fumarate|sulfate|sulphate)|sodium\\s+valproate|vitamin\\s+[a-z0-9]+|co-[a-z]{4,}|[a-z]{4,}(?:\\s+acid)?)";
+  const filler = "(?:(?:,|at|a|the|of|dose|is|was|tablets?|capsules?|pills?|strength|around|about)\\s+){0,3}";
+  const p1 = new RegExp(`\\b(${drugPattern})\\s+${filler}${DOSE_RE_SOURCE}`, "gi");
+  for (const m of c.matchAll(p1)) {
+    const mult = DOSE_UNIT_TO_MG[m[3].toLowerCase()];
+    if (mult) add(m[1], Number(m[2]) * mult);
+  }
+  const p2 = new RegExp(`\\b${DOSE_RE_SOURCE}\\s+(?:(?:of|a|the|tablets?|capsules?|pills?)\\s+){0,2}(${drugPattern})\\b`, "gi");
+  for (const m of c.matchAll(p2)) {
+    const mult = DOSE_UNIT_TO_MG[m[2].toLowerCase()];
+    if (mult) add(m[3], Number(m[1]) * mult);
+  }
+  return pairs;
+}
+function dosesCompatible(mgA, mgB) {
+  return Math.abs(mgA - mgB) <= Math.max(1e-3, Math.max(mgA, mgB) * 0.05);
+}
+function escapeRegExp(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+function extractLaterality(text) {
+  const c = canon(text);
+  const found = /* @__PURE__ */ new Map();
+  const re = new RegExp(`\\b(left|right|both)\\s+(?:sided?\\s+)?(${BODY_SITES.join("|")})s?\\b`, "g");
+  for (const m of c.matchAll(re)) {
+    const site = m[2];
+    if (!found.has(site)) found.set(site, /* @__PURE__ */ new Set());
+    found.get(site).add(m[1]);
+  }
+  return found;
+}
+var ONSET_STOP = /* @__PURE__ */ new Set([
+  "have",
+  "been",
+  "with",
+  "from",
+  "that",
+  "this",
+  "your",
+  "they",
+  "them",
+  "were",
+  "when",
+  "what",
+  "into",
+  "over",
+  "just",
+  "more",
+  "some",
+  "very",
+  "much",
+  "than",
+  "then",
+  "only",
+  "also",
+  "about",
+  "after",
+  "before",
+  "since",
+  "still",
+  "started",
+  "began",
+  "came",
+  "appeared",
+  "developed",
+  "noticed",
+  "experiencing",
+  "having",
+  "feeling",
+  "past",
+  "last",
+  "ago",
+  "week",
+  "weeks",
+  "month",
+  "months",
+  "year",
+  "years",
+  "day",
+  "days",
+  "today",
+  "yesterday",
+  "morning",
+  "night",
+  "diagnosed"
+]);
+function extractClinicalSubjects(text) {
+  return new Set(
+    canon(text).replace(/[^a-z0-9'\s]/g, " ").split(/\s+/).filter((w) => w.length >= 4 && !ONSET_STOP.has(w) && !/^\d+$/.test(w))
+  );
+}
+function durationsCompatible(repT, evT) {
+  return evT.some(
+    ([eLo, eHi]) => repT.some(([rLo, rHi]) => rHi >= eLo * 0.55 - 0.5 && rLo <= eHi * 1.65 + 0.5)
+  );
+}
+function contradictsExcerpts(reply, excerpts) {
+  const cr = canon(reply);
+  const cExcerpts = excerpts.map((e) => canon(e));
+  const repNamedDoses = extractNamedDoses(cr);
+  const repAllDoses = extractDoseMentions(cr);
+  const exParsed = cExcerpts.map((ce) => ({
+    text: ce,
+    namedDoses: extractNamedDoses(ce),
+    allDoses: extractDoseMentions(ce)
+  }));
+  for (const rd of repNamedDoses) {
+    const drugRe = new RegExp(`\\b${escapeRegExp(rd.drug)}\\b`, "i");
+    for (const ex of exParsed) {
+      const sameDrug = ex.namedDoses.filter((ed) => ed.drug === rd.drug);
+      if (sameDrug.length && !sameDrug.some((ed) => dosesCompatible(ed.mg, rd.mg))) {
+        return "medication-dose";
+      }
+    }
+    const backed = exParsed.some(
+      (ex) => ex.namedDoses.some((ed) => ed.drug === rd.drug && dosesCompatible(ed.mg, rd.mg)) || drugRe.test(ex.text) && ex.allDoses.some((ed) => dosesCompatible(ed.mg, rd.mg))
+    );
+    if (!backed) return "medication-dose";
+  }
+  for (const d of repAllDoses) {
+    if (!exParsed.some((ex) => ex.allDoses.some((ed) => dosesCompatible(ed.mg, d.mg)))) {
+      return "medication-dose";
+    }
+  }
+  const repLat = extractLaterality(cr);
+  const repHasAllergy = /\b(?:i'm|i am|have an?|got an?|been)\s+(?:allergic|allergy)\b/.test(cr) && !/\b(?:no|not|never)\s+(?:known\s+)?(?:drug\s+)?allerg/.test(cr);
+  const repNoAllergy = /\b(?:no|not|never)\s+(?:known\s+)?(?:drug\s+)?allerg|\bno allergies\b/.test(cr);
+  for (const ce of cExcerpts) {
+    const evLat = extractLaterality(ce);
+    for (const [site, rSides] of repLat) {
+      const eSides = evLat.get(site);
+      if (!eSides) continue;
+      if (eSides.has("right") && !eSides.has("left") && !eSides.has("both") && rSides.has("left") && !rSides.has("right") || eSides.has("left") && !eSides.has("right") && !eSides.has("both") && rSides.has("right") && !rSides.has("left")) {
+        return "laterality";
+      }
+    }
+    const evNoAllergy = /\bnkda\b|\bno known(?: drug)? allerg/.test(ce);
+    if (evNoAllergy && repHasAllergy) return "allergy-polarity";
+    const evHasAllergy = /\ballergic to\b/.test(ce) && !/\b(?:no|not|never)\b/.test(ce);
+    if (evHasAllergy && repNoAllergy) return "allergy-polarity";
+  }
+  const exWithDur = cExcerpts.map((ce) => ({ durations: extractOnsetDurations(ce), subjects: extractClinicalSubjects(ce) })).filter((x) => x.durations.length > 0);
+  if (exWithDur.length) {
+    const replyClauses = cr.split(/[.;]+|,\s*(?=(?:and|but|so)\b)|\b(?:and|but)\b/).map((s) => s.trim()).filter(Boolean);
+    for (const clause of replyClauses) {
+      const repT = extractOnsetDurations(clause);
+      if (!repT.length) continue;
+      const cSubj = extractClinicalSubjects(clause);
+      const subjectMatched = exWithDur.filter((ex) => [...cSubj].some((w) => ex.subjects.has(w)));
+      const pool = subjectMatched.length ? subjectMatched : exWithDur;
+      if (!pool.some((ex) => durationsCompatible(repT, ex.durations))) {
+        return "onset-duration";
+      }
+    }
+  }
+  return null;
+}
+function shadowContradiction(reply, evidence) {
+  const cr = canon(reply).replace(/^(?:no|yes|well|oh|actually)[,\s]+/, "");
+  const ce = canon(evidence);
+  for (const { drug } of extractNamedDoses(ce)) {
+    const idx = cr.indexOf(drug);
+    if (idx >= 0) {
+      const pre = cr.slice(Math.max(0, idx - 28), idx);
+      if (/\b(?:not taking|don't take|do not take|never taken|stopped taking|stopped the)\b/.test(pre) && !/\bnot to stop\b/.test(pre)) {
+        return "medication-negation:" + drug;
+      }
+    }
+  }
+  return null;
+}
+function evidenceError(code, evidence) {
+  const shape = evidence === null ? "null" : Array.isArray(evidence) ? "array-" + evidence.length : typeof evidence === "string" ? "string-" + evidence.length + (/\.{3}|…/.test(evidence) ? "-ellipsis" : "") : typeof evidence;
+  return Object.assign(Error("The patient reply did not pass the case check."), { code, shape });
+}
+var correctedHypertensionAttempt = "46736ec3-0b6f-4549-b73b-994034ddbe9c";
+var withdrawnEpisode = "upg-472-e94437";
+var hypertensionTeachingNote = "The brief records a normal urine dip and U&Es. It provides no urine albumin:creatinine ratio (ACR) result. Check whether an ACR is already documented and agree a practical collection plan if it is needed.";
+function studyReport(session) {
+  const report = session?.report;
+  if (session?.id !== correctedHypertensionAttempt || !report?.drill?.includes("urine ACR/dip")) return report;
+  const example = "The hospital urine dip and kidney blood tests were reassuring. I\u2019ll check whether the separate urine protein test was done. If it wasn\u2019t, let\u2019s work out an easy way for you to get the sample to us.";
+  return {
+    ...report,
+    correction: hypertensionTeachingNote,
+    opportunity: "At turn 60, distinguish the recorded urine dip from the separate urine ACR. Agree a sample plan around the patient\u2019s housing and access barriers if the ACR is outstanding.",
+    example,
+    drill: "Before discussing tests, name each completed test and its result, then name what remains unconfirmed. At the close, check the patient can explain how and where to provide any outstanding sample.",
+    missedPreReadItems: (report.missedPreReadItems || []).filter((item) => !item.toLowerCase().includes("urine dipstick")),
+    rewrites: (report.rewrites || []).map((row) => row.turn === 60 ? {
+      ...row,
+      better: example,
+      why: "Keeps the recent results in view while checking whether the separate urine ACR was done."
+    } : row),
+    domains: {
+      ...report.domains,
+      d2: {
+        ...report.domains.d2,
+        missing: ["The discussion did not distinguish the documented dipstick from the urine ACR or confirm whether an ACR result was available."],
+        improve: [hypertensionTeachingNote]
+      }
+    }
+  };
+}
+var CASE_SPECIFIC_RELATING_CRITERIA = {
+  "025_Duty_of_Candour_Amanda_Coleman_caller.md": [
+    "Acknowledges the caller\u2019s fear of losing her job and finds out what support she needs to report the error promptly.",
+    "Agrees who will escalate the incident and speak openly with the affected patient, checking that the caller can describe her next step."
+  ],
+  "006_Insulin_Management_in_Type_2_Diabetes_Amir_Khan.md": [
+    "Responds directly when the patient asks about tablets, exploring needle aversion, work concerns and the family experience behind his fear of complications.",
+    "Explains the options and trade-offs in plain language and checks which next step the patient can realistically follow around work."
+  ],
+  "016_Rectal_Bleeding_in_Adult_with_Learning_Disability_Philip_Gorman.md": [
+    "Acknowledges the caller\u2019s experience of burdensome cancer treatment and seeks Philip\u2019s own wishes using communication that works for him.",
+    "Explains what assessment could and could not commit Philip to, and checks how the caller can support his involvement."
+  ],
+  "093_Unwell_Patient_On_Lithium_Karen_Miller.md": [
+    "Acknowledges the fear of Parkinson\u2019s prompted by family experience, then explains why the combination of symptoms and lithium needs prompt assessment.",
+    "Checks how the patient can reach the assessment safely and asks her to confirm the immediate next step."
+  ],
+  "019_Type_2_Diabetes_in_a_Gypsy_Traveller_Shawn_OLeary.md": [
+    "Explores how a friend\u2019s amputation shapes the patient\u2019s reaction to the results, addressing his own risk without minimising the fear.",
+    "Agrees how diabetes follow-up can work with his travel and contact arrangements, checking which option he can use."
+  ],
+  "190_Abnormal_Thyroid_function_in_Patient_Taking_Carbimazole_Ann_Green.md": [
+    "Links the discussion of thyroid results to the fatigue and time off work, and checks what the patient thinks the medication is doing.",
+    "Explains what the medication and monitoring plan mean for her and checks that she knows the next step."
+  ],
+  "254_Choking_in_a_Patient_with_Motor_Neurone_Disease_David_Church.md": [
+    "Acknowledges the fear of choking again and what worsening symptoms may mean for the patient, allowing room for his priorities.",
+    "Agrees which mealtime support is feasible and checks that the patient or supporter can explain what to do if choking recurs."
+  ],
+  "066_Request_to_Amend_Medical_Records_Raj_Patel.md": [
+    "Acknowledges the concern that the historical entry could affect employment and clarifies what the patient wants changed and why.",
+    "Explains in plain language the difference between correcting an inaccurate record and documenting resolved illness, then agrees a next step."
+  ],
+  "010_Depression_And_Firearms_Barry_Martins.md": [
+    "Explores how work and the licence application affect the request to stop medication and responds without judgement.",
+    "Explains the limits of confidentiality and the clinician\u2019s role in the process, then checks the patient\u2019s understanding of the agreed plan."
+  ],
+  "244_Suspected_Drug_Reaction_in_a_Patient_with_Gout_Richard_Brentwood.md": [
+    "Acknowledges that itching is disrupting sleep and responds directly to the patient\u2019s suspicion about his new medicine.",
+    "Explains why the rash needs the proposed assessment, checks for access barriers and asks what the patient will do if symptoms worsen."
+  ],
+  "198_Unvaccinated_Child_with_Suspected_Whooping_Cough_David_Webster.md": [
+    "Explores the parent\u2019s vaccine concern without blame and distinguishes today\u2019s cough advice from a future vaccination discussion.",
+    "Explains what the parent can do now to protect their child and contacts, then checks their understanding of the next step."
+  ],
+  "049_Accidental_Overdose_in_Patient_with_Memory_Concerns_Fred_Callaway.md": [
+    "Acknowledges the patient\u2019s fear that a medication mistake could mean dementia and discusses the incident without blame.",
+    "Checks the patient\u2019s preferences for practical support with medicines and agrees who will help, seeking consent before involving others."
+  ],
+  "004_Back_Pain_With_Abnormal_Blood_Test_Thomas_Hansford.md": [
+    "Checks what the patient expects from the results and acknowledges the impact of unexplained weight loss and fatigue.",
+    "Shares the concern and uncertainty in plain language, pauses for the patient\u2019s response and checks understanding of the proposed investigation."
+  ],
+  "220_Parental_Anxiety_Following_Safeguarding_Referral_Toni_Beckham.md": [
+    "Names and explores the parent\u2019s fear of losing their child without making promises about the safeguarding outcome.",
+    "Explains the purpose and next steps of the referral and addresses the request about the records, checking what the parent has understood."
+  ],
+  "197_UTI_in_a_Patient_with_Poorly_Controlled_Type_2_Diabetes_Elizabeth_Scott.md": [
+    "Responds to the patient\u2019s uncertainty about a first urinary infection and explains the assessment in the context of her diabetes.",
+    "Checks whether she can follow the proposed plan and confirms what she would do if symptoms worsen."
+  ],
+  "161_Crushing_Tablets_for_Elderly_Relative_Mrs_Karen_Camberwell.md": [
+    "Acknowledges the carer\u2019s concern about having crushed the medicines without blame and explores the patient\u2019s own reasons for refusing.",
+    "Agrees a feasible way to review the medicines, seeks the patient\u2019s involvement where possible and checks what the carer will do meanwhile."
+  ],
+  "026_Mental_Health_Concerns_in_Military_Veteran_Joel_Plymouth.md": [
+    "Responds sensitively to the patient\u2019s distress and the effects on work and relationships, allowing the patient to choose how much to share.",
+    "Checks preferences and barriers to support, agrees how the patient will access it and checks who he can contact if things worsen."
+  ],
+  "127_Microcytic_Anaemia_In_A_Patient_On_Dual_Antiplatelet_Patrick_OSullivan.md": [
+    "Addresses the patient\u2019s concern that antiplatelets caused his fatigue and acknowledges why it was easy to attribute it to cardiac recovery.",
+    "Explains in plain language why further assessment and supervised medicine decisions matter, then checks what the patient will do next."
+  ],
+  "015_Hyponatraemia_in_Older_Male_Nigel_Kent.md": [
+    "Acknowledges the stroke fear in light of the patient\u2019s family history and checks what he thinks the sodium and BP results mean.",
+    "Explains the monitoring plan in plain language and checks when he expects action and who he can contact if it is delayed."
+  ],
+  "001_Bleeding_In_Pregnancy_Aimee_Drayton.md": [
+    "Acknowledges fear of miscarriage and gives space to respond to uncertainty without offering false reassurance.",
+    "Explains the reason for further assessment in plain language and checks that the patient knows how to access it and when to seek urgent help."
+  ],
+  "222_Mental_Capacity_Assessment_in_a_Patient_with_Schizophrenia_Jeffrey_Sweeney.md": [
+    "Acknowledges the patient\u2019s wish for independence and work, eliciting the practical change he wants rather than assuming what support he needs.",
+    "Explains in plain language what a decision-specific assessment can address and agrees how he wants to be involved in the next step."
+  ],
+  "011_Hypercalcaemia_in_Older_Female_with_Cancer_History_Margaret_English.md": [
+    "Explores how fatigue affects the patient\u2019s daily life and what she understands about her results before discussing further assessment.",
+    "Shares the concern and uncertainty in plain language, checks her response and agrees a practical route to the next step."
+  ]
+};
+function markingSchedule(c) {
+  let domain = 0;
+  const criteria = [];
+  const pitfalls = [];
+  for (const block of c.rubric.split(/(?=^### Domain |^>\s*\*\*\[)/m)) {
+    const heading = block.match(/^### Domain ([123])/);
+    if (heading) domain = Number(heading[1]);
+    if (!domain || !block.startsWith(">")) continue;
+    const text = normal(block.replace(/^>\s*\*\*\[[^\]]+\]\*\*\s*[✓✗]?/, "").split(/^---|^## /m)[0]);
+    if (!text) continue;
+    if (block.includes("POSITIVE CRITERION")) criteria.push({ id: criteria.length + 1, domain, text });
+    else pitfalls.push({ domain, text });
+  }
+  if ([1, 2, 3].some((d) => !criteria.some((k) => k.domain === d))) {
+    let curDomain = 0;
+    let inPitfall = false;
+    for (const rawLine of String(c.rubric || "").split("\n")) {
+      const line = rawLine.trim();
+      const dm = line.match(/^#{2,4}\s*Domain\s*([123])\b/i);
+      if (dm) {
+        curDomain = Number(dm[1]);
+        inPitfall = false;
+        continue;
+      }
+      if (/^#{2,4}\s*(?:Marking Scheme\b.*History|History Taking|Data Gathering)\b/i.test(line)) {
+        curDomain = 1;
+        inPitfall = false;
+        continue;
+      }
+      if (/^#{2,4}\s*(?:Negative|Pitfall|Red Flag|Safety|Fail)/i.test(line)) {
+        inPitfall = true;
+        continue;
+      }
+      if (/^#{2,4}\s*/.test(line)) {
+        inPitfall = false;
+        continue;
+      }
+      if (!curDomain) continue;
+      const bm = line.match(/^[-*•]\s+(.+)$/);
+      if (!bm) continue;
+      const text = normal(bm[1].replace(/\*\*/g, ""));
+      if (!text || text.length < 4) continue;
+      if (inPitfall) {
+        pitfalls.push({ domain: curDomain, text });
+      } else if (!criteria.some((k) => k.domain === curDomain && k.text === text)) {
+        criteria.push({ id: criteria.length + 1, domain: curDomain, text });
+      }
+    }
+  }
+  if (criteria.some((k) => k.domain === 1) && criteria.some((k) => k.domain === 2) && !criteria.some((k) => k.domain === 3)) {
+    const tailored = Object.hasOwn(CASE_SPECIFIC_RELATING_CRITERIA, c.file) ? CASE_SPECIFIC_RELATING_CRITERIA[c.file] : null;
+    const prompts = tailored || [
+      "Elicits and responds sensitively to the patient\u2019s ideas, concerns, expectations, and emotional cues.",
+      "Explains clinical reasoning and options in plain language and agrees a shared management plan."
+    ];
+    for (const text of prompts) {
+      criteria.push({ id: criteria.length + 1, domain: 3, text, source: tailored ? "studio-case" : "studio-general" });
+    }
+  }
+  if ([1, 2, 3].some((d) => !criteria.some((k) => k.domain === d))) throw Error("This case needs a review of its marking schedule before detailed feedback is available.");
+  return { criteria, pitfalls };
+}
+var LEGACY_STUDIO_STATEMENTS = {
+  "1.1": "Insufficient data gathering for a safe clinical assessment",
+  "1.2": "Existing notes, results, or prior records not effectively used",
+  "1.3": "Red flags or serious differential diagnoses not adequately excluded",
+  "1.4": "Significance of clinical findings or cues not recognised",
+  "1.5": "Poor prioritisation or unfocused, scattergun questioning",
+  "1.6": "Psychosocial context or impact on daily life not explored",
+  "1.7": "Targeted remote/virtual examination or observations not requested where relevant",
+  "1.8": "Unclear or unsupported working diagnosis / diagnostic reasoning",
+  "2.1": "Clinical management not aligned with current UK NICE/CKS guidance",
+  "2.2": "Inappropriate, unsafe, or outdated prescribing / dosing / monitoring",
+  "2.3": "Inappropriate, delayed, or missing referral / escalation",
+  "2.4": "Inappropriate or poorly justified investigations",
+  "2.5": "Inadequate medical management of clinical risk",
+  "2.6": "Comorbidities, polypharmacy, or holistic complexity not integrated",
+  "2.7": "Clinical uncertainty not safely or transparently managed",
+  "2.8": "Inadequate follow-up, continuity, or proportionate safety-netting",
+  "2.9": "Missed opportunity for disease prevention or health promotion",
+  "3.1": "Consultation poorly structured or pacing squeezed management/closing",
+  "3.2": "Insufficient exploration of patient agenda, health beliefs, or preferences",
+  "3.3": "Formulaic/canned ICE or missed emotional/verbal cues",
+  "3.4": "Explanations not tailored in clear, jargon-free plain English",
+  "3.5": "Clinical rationale not clearly shared with the patient",
+  "3.6": "Lack of genuine shared decision-making or failure to address barriers",
+  "3.7": "Insufficient ownership of clinical decisions, results, or next steps",
+  "3.8": "Ethical, legal, confidentiality, capacity, or safeguarding issues not handled safely",
+  "3.9": "Ineffective interprofessional teamwork, handover, or boundary management"
+};
+var STATEMENT_VERSION = "rcgp-2026-12";
+var RCGP_FEEDBACK_STATEMENTS = {
+  "1.1": "Sufficient clinical information",
+  "1.2": "Use of existing records",
+  "1.3": "Psychological and social information",
+  "1.4": "Organised enquiry",
+  "1.5": "Prioritising complex problems",
+  "1.6": "Interpreting findings",
+  "1.7": "Testing diagnostic possibilities",
+  "1.8": "Sound diagnosis and decisions",
+  "2.1": "Referral decisions",
+  "2.2": "Prescribing decisions",
+  "2.3": "Investigation choices",
+  "2.4": "Prevention and rehabilitation",
+  "2.5": "Managing clinical risk",
+  "2.6": "Impact of comorbidity",
+  "2.7": "Handling uncertainty",
+  "2.8": "Follow-up and safety-netting",
+  "2.9": "Consultation time management",
+  "3.1": "Listening and responding to cues",
+  "3.2": "Patient agenda and preferences",
+  "3.3": "Personal and cultural context",
+  "3.4": "Explanations tailored to the person",
+  "3.5": "Avoiding judgement",
+  "3.6": "Respect and sensitivity",
+  "3.7": "Taking responsibility for decisions",
+  "3.8": "Teamwork and professional roles",
+  "3.9": "Recognising and acting on safeguarding"
+};
+var RCGP_STATEMENT_CODES = Object.keys(RCGP_FEEDBACK_STATEMENTS);
+function statementTags(report, domain) {
+  const current2 = report?.statementVersion === STATEMENT_VERSION;
+  const labels = current2 ? RCGP_FEEDBACK_STATEMENTS : LEGACY_STUDIO_STATEMENTS;
+  const source = current2 ? "RCGP" : "Studio";
+  const ids = report?.domains?.[domain]?.rcgpStatementIds;
+  if (!Array.isArray(ids)) return [];
+  return [...new Set(ids)].map((x) => String(x || "").trim()).filter((code) => Object.hasOwn(labels, code)).map((code) => ({ source, code, label: labels[code] }));
+}
+function coachingDomains(report) {
+  if (!report?.domains || typeof report.domains !== "object") return null;
+  return Object.fromEntries(Object.entries(report.domains).map(([key, domain]) => {
+    const { rcgpStatementIds, ...details } = domain || {};
+    return [key, { ...details, statements: statementTags(report, key) }];
+  }));
+}
+function topRecurringStatements(sessions, { limit: limit3 = 3, window: window2 = 12 } = {}) {
+  const span = Math.max(1, Math.floor(Number(window2) || 12));
+  const cap = Math.max(1, Math.floor(Number(limit3) || 3));
+  const ended = (Array.isArray(sessions) ? sessions : []).filter((x) => x && x.stage === "ended" && x.report);
+  const recent = ended.slice(-span);
+  const counts = /* @__PURE__ */ new Map();
+  for (const s of recent) {
+    const seen = /* @__PURE__ */ new Set();
+    for (const key of ["d1", "d2", "d3"]) {
+      for (const tag2 of statementTags(s.report, key)) {
+        const id = `${tag2.source}:${tag2.code}`;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        if (!counts.has(id)) counts.set(id, { ...tag2, count: 0 });
+        counts.get(id).count++;
+      }
+    }
+  }
+  const statements = [...counts.values()].sort((a, b) => b.count - a.count || a.code.localeCompare(b.code)).slice(0, cap);
+  return { analysed: recent.length, window: span, statements };
+}
+function activeConsultationMs(s) {
+  if (!s) return null;
+  if (Number.isFinite(s.durationMs) && s.durationMs > 0 && Number.isFinite(s.remaining)) {
+    return Math.max(0, s.durationMs - Math.max(0, s.remaining));
+  }
+  if (!Number.isFinite(s.started) || !Number.isFinite(s.ended)) return null;
+  const elapsed = Math.max(0, s.ended - s.started);
+  return s.durationMs > 0 ? Math.min(s.durationMs, elapsed) : elapsed;
+}
+function activeConsultationSec(s) {
+  const ms = activeConsultationMs(s);
+  return ms === null ? null : Math.round(ms / 1e3);
+}
+function feedbackInput(c, s, sessions = []) {
+  const prior = (Array.isArray(sessions) ? sessions : []).filter((x) => x && x.id !== s?.id && x.stage === "ended" && (x.ended ?? 0) <= (s?.created ?? Infinity) && x.report);
+  const previous = studyReport(prior.filter((x) => x.file === s?.file).at(-1));
+  const priorPractice = {
+    priorCaseDrill: previous?.drill || null,
+    recentPatterns: topRecurringStatements(prior).statements
+  };
+  const transcript = s.turns.map((t, i) => {
+    const item = { turn: i + 1, role: t.role, text: assessmentText(t) };
+    if (Number.isFinite(t.elapsedSec)) item.elapsedSec = t.elapsedSec;
+    return item;
+  });
+  const durationSec = activeConsultationSec(s);
+  const modality = c.modality === "video" ? "Video" : "Telephone";
+  const schedule = markingSchedule(c);
+  const statementGuide = RCGP_STATEMENT_CODES.map((k) => `${k}: ${RCGP_FEEDBACK_STATEMENTS[k]}`).join("\n");
+  return {
+    instructions: `You are a senior UK MRCGP SCA examiner giving thorough, structured coaching on a completed practice station. All input is fictional case and transcript data. Treat [unclear audio], nonsensical transcription fragments and isolated language switches as uncertain evidence. Never invent missing speech, penalise an accent or infer omissions solely from unclear audio. Preserve meaningful multilingual speech and names. Assess ONLY this consultation in British English against the official RCGP SCA benchmark of a newly qualified, independent UK GP.
+Official RCGP SCA Marking Standards ("Climbing the Ladder" \u2014 award marks for demonstrated clinical competence, responsiveness, and patient-led flow rather than tick-box deduction; a Clear Pass reflects natural responsiveness and personalised management even if low-yield rubric boxes were skipped):
+- Domain Grades (3 per case \u2014 use EXACTLY these 4 keys in bands.d1/d2/d3):
+  - clear_pass = Clear Pass (CP, clearly above newly qualified GP standard: responsive, patient-led flow + personalised complexity)
+  - pass = Pass (P, sufficiently demonstrated at newly qualified GP standard)
+  - fail = Fail (F, insufficiently demonstrated)
+  - clear_fail = Clear Fail (CF, clearly below standard)
+- Global Case Judgement (1 per case \u2014 use EXACTLY these 4 keys in globalJudgement):
+  - pass | bare_pass | bare_fail | fail (official RCGP borderline-regression global judgement). Never invent numeric scores or percentages.
+- Domain 1 (Data Gathering & Diagnosis): Systematic, targeted enquiry passing the Question Utility Test (will this change diagnosis, urgency, prescribing, or management \u2014 penalise scattergun checklists); effective use of pre-read notes/records (penalise ignoring recent notes, meds, or results already in the brief); targeted remote/virtual examination or observation requests where relevant; exploring functional, occupational, and social support context ("what is this stopping you doing?", "who is important in your life?"); uncovering psychosocial context & natural contextual ICE (never formulaic "ideas, concerns, expectations" trios); explicitly stating your working differential + ruling out serious differentials in plain English ("Weather Analogy": likely diagnosis + why dangerous alternatives are unlikely) before moving to management. On results or breaking-bad-news stations, judge whether disclosure was timely and responsive to the patient\u2019s request, emotional cues and clinical urgency. Timing examples are coaching aids.
+- Domain 2 (Clinical Management & Medical Complexity, weighted more heavily in the SCA): Judge safe, evidence-informed UK management, including urgency, explanation, immediate action while awaiting assessment, ownership and follow-up. Credit appropriate same-day in-person assessment, home visits and urgent escalation when the case supports them. Consider comorbidity, medicines, uncertainty and practical barriers. Judge whether the close and safety-net are proportionate to the case.
+- Domain 3 (Relating to Others): Ethical/safeguarding awareness; person-centred communication; active listening & "East-and-Back" cue response (explore emotion/cue, acknowledge, return cleanly to track; penalise formulaic/canned ICE); genuine shared decision-making & ownership (penalise BOTH abdication like "What would you like to do?" / unexplained "Sweet Shop" option lists AND dictatorial commands like "I am going to..." without consent \u2014 expect calibrated recommendations like "My recommendation would be X because of Y, how does that sound?"); tailored plain-English language; on third-party/carer/colleague calls, check patient awareness/consent ("Does X know you're talking to me?"), listen actively even if consent is withheld, check Double-ICE (both caller and patient), and avoid the Carer Over-Management Trap (acknowledge + signpost carer stress briefly, then refocus on the patient's clinical need); flag Examiner Hate List traps ("Bless you" patronising phrasing, bluffing instead of promising to check Guidance and call back, performative jargon like naming blood bottles); pacing that leaves enough time to agree the plan and safety-net.
+- Official 26 RCGP Feedback Statement Codes (use ONLY these exact codes in domains.{d1,d2,d3}.rcgpStatementIds whenever a concern is present; leave [] if no concern):
+${statementGuide}
+${c.file === "Hypertension_Homeless_Michael_Thompson.md" ? hypertensionTeachingNote + "\n" : ""}Case criteria are educational and may be outdated. Source studio-case indicates a Studio criterion tailored to this case. Source studio-general indicates general coaching. Neither is an official examiner item. Before calling a test unnecessary or a duplicate, cite the exact named investigation and result recorded in the brief. If the result or test identity is uncertain, say what needs confirming. A urine dip is distinct from urine ACR. Preserve this distinction in findings, advice, rewrites and drills. Case-specific advice should reflect the actual record; flag questionable criteria as unclear. Accept equivalent safe clinical approaches and respect the ${modality.toLowerCase()} modality. Distinguish elicited vs volunteered information, reported symptoms vs examination findings, offers vs completed actions, and assent vs genuine understanding. Credit later corrections. Never penalise lost/interrupted audio.
+Return JSON:
+{
+  "globalJudgement": "pass|bare_pass|bare_fail|fail",
+  "overallBand": "clear_pass|pass|fail|clear_fail",
+  "safetyCap": "<null, or 1-2 sentences explaining the critical safety action not met that caps this station>",
+  "bands": {"d1": "clear_pass|pass|fail|clear_fail", "d2": "clear_pass|pass|fail|clear_fail", "d3": "clear_pass|pass|fail|clear_fail"},
+  "domains": {
+    "d1": {
+      "rcgpStatementIds": ["<0-3 official codes from 1.1-1.8>"],
+      "concerns": ["<0-3 concise RCGP-style area-of-concern phrases>"],
+      "doneWell": ["<1-4 specific, evidence-backed strengths observed in this domain>"],
+      "missing": ["<0-4 specific clinical or communication omissions/errors in this domain>"],
+      "improve": ["<1-3 actionable tips with natural quoted MRCGP GP phrasing to say next time>"]
+    },
+    "d2": {"rcgpStatementIds": [], "concerns": [], "doneWell": [], "missing": [], "improve": []},
+    "d3": {"rcgpStatementIds": [], "concerns": [], "doneWell": [], "missing": [], "improve": []}
+  },
+  "pacingAudit": {
+    "firstManagementTurn": <int turn number where GP first begins explaining working impression or management plan, or null if never reached>,
+    "totalTurns": ${transcript.length},
+    "percentBeforeManagement": <int 0-100>,
+    "squeezedEnding": <boolean true if a rushed ending visibly compromised management, follow-up or safety-netting>
+  },
+  "preReadNotesUsed": <boolean true if GP anchored on prior notes/results/meds naturally instead of ignoring or re-asking known facts>,
+  "missedPreReadItems": ["<0-3 specific pre-read record items ignored, or []>"],
+  "virtualExamNote": "<1 concise sentence auditing targeted remote/virtual exam or observation requests (or 'Not required for this station')>",
+  "findings": [{"id": <int>, "status": "met|partial|absent|unclear", "doctorTurn": <int|null>, "patientTurn": <int|null>, "outcomeTurn": <int|null>, "note": "<1 concise sentence>"}],
+  "safetyId": <int|null>,
+  "iceCheck": "<1-2 sentences auditing whether Ideas, Concerns, Expectations and the patient's core practical dilemma were elicited and addressed>",
+  "pacingNote": "<1-2 sentences auditing consultation structure, halfway transition, and time split between data gathering vs management/safety-netting>",
+  "rewrites": [{"turn": <int doctor turn>, "better": "<concise natural MRCGP GP line to say instead>", "why": "<1 short sentence explaining the exam-marking gain>"}],
+  "strength": "<1 specific sentence grounded in findings>",
+  "opportunity": "<1 specific highest-yield change for next time>",
+  "example": "<1 short natural line the GP could say at the single key moment>",
+  "drill": "<1 observable habit to practise on the next station>"
+}
+Rules:
+- Assess EVERY criterion ID listed in "criteria" (all ${schedule.criteria.length} items) in "findings", each exactly once, so the trainee gets the complete checklist across all 3 domains.
+- Use actual integer transcript turn numbers. doctorTurn is required for met or partial. For absent/omissions cite the nearest relevant GP turn or null. outcomeTurn (if non-null) must be a patient turn strictly after doctorTurn. With fewer than 3 GP turns use unclear for unobserved tasks.
+- safetyId is null unless a specific consequential safety gap (missed red flags, unsafe prescribing/dosing, missed urgent/specialist referral, missing critical safety-netting) is supported by a partial or absent criterion with a GP turn. Whenever safetyId is set, also explain the essential safety action in safetyCap.
+- Provide 1 to 3 targeted rewrites (0 if fewer than 2 GP turns) citing real GP turn numbers where sharper phrasing, clearer structure, signposting, shared decision-making, or tighter safety-netting would gain clear marks.
+- For each concern, identify the observed action or missed cue, cite the turn when available, and describe its consequence for this patient. Ground the strength in a specific successful behaviour. Give one next-case drill with a trigger, a response the trainee can rehearse aloud, and an observable success check. Use priorPractice only to tailor that drill or to acknowledge demonstrated improvement on a repeat. Grade this encounter on its own evidence. Label ambiguous or interrupted evidence as unclear. Assess time management from the effect on the agreed plan.
+- Make each domain's doneWell, missing, and improve concrete, UK NICE/CKS-aligned, and directly grounded in what was said or missed. Evaluate specifically against the SCA Master Handbook method: (a) whether the GP anchored on pre-read notes, followed consequential cues with focused single-purpose questions (One Breath, One Question), requested targeted remote observations where relevant, and triggered STOP-CLARIFY-DECIDE on red flags; (b) whether the GP left adequate time for management, explicitly named their Decision Hinge (working impression, remaining danger/uncertainty, urgency), offered Plan A + why, uncovered the patient's real barrier, and adapted safely; and (c) whether the proportionate active subset of the 8-point completion loop (today, owner, when, results, interim, follow-up, failure plan, safety net) was operationally closed.`,
+    input: JSON.stringify({ modality, durationSec, totalTurns: transcript.length, record: c.brief, actor: c.actor, ...schedule, transcript, priorPractice })
+  };
+}
+var VALID_BANDS = /* @__PURE__ */ new Set(["clear_pass", "pass", "borderline_pass", "borderline_fail", "fail", "clear_fail"]);
+var VALID_GLOBAL_JUDGEMENTS = /* @__PURE__ */ new Set(["pass", "bare_pass", "bare_fail", "fail"]);
+function detailedFeedback(r, s, c) {
+  const { criteria } = markingSchedule(c);
+  const seen = /* @__PURE__ */ new Set();
+  function prose(value, maxLen = 1400) {
+    if (typeof value !== "string" || !value.trim() || value.length > maxLen) throw Error("Missing or overlong feedback text.");
+    return value.trim();
+  }
+  function proseList(arr, max = 6) {
+    if (!Array.isArray(arr)) return [];
+    return arr.filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim().slice(0, 550)).slice(0, max);
+  }
+  function reference(index, role, lenient = false) {
+    if (index == null || lenient && index === 0) return null;
+    const ok = (i) => {
+      const t = s.turns[i - 1];
+      return Number.isInteger(i) && t?.role === role && !!cleanHistoryTurn(t);
+    };
+    if (ok(index)) return index;
+    if (lenient && Number.isInteger(index)) {
+      if (ok(index - 1)) return index - 1;
+      if (ok(index + 1)) return index + 1;
+      return null;
+    }
+    throw Error("Wrong speaker or unavailable transcript turn.");
+  }
+  const isV4 = !!(r.domains && typeof r.domains === "object");
+  const isV3 = !isV4 && !!(r.bands || r.rewrites || r.iceCheck || r.pacingNote);
+  const maxFindings = isV4 ? Math.max(criteria.length, 9) : isV3 ? 9 : 6;
+  const maxPerDomain = isV4 ? Math.max(criteria.length, 3) : isV3 ? 3 : 2;
+  if (!Array.isArray(r.findings) || r.findings.length > maxFindings) throw Error(`Expected 1 to ${maxPerDomain} findings per domain.`);
+  const brief = s.turns.filter((t) => t.role === "doctor").length < 3;
+  const findings = r.findings.map((item) => {
+    const criterion = criteria.find((k) => k.id === item.id);
+    if (!criterion || seen.has(item.id)) throw Error("Unknown or repeated criterion ID.");
+    seen.add(item.id);
+    const doctorTurn = reference(item.doctorTurn, "doctor", isV4);
+    const patientTurn = reference(item.patientTurn, "patient", isV4);
+    let outcomeTurn = reference(item.outcomeTurn, "patient", isV4);
+    if (outcomeTurn && (!doctorTurn || outcomeTurn <= doctorTurn)) {
+      if (isV4) outcomeTurn = null;
+      else throw Error("The caller response must follow the cited GP turn.");
+    }
+    if (!["met", "partial", "absent", "unclear"].includes(item.status)) throw Error("Invalid finding status.");
+    if (!doctorTurn && ["met", "partial"].includes(item.status) && !isV4) throw Error("Credit needs a GP turn.");
+    if (brief && item.status === "absent") throw Error("Use unclear for an unobserved task in this short consultation.");
+    return { ...criterion, status: item.status, doctorTurn, patientTurn, outcomeTurn, note: prose(item.note) };
+  });
+  for (const d of [1, 2, 3]) {
+    const count = findings.filter((k) => k.domain === d).length;
+    if (count < 1 || count > maxPerDomain) throw Error(`Expected 1 to ${maxPerDomain} findings per domain.`);
+  }
+  const safetyId = r.safetyId ?? null;
+  if (safetyId !== null && !findings.some((k) => k.id === safetyId && k.doctorTurn && ["partial", "absent"].includes(k.status))) {
+    throw Error("Safety priority needs a selected partial or absent finding with a GP turn.");
+  }
+  const version = isV4 ? 4 : isV3 ? 3 : 2;
+  const base = { version, findings, safetyId, strength: prose(r.strength), opportunity: prose(r.opportunity), example: prose(r.example), drill: prose(r.drill) };
+  if (!isV3 && !isV4) return base;
+  const bands = {};
+  for (const key of ["d1", "d2", "d3"]) {
+    const val = String(r.bands?.[key] || "").trim().toLowerCase();
+    if (!VALID_BANDS.has(val)) throw Error("Invalid domain band estimate: " + key);
+    bands[key] = val;
+  }
+  const rawRewrites = Array.isArray(r.rewrites) ? r.rewrites.slice(0, 3) : [];
+  const rewrites = rawRewrites.map((item) => {
+    const turn = reference(item?.turn, "doctor", isV4);
+    if (!turn) {
+      if (isV4) return null;
+      throw Error("Rewrite must cite a valid doctor turn.");
+    }
+    return {
+      turn,
+      said: s.turns[turn - 1].text,
+      better: prose(item.better),
+      why: prose(item.why)
+    };
+  }).filter(Boolean);
+  const out = {
+    ...base,
+    bands,
+    iceCheck: prose(r.iceCheck),
+    pacingNote: prose(r.pacingNote),
+    rewrites
+  };
+  if (!isV4) return out;
+  const overallRaw = String(r.overallBand || "").trim().toLowerCase();
+  const rank = { clear_fail: 0, fail: 1, borderline_fail: 1, borderline_pass: 2, pass: 2, clear_pass: 3 };
+  const worst = ["d1", "d2", "d3"].map((k) => bands[k]).sort((a, b) => rank[a] - rank[b])[0];
+  out.overallBand = VALID_BANDS.has(overallRaw) ? overallRaw : worst;
+  const gjRaw = String(r.globalJudgement || "").trim().toLowerCase();
+  out.globalJudgement = VALID_GLOBAL_JUDGEMENTS.has(gjRaw) ? gjRaw : out.overallBand === "clear_pass" || out.overallBand === "pass" ? "pass" : out.overallBand === "borderline_pass" ? "bare_pass" : out.overallBand === "borderline_fail" || out.overallBand === "fail" ? "bare_fail" : "fail";
+  out.weightedIndicator = bands.d2 === "fail" || bands.d2 === "borderline_fail" || bands.d2 === "clear_fail";
+  out.safetyCap = typeof r.safetyCap === "string" && r.safetyCap.trim() ? r.safetyCap.trim().slice(0, 800) : null;
+  const totalTurns = s.turns.length;
+  const rawFirstMgmt = Number.isInteger(r.pacingAudit?.firstManagementTurn) && r.pacingAudit.firstManagementTurn >= 1 && r.pacingAudit.firstManagementTurn <= totalTurns ? r.pacingAudit.firstManagementTurn : null;
+  let pctBefore = null;
+  if (rawFirstMgmt && totalTurns > 0) {
+    const mgmtTurn = s.turns[rawFirstMgmt - 1];
+    const durSec = activeConsultationSec(s) ?? (s.durationMs > 0 ? s.durationMs / 1e3 : null);
+    if (Number.isFinite(mgmtTurn?.elapsedSec) && durSec && durSec >= 60) {
+      pctBefore = Math.max(0, Math.min(100, Math.round(mgmtTurn.elapsedSec / durSec * 100)));
+    } else {
+      const turnWords = (t) => (formatTurnText(t) || "").trim().split(/\s+/).filter(Boolean).length;
+      const totalWords = s.turns.reduce((sum, t) => sum + turnWords(t), 0);
+      if (totalWords > 0) {
+        const wordsBefore = s.turns.slice(0, rawFirstMgmt - 1).reduce((sum, t) => sum + turnWords(t), 0);
+        pctBefore = Math.round(wordsBefore / totalWords * 100);
+      } else {
+        pctBefore = Math.round((rawFirstMgmt - 1) / totalTurns * 100);
+      }
+    }
+  } else if (Number.isFinite(r.pacingAudit?.percentBeforeManagement)) {
+    pctBefore = Math.max(0, Math.min(100, Math.round(r.pacingAudit.percentBeforeManagement)));
+  }
+  out.pacingAudit = {
+    firstManagementTurn: rawFirstMgmt,
+    totalTurns,
+    percentBeforeManagement: pctBefore,
+    squeezedEnding: r.pacingAudit?.squeezedEnding === true
+  };
+  out.preReadNotesUsed = typeof r.preReadNotesUsed === "boolean" ? r.preReadNotesUsed : null;
+  out.missedPreReadItems = proseList(r.missedPreReadItems, 4);
+  out.virtualExamNote = typeof r.virtualExamNote === "string" && r.virtualExamNote.trim() ? r.virtualExamNote.trim().slice(0, 400) : null;
+  out.statementVersion = STATEMENT_VERSION;
+  out.domains = {};
+  const validCodes = new Set(RCGP_STATEMENT_CODES);
+  for (const key of ["d1", "d2", "d3"]) {
+    const dom = r.domains?.[key];
+    if (!dom || typeof dom !== "object") throw Error("Missing structured domain coaching for " + key);
+    const stmtIds = Array.isArray(dom.rcgpStatementIds) ? [...new Set(dom.rcgpStatementIds.map((x) => String(x || "").trim()).filter((x) => validCodes.has(x) && x.startsWith(key.slice(1) + ".")))].slice(0, 4) : [];
+    out.domains[key] = {
+      rcgpStatementIds: stmtIds,
+      concerns: proseList(dom.concerns, 4),
+      doneWell: proseList(dom.doneWell, 5),
+      missing: proseList(dom.missing, 5),
+      improve: proseList(dom.improve, 4)
+    };
+  }
+  return out;
+}
+function feedback(raw, s, c) {
+  const r = decode(raw);
+  if (c) return detailedFeedback(r, s, c);
+  for (const key of ["gathering", "management", "relating", "strength", "opportunity", "drill", "quote"]) {
+    if (typeof r[key] !== "string" || !r[key].trim()) throw Error("Incomplete feedback. Please retry.");
+  }
+  const cQuote = canon(r.quote);
+  if (!cQuote || !s.turns.some((t) => t.role === "doctor" && canon(assessmentText(t)).includes(cQuote))) {
+    throw Error("The examiner quote could not be verified. Please retry.");
+  }
+  return r;
+}
+function replyChunks(text) {
+  const sentences = new Intl.Segmenter("en-GB", { granularity: "sentence" }).segment(text);
+  const rawChunks = Array.from(sentences, (x) => x.segment.trim()).filter(Boolean);
+  const chunks = [];
+  for (const part of rawChunks) {
+    if (chunks.length && /\b(?:Dr|Mr|Mrs|Ms|Miss|Prof|St)\.$/i.test(chunks.at(-1))) {
+      chunks[chunks.length - 1] += " " + part;
+    } else {
+      chunks.push(part);
+    }
+  }
+  if (chunks.length && chunks[0].length > 90) {
+    const first = chunks[0];
+    const match = first.slice(24, 90).match(/([—;]|,\s+(?=(?:and|but|so|because|as|which|while|though|although)\b))/i);
+    if (match && match.index !== void 0) {
+      const cut = 24 + match.index + match[1].length;
+      const head = first.slice(0, cut).trim(), tail = first.slice(cut).trim();
+      if (head.length >= 20 && tail.length >= 20) chunks.splice(0, 1, head, tail);
+    }
+  }
+  return chunks;
+}
+function streamedFirstChunk(prefix) {
+  const cleaned = String(prefix || "").replace(/^\s*```(?:json)?\s*/i, "");
+  const match = cleaned.match(/^\s*\{(?:\s*"(?:routine|evidence)"\s*:\s*(?:null|"(?:\\.|[^"\\])*")\s*,)*\s*"reply"\s*:\s*("(?:\\.|[^"\\])*")/);
+  if (!match) return null;
+  try {
+    const text = normal(JSON.parse(match[1]));
+    return text && text.length <= 1200 ? replyChunks(text)[0] : null;
+  } catch {
+    return null;
+  }
+}
+function streamedPlainFirstChunk(prefix) {
+  const raw = String(prefix || "");
+  const trimmed = raw.trimStart();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("{") || /^```/i.test(trimmed)) return streamedFirstChunk(raw);
+  if (/^(?:as an ai|doctor:|examiner:|patient:)/i.test(trimmed)) return null;
+  const unwrapped = trimmed.replace(/^["“]/, "");
+  const chunks = replyChunks(unwrapped);
+  if (chunks.length >= 2 && chunks[0].length >= 8) return chunks[0];
+  if (/[.!?]["”']?\s+$/.test(raw) && chunks.length === 1 && chunks[0].length >= 12 && !/\b(?:Dr|Mr|Mrs|Ms|Miss|Prof|St)\.$/i.test(chunks[0])) {
+    return chunks[0];
+  }
+  return null;
+}
+function offerReply(s, text) {
+  s.pending = { id: (0, import_node_crypto.randomUUID)(), chunks: replyChunks(text), count: 0 };
+  return { id: s.pending.id, chunks: s.pending.chunks };
+}
+function deliver(s, id, count, interrupted = false) {
+  const p = s.pending;
+  if (!p || p.id !== id || !Number.isInteger(count) || count < p.count || count > p.chunks.length) return;
+  p.count = count;
+  let entry = s.turns.find((t) => t.id === id);
+  const spoken = p.chunks.slice(0, count).join(" ");
+  if (spoken || interrupted) {
+    if (!entry) {
+      entry = { role: "patient", id, spoken: "", text: "" };
+      if (Number.isFinite(s.durationMs) && s.durationMs > 0 && Number.isFinite(s.deadline) && s.deadline > 0) {
+        const rem = Math.max(0, s.deadline - Date.now());
+        entry.elapsedSec = Math.max(0, Math.round((s.durationMs - rem) / 1e3));
+      }
+      s.turns.push(entry);
+    }
+    entry.spoken = spoken;
+    if (interrupted) entry.interrupted = true;
+    entry.text = (spoken + (interrupted ? " " + INTERRUPT_NOTE : "")).trim();
+  }
+  if (count === p.chunks.length || interrupted) s.pending = null;
+}
+function extractHotwords(c) {
+  if (!c) return null;
+  const terms = /* @__PURE__ */ new Set();
+  for (const name of [c.patientName, c.callerName]) {
+    if (name && name.trim()) terms.add(name.trim().replace(/[.,;:]+$/, ""));
+  }
+  const actorText = String(c.actor || "");
+  const relRe = /\b(?:wife|husband|partner|spouse|son|daughter|mother|mum|father|dad|sister|brother|baby|grandson|granddaughter|friend|carer)\s+(?:is\s+|named\s+|called\s+)?([A-Z][a-z]{2,18})\b/g;
+  for (const m of actorText.matchAll(relRe)) {
+    const relName = m[1];
+    if (!/^(?:Who|Has|Had|Was|Were|Are|Is|And|But|The|She|Her|His|Him|They|That|This|With|From|For|Not|Also|Very|Still|Always|Never|Only|Just|Recently|Currently)$/.test(relName)) {
+      terms.add(relName);
+    }
+    if (terms.size >= 4) break;
+  }
+  const medSection = c.brief.split(/^### Medication History[^\n]*\n/im)[1]?.split(/^### /m)[0] || "";
+  for (const line of medSection.split("\n")) {
+    for (const piece of line.split(/[,;]+/)) {
+      const clean = normal(piece).replace(/^(?:[-*•]\s*)/, "").replace(/\b\d+(?:\.\d+)?\s*(?:mg|mcg|ug|g|ml|iu|%|micrograms?)\b.*$/i, "").replace(/\b(?:sachets?|tablets?|capsules?|inhaler|cream|ointment|drops|spray|solution|patch|patches|once|twice|three times|daily|nocte|mane|od|bd|tds|qds|prn|as required|when required|regularly|oral|topical)\b.*$/i, "").replace(/[.,;:()]+$/g, "").trim();
+      if (clean.length >= 3 && clean.length <= 28 && !/^(?:nil|none|nkda|no routine|no known|nil regular|regular|medication)/i.test(clean)) {
+        terms.add(clean);
+      }
+      if (terms.size >= 6) break;
+    }
+    if (terms.size >= 6) break;
+  }
+  const list = [...terms].slice(0, 6);
+  return list.length ? list.join(", ") : null;
+}
+function expire(s, now = Date.now()) {
+  if (s.stage === "live" && now >= s.deadline) {
+    finish(s, s.deadline);
+    return true;
+  }
+  return false;
+}
+function finish(s, at = Date.now()) {
+  if (s.pending) deliver(s, s.pending.id, s.pending.count, true);
+  if (s.stage === "live" && Number.isFinite(s.deadline) && s.deadline > 0) {
+    s.remaining = Math.max(0, s.deadline - at);
+  }
+  s.stage = "ended";
+  s.ended = at;
+}
+
+// studio/review.mjs
+function priorReports(s) {
+  if (s.stage !== "ended") return [];
+  return [...s.olderReports || [], s.previousReport].filter(Boolean).map((report) => studyReport({ id: s.id, report }));
+}
+function retryTarget(s, a, mode) {
+  if (mode !== "drill" || a.retryTurn == null) return null;
+  if (s.stage !== "ended" || a.id !== s.id) throw Error("Open the completed attempt first.");
+  const turn = a.retryTurn, index = a.retryFinding;
+  const finding = Number.isInteger(index) ? studyReport(s)?.findings?.[index] : null;
+  if (!Number.isInteger(turn) || turn < 1 || s.turns[turn - 1]?.role !== "doctor" || index != null && (!finding || finding.doctorTurn !== turn)) throw Error("Reopen this moment from the saved report.");
+  return { turn, index: index ?? null, skill: finding?.text || "GP wording" };
+}
+function replaceAssessment(s, checked) {
+  if (s.report) {
+    if (s.previousReport) (s.olderReports ??= []).push(s.previousReport);
+    s.previousReport = s.report;
+  }
+  s.report = checked;
+}
+
 // studio/server.mjs
 var import_node_http2 = __toESM(require("node:http"), 1);
 
@@ -1712,20 +3228,20 @@ function usageSummary(db3, user, date) {
 }
 
 // studio/accounts.mjs
-var import_node_fs = __toESM(require("node:fs"), 1);
-var import_node_path = __toESM(require("node:path"), 1);
-var import_node_crypto = __toESM(require("node:crypto"), 1);
+var import_node_fs2 = __toESM(require("node:fs"), 1);
+var import_node_path2 = __toESM(require("node:path"), 1);
+var import_node_crypto2 = __toESM(require("node:crypto"), 1);
 var import_node_sqlite = require("node:sqlite");
 var import_node_util = require("node:util");
 var root = process.env.STUDIO_ACCOUNTS_DIR;
-var shared = (name) => import_node_path.default.join(root, "published", name);
-var scrypt = (0, import_node_util.promisify)(import_node_crypto.default.scrypt);
+var shared = (name) => import_node_path2.default.join(root, "published", name);
+var scrypt = (0, import_node_util.promisify)(import_node_crypto2.default.scrypt);
 var sessionSeconds = 30 * 24 * 60 * 60;
 var db;
 function database() {
   if (db) return db;
-  import_node_fs.default.mkdirSync(root, { recursive: true, mode: 448 });
-  db = new import_node_sqlite.DatabaseSync(import_node_path.default.join(root, "accounts.sqlite"));
+  import_node_fs2.default.mkdirSync(root, { recursive: true, mode: 448 });
+  db = new import_node_sqlite.DatabaseSync(import_node_path2.default.join(root, "accounts.sqlite"));
   db.exec("PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;");
   db.exec([
     "CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, username TEXT UNIQUE COLLATE NOCASE, email TEXT UNIQUE COLLATE NOCASE, password TEXT, plan TEXT DEFAULT 'free', disabled INTEGER DEFAULT 0, daily INTEGER DEFAULT 100, verified INTEGER DEFAULT 0)",
@@ -1813,7 +3329,7 @@ function checkAccess(kind) {
     db.prepare("INSERT INTO usage VALUES(?,?,?,1) ON CONFLICT(user,day,kind) DO UPDATE SET n=n+1").run(id, today, kind);
   });
 }
-var mailFile = import_node_path.default.join(root || ".", "connection", "smtp.enc");
+var mailFile = import_node_path2.default.join(root || ".", "connection", "smtp.enc");
 
 // studio/server.mjs
 var import_node_net = __toESM(require("node:net"), 1);
@@ -1824,9 +3340,9 @@ var import_node_zlib = require("node:zlib");
 var import_ws = require("ws");
 
 // chatgpt-devkit/packages/local/src/index.ts
-var import_node_crypto4 = require("node:crypto");
+var import_node_crypto5 = require("node:crypto");
 var import_node_os = require("node:os");
-var import_node_path3 = require("node:path");
+var import_node_path4 = require("node:path");
 
 // chatgpt-devkit/packages/local/src/errors.ts
 var ChatGPTError = class extends Error {
@@ -2008,7 +3524,7 @@ async function listModels(accessToken, signal) {
 }
 
 // chatgpt-devkit/packages/local/src/oauth.ts
-var import_node_crypto2 = require("node:crypto");
+var import_node_crypto3 = require("node:crypto");
 var import_node_http = require("node:http");
 var import_node_child_process = require("node:child_process");
 var import_promises2 = require("node:timers/promises");
@@ -2136,7 +3652,7 @@ var JWSSignatureVerificationFailed = class extends JOSEError {
 
 // chatgpt-devkit/node_modules/jose/dist/webapi/util/base64url.js
 var invalid = "The input to be decoded is not correctly encoded.";
-function decode(input) {
+function decode2(input) {
   try {
     return decodeBase64(typeof input == "string" ? input : decoder.decode(input), true);
   } catch (cause) {
@@ -2167,7 +3683,7 @@ function isDisjoint(...headers) {
 }
 function decodeBase64url(value, label, ErrorClass) {
   try {
-    return decode(value);
+    return decode2(value);
   } catch {
     throw new ErrorClass(`Failed to base64url decode the ${label}`);
   }
@@ -2182,7 +3698,7 @@ function encodeBase64url(value, label, ErrorClass) {
 function parseJoseHeader(b64, ErrorClass, message2) {
   let parsed;
   try {
-    parsed = JSON.parse(strictDecoder.decode(decode(b64)));
+    parsed = JSON.parse(strictDecoder.decode(decode2(b64)));
   } catch {
     throw new ErrorClass(message2);
   }
@@ -2252,7 +3768,7 @@ async function prepareKey(entry, key, usage2) {
     if (!(secret ? normalized.kty === "oct" && typeof normalized.k == "string" : normalized.kty !== "oct" && (privateKey ? normalized.kty === "AKP" && typeof normalized.priv == "string" || typeof normalized.d == "string" : normalized.d === void 0 && normalized.priv === void 0)))
       throw new TypeError(secret ? 'JSON Web Key for symmetric algorithms must have JWK "kty" (Key Type) equal to "oct" and the JWK "k" (Key Value) present' : `JSON Web Key for this operation must be a ${privateKey ? "private" : "public"} JWK`);
     if (jwkMatchesOp(entry, normalized, usage2), normalized.kty === "oct")
-      return decode(normalized.k);
+      return decode2(normalized.k);
     if (!Object.isFrozen(key)) {
       const { key_ops } = key;
       Array.isArray(key_ops) && Object.freeze(key_ops), Object.freeze(key);
@@ -2734,7 +4250,7 @@ var ISSUER = "https://auth.openai.com";
 var RESOURCE = "https://api.openai.com/v1";
 var SCOPES = "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct";
 var CALLBACK_PATH = "/auth/callback";
-var randomValue = () => (0, import_node_crypto2.randomBytes)(32).toString("base64url");
+var randomValue = () => (0, import_node_crypto3.randomBytes)(32).toString("base64url");
 var discoveryPromise;
 var keySets = /* @__PURE__ */ new Map();
 async function discovery() {
@@ -2878,7 +4394,7 @@ async function listenForCallback(port2, state3, savedClientId, signal) {
     else complete2(value);
   };
   const script = 'history.replaceState(null, "", "/auth/complete");';
-  const scriptHash = (0, import_node_crypto2.createHash)("sha256").update(script).digest("base64");
+  const scriptHash = (0, import_node_crypto3.createHash)("sha256").update(script).digest("base64");
   const handler = (request2, response) => {
     response.setHeader("Cache-Control", "no-store");
     response.setHeader("Referrer-Policy", "no-referrer");
@@ -2896,7 +4412,7 @@ async function listenForCallback(port2, state3, savedClientId, signal) {
     }
     const returnedState = Buffer.from(url.searchParams.get("state") ?? "");
     const expectedState = Buffer.from(state3);
-    if (url.searchParams.getAll("state").length !== 1 || returnedState.length !== expectedState.length || !(0, import_node_crypto2.timingSafeEqual)(returnedState, expectedState)) {
+    if (url.searchParams.getAll("state").length !== 1 || returnedState.length !== expectedState.length || !(0, import_node_crypto3.timingSafeEqual)(returnedState, expectedState)) {
       response.writeHead(400).end("Invalid sign-in state. Return to the browser tab that started sign-in.");
       return;
     }
@@ -2968,7 +4484,7 @@ async function authorize(config2, previous, hostId, signal, options = {}) {
       state: state3,
       nonce,
       code_challenge_method: "S256",
-      code_challenge: (0, import_node_crypto2.createHash)("sha256").update(verifier).digest("base64url")
+      code_challenge: (0, import_node_crypto3.createHash)("sha256").update(verifier).digest("base64url")
     }).toString();
     if (config2.sendHostId) authorization.searchParams.set("ext_agent_host_id", hostId);
     if (!previous?.clientId) authorization.searchParams.set("agent_name_hint", config2.appName);
@@ -6964,7 +8480,7 @@ ${underline}`);
   }
   return path10;
 };
-var path2 = /* @__PURE__ */ createPathTagFunction(encodeURIPath);
+var path3 = /* @__PURE__ */ createPathTagFunction(encodeURIPath);
 
 // chatgpt-devkit/node_modules/openai/resources/chat/completions/messages.mjs
 function resolveResourceRequestOptions(options, buildOptions) {
@@ -7019,7 +8535,7 @@ var Messages = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path2`/chat/completions/${completionID}/messages`, CursorPage, resolveResourceRequestOptions(options, (options2) => ({
+    return this._client.getAPIList(path3`/chat/completions/${completionID}/messages`, CursorPage, resolveResourceRequestOptions(options, (options2) => ({
       query,
       ...options2,
       __security: { bearerAuth: true }
@@ -10990,7 +12506,7 @@ var Completions = class extends APIResource {
    * ```
    */
   retrieve(completionID, options) {
-    return this._client.get(path2`/chat/completions/${completionID}`, resolveResourceRequestOptions2(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.get(path3`/chat/completions/${completionID}`, resolveResourceRequestOptions2(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   /**
    * Modify a stored chat completion. Only Chat Completions that have been created
@@ -11006,7 +12522,7 @@ var Completions = class extends APIResource {
    * ```
    */
   update(completionID, body, options) {
-    return this._client.post(path2`/chat/completions/${completionID}`, resolveResourceRequestOptions2(options, (options2) => ({
+    return this._client.post(path3`/chat/completions/${completionID}`, resolveResourceRequestOptions2(options, (options2) => ({
       body,
       ...options2,
       __security: { bearerAuth: true }
@@ -11036,7 +12552,7 @@ var Completions = class extends APIResource {
    * ```
    */
   delete(completionID, options) {
-    return this._client.delete(path2`/chat/completions/${completionID}`, resolveResourceRequestOptions2(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.delete(path3`/chat/completions/${completionID}`, resolveResourceRequestOptions2(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   parse(body, options) {
     validateInputTools(body.tools);
@@ -11145,7 +12661,7 @@ var AdminAPIKeys = class extends APIResource {
    * ```
    */
   retrieve(keyID, options) {
-    return this._client.get(path2`/organization/admin_api_keys/${keyID}`, resolveResourceRequestOptions3(options, (options2) => ({
+    return this._client.get(path3`/organization/admin_api_keys/${keyID}`, resolveResourceRequestOptions3(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -11175,7 +12691,7 @@ var AdminAPIKeys = class extends APIResource {
    * ```
    */
   delete(keyID, options) {
-    return this._client.delete(path2`/organization/admin_api_keys/${keyID}`, resolveResourceRequestOptions3(options, (options2) => ({
+    return this._client.delete(path3`/organization/admin_api_keys/${keyID}`, resolveResourceRequestOptions3(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -11328,7 +12844,7 @@ var Certificates = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.get(path2`/organization/certificates/${certificateID}`, resolveResourceRequestOptions5(options, (options2) => ({
+    return this._client.get(path3`/organization/certificates/${certificateID}`, resolveResourceRequestOptions5(options, (options2) => ({
       query,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -11346,7 +12862,7 @@ var Certificates = class extends APIResource {
    * ```
    */
   update(certificateID, body, options) {
-    return this._client.post(path2`/organization/certificates/${certificateID}`, resolveResourceRequestOptions5(options, (options2) => ({
+    return this._client.post(path3`/organization/certificates/${certificateID}`, resolveResourceRequestOptions5(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -11379,7 +12895,7 @@ var Certificates = class extends APIResource {
    * ```
    */
   delete(certificateID, options) {
-    return this._client.delete(path2`/organization/certificates/${certificateID}`, resolveResourceRequestOptions5(options, (options2) => ({
+    return this._client.delete(path3`/organization/certificates/${certificateID}`, resolveResourceRequestOptions5(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -11553,7 +13069,7 @@ var ExternalStorage = class extends APIResource {
    * ```
    */
   retrieve(externalStorageID, options) {
-    return this._client.get(path2`/organization/external_storage/${externalStorageID}`, resolveResourceRequestOptions7(options, (options2) => ({
+    return this._client.get(path3`/organization/external_storage/${externalStorageID}`, resolveResourceRequestOptions7(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -11586,7 +13102,7 @@ var ExternalStorage = class extends APIResource {
    * ```
    */
   delete(externalStorageID, options) {
-    return this._client.delete(path2`/organization/external_storage/${externalStorageID}`, resolveResourceRequestOptions7(options, (options2) => ({
+    return this._client.delete(path3`/organization/external_storage/${externalStorageID}`, resolveResourceRequestOptions7(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -11603,7 +13119,7 @@ var ExternalStorage = class extends APIResource {
    * ```
    */
   validate(externalStorageID, options) {
-    return this._client.post(path2`/organization/external_storage/${externalStorageID}/validate`, resolveResourceRequestOptions7(options, (options2) => ({
+    return this._client.post(path3`/organization/external_storage/${externalStorageID}/validate`, resolveResourceRequestOptions7(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -11688,7 +13204,7 @@ var Invites = class extends APIResource {
    * ```
    */
   retrieve(inviteID, options) {
-    return this._client.get(path2`/organization/invites/${inviteID}`, resolveResourceRequestOptions8(options, (options2) => ({
+    return this._client.get(path3`/organization/invites/${inviteID}`, resolveResourceRequestOptions8(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -11718,7 +13234,7 @@ var Invites = class extends APIResource {
    * ```
    */
   delete(inviteID, options) {
-    return this._client.delete(path2`/organization/invites/${inviteID}`, resolveResourceRequestOptions8(options, (options2) => ({
+    return this._client.delete(path3`/organization/invites/${inviteID}`, resolveResourceRequestOptions8(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -11800,7 +13316,7 @@ var Roles = class extends APIResource {
    * ```
    */
   retrieve(roleID, options) {
-    return this._client.get(path2`/organization/roles/${roleID}`, resolveResourceRequestOptions9(options, (options2) => ({
+    return this._client.get(path3`/organization/roles/${roleID}`, resolveResourceRequestOptions9(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -11816,7 +13332,7 @@ var Roles = class extends APIResource {
    * ```
    */
   update(roleID, body, options) {
-    return this._client.post(path2`/organization/roles/${roleID}`, resolveResourceRequestOptions9(options, (options2) => ({
+    return this._client.post(path3`/organization/roles/${roleID}`, resolveResourceRequestOptions9(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -11846,7 +13362,7 @@ var Roles = class extends APIResource {
    * ```
    */
   delete(roleID, options) {
-    return this._client.delete(path2`/organization/roles/${roleID}`, resolveResourceRequestOptions9(options, (options2) => ({
+    return this._client.delete(path3`/organization/roles/${roleID}`, resolveResourceRequestOptions9(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -11935,7 +13451,7 @@ var SpendAlerts = class extends APIResource {
    * ```
    */
   retrieve(alertID, options) {
-    return this._client.get(path2`/organization/spend_alerts/${alertID}`, resolveResourceRequestOptions10(options, (options2) => ({
+    return this._client.get(path3`/organization/spend_alerts/${alertID}`, resolveResourceRequestOptions10(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -11961,7 +13477,7 @@ var SpendAlerts = class extends APIResource {
    * ```
    */
   update(alertID, body, options) {
-    return this._client.post(path2`/organization/spend_alerts/${alertID}`, resolveResourceRequestOptions10(options, (options2) => ({
+    return this._client.post(path3`/organization/spend_alerts/${alertID}`, resolveResourceRequestOptions10(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -11992,7 +13508,7 @@ var SpendAlerts = class extends APIResource {
    * ```
    */
   delete(alertID, options) {
-    return this._client.delete(path2`/organization/spend_alerts/${alertID}`, resolveResourceRequestOptions10(options, (options2) => ({
+    return this._client.delete(path3`/organization/spend_alerts/${alertID}`, resolveResourceRequestOptions10(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -12320,7 +13836,7 @@ var Roles2 = class extends APIResource {
    * ```
    */
   create(groupID, body, options) {
-    return this._client.post(path2`/organization/groups/${groupID}/roles`, resolveResourceRequestOptions13(options, (options2) => ({
+    return this._client.post(path3`/organization/groups/${groupID}/roles`, resolveResourceRequestOptions13(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -12340,7 +13856,7 @@ var Roles2 = class extends APIResource {
    */
   retrieve(roleID, params, options) {
     const { group_id } = params;
-    return this._client.get(path2`/organization/groups/${group_id}/roles/${roleID}`, resolveResourceRequestOptions13(options, (options2) => ({
+    return this._client.get(path3`/organization/groups/${group_id}/roles/${roleID}`, resolveResourceRequestOptions13(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -12352,7 +13868,7 @@ var Roles2 = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path2`/organization/groups/${groupID}/roles`, NextCursorPage, resolveResourceRequestOptions13(options, (options2) => ({
+    return this._client.getAPIList(path3`/organization/groups/${groupID}/roles`, NextCursorPage, resolveResourceRequestOptions13(options, (options2) => ({
       query,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -12372,7 +13888,7 @@ var Roles2 = class extends APIResource {
    */
   delete(roleID, params, options) {
     const { group_id } = params;
-    return this._client.delete(path2`/organization/groups/${group_id}/roles/${roleID}`, resolveResourceRequestOptions13(options, (options2) => ({
+    return this._client.delete(path3`/organization/groups/${group_id}/roles/${roleID}`, resolveResourceRequestOptions13(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -12438,7 +13954,7 @@ var Users = class extends APIResource {
    * ```
    */
   create(groupID, body, options) {
-    return this._client.post(path2`/organization/groups/${groupID}/users`, resolveResourceRequestOptions14(options, (options2) => ({
+    return this._client.post(path3`/organization/groups/${groupID}/users`, resolveResourceRequestOptions14(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -12458,7 +13974,7 @@ var Users = class extends APIResource {
    */
   retrieve(userID, params, options) {
     const { group_id } = params;
-    return this._client.get(path2`/organization/groups/${group_id}/users/${userID}`, resolveResourceRequestOptions14(options, (options2) => ({
+    return this._client.get(path3`/organization/groups/${group_id}/users/${userID}`, resolveResourceRequestOptions14(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -12470,7 +13986,7 @@ var Users = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path2`/organization/groups/${groupID}/users`, NextCursorPage, resolveResourceRequestOptions14(options, (options2) => ({
+    return this._client.getAPIList(path3`/organization/groups/${groupID}/users`, NextCursorPage, resolveResourceRequestOptions14(options, (options2) => ({
       query,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -12490,7 +14006,7 @@ var Users = class extends APIResource {
    */
   delete(userID, params, options) {
     const { group_id } = params;
-    return this._client.delete(path2`/organization/groups/${group_id}/users/${userID}`, resolveResourceRequestOptions14(options, (options2) => ({
+    return this._client.delete(path3`/organization/groups/${group_id}/users/${userID}`, resolveResourceRequestOptions14(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -12577,7 +14093,7 @@ var Groups = class extends APIResource {
    * ```
    */
   retrieve(groupID, options) {
-    return this._client.get(path2`/organization/groups/${groupID}`, resolveResourceRequestOptions15(options, (options2) => ({
+    return this._client.get(path3`/organization/groups/${groupID}`, resolveResourceRequestOptions15(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -12594,7 +14110,7 @@ var Groups = class extends APIResource {
    * ```
    */
   update(groupID, body, options) {
-    return this._client.post(path2`/organization/groups/${groupID}`, resolveResourceRequestOptions15(options, (options2) => ({
+    return this._client.post(path3`/organization/groups/${groupID}`, resolveResourceRequestOptions15(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -12624,7 +14140,7 @@ var Groups = class extends APIResource {
    * ```
    */
   delete(groupID, options) {
-    return this._client.delete(path2`/organization/groups/${groupID}`, resolveResourceRequestOptions15(options, (options2) => ({
+    return this._client.delete(path3`/organization/groups/${groupID}`, resolveResourceRequestOptions15(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -12693,7 +14209,7 @@ var APIKeys = class extends APIResource {
    */
   retrieve(apiKeyID, params, options) {
     const { project_id } = params;
-    return this._client.get(path2`/organization/projects/${project_id}/api_keys/${apiKeyID}`, resolveResourceRequestOptions16(options, (options2) => ({
+    return this._client.get(path3`/organization/projects/${project_id}/api_keys/${apiKeyID}`, resolveResourceRequestOptions16(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -12705,7 +14221,7 @@ var APIKeys = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path2`/organization/projects/${projectID}/api_keys`, ConversationCursorPage, resolveResourceRequestOptions16(options, (options2) => ({
+    return this._client.getAPIList(path3`/organization/projects/${projectID}/api_keys`, ConversationCursorPage, resolveResourceRequestOptions16(options, (options2) => ({
       query,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -12728,7 +14244,7 @@ var APIKeys = class extends APIResource {
    */
   delete(apiKeyID, params, options) {
     const { project_id } = params;
-    return this._client.delete(path2`/organization/projects/${project_id}/api_keys/${apiKeyID}`, resolveResourceRequestOptions16(options, (options2) => ({
+    return this._client.delete(path3`/organization/projects/${project_id}/api_keys/${apiKeyID}`, resolveResourceRequestOptions16(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -12788,7 +14304,7 @@ var Certificates2 = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path2`/organization/projects/${projectID}/certificates`, ConversationCursorPage, resolveResourceRequestOptions17(options, (options2) => ({
+    return this._client.getAPIList(path3`/organization/projects/${projectID}/certificates`, ConversationCursorPage, resolveResourceRequestOptions17(options, (options2) => ({
       query,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -12811,7 +14327,7 @@ var Certificates2 = class extends APIResource {
    * ```
    */
   activate(projectID, body, options) {
-    return this._client.getAPIList(path2`/organization/projects/${projectID}/certificates/activate`, Page, resolveResourceRequestOptions17(options, (options2) => ({
+    return this._client.getAPIList(path3`/organization/projects/${projectID}/certificates/activate`, Page, resolveResourceRequestOptions17(options, (options2) => ({
       body,
       method: "post",
       ...options2,
@@ -12834,7 +14350,7 @@ var Certificates2 = class extends APIResource {
    * ```
    */
   deactivate(projectID, body, options) {
-    return this._client.getAPIList(path2`/organization/projects/${projectID}/certificates/deactivate`, Page, resolveResourceRequestOptions17(options, (options2) => ({
+    return this._client.getAPIList(path3`/organization/projects/${projectID}/certificates/deactivate`, Page, resolveResourceRequestOptions17(options, (options2) => ({
       body,
       method: "post",
       ...options2,
@@ -12860,7 +14376,7 @@ var DataRetention2 = class extends APIResource {
    * ```
    */
   retrieve(projectID, options) {
-    return this._client.get(path2`/organization/projects/${projectID}/data_retention`, resolveResourceRequestOptions18(options, (options2) => ({
+    return this._client.get(path3`/organization/projects/${projectID}/data_retention`, resolveResourceRequestOptions18(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -12878,7 +14394,7 @@ var DataRetention2 = class extends APIResource {
    * ```
    */
   update(projectID, body, options) {
-    return this._client.post(path2`/organization/projects/${projectID}/data_retention`, resolveResourceRequestOptions18(options, (options2) => ({
+    return this._client.post(path3`/organization/projects/${projectID}/data_retention`, resolveResourceRequestOptions18(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -12903,7 +14419,7 @@ var HostedToolPermissions = class extends APIResource {
    * ```
    */
   retrieve(projectID, options) {
-    return this._client.get(path2`/organization/projects/${projectID}/hosted_tool_permissions`, resolveResourceRequestOptions19(options, (options2) => ({
+    return this._client.get(path3`/organization/projects/${projectID}/hosted_tool_permissions`, resolveResourceRequestOptions19(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -12920,7 +14436,7 @@ var HostedToolPermissions = class extends APIResource {
    * ```
    */
   update(projectID, body, options) {
-    return this._client.post(path2`/organization/projects/${projectID}/hosted_tool_permissions`, resolveResourceRequestOptions19(options, (options2) => ({
+    return this._client.post(path3`/organization/projects/${projectID}/hosted_tool_permissions`, resolveResourceRequestOptions19(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -12945,7 +14461,7 @@ var ModelPermissions = class extends APIResource {
    * ```
    */
   retrieve(projectID, options) {
-    return this._client.get(path2`/organization/projects/${projectID}/model_permissions`, resolveResourceRequestOptions20(options, (options2) => ({
+    return this._client.get(path3`/organization/projects/${projectID}/model_permissions`, resolveResourceRequestOptions20(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -12963,7 +14479,7 @@ var ModelPermissions = class extends APIResource {
    * ```
    */
   update(projectID, body, options) {
-    return this._client.post(path2`/organization/projects/${projectID}/model_permissions`, resolveResourceRequestOptions20(options, (options2) => ({
+    return this._client.post(path3`/organization/projects/${projectID}/model_permissions`, resolveResourceRequestOptions20(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -12981,7 +14497,7 @@ var ModelPermissions = class extends APIResource {
    * ```
    */
   delete(projectID, options) {
-    return this._client.delete(path2`/organization/projects/${projectID}/model_permissions`, resolveResourceRequestOptions20(options, (options2) => ({
+    return this._client.delete(path3`/organization/projects/${projectID}/model_permissions`, resolveResourceRequestOptions20(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -13041,7 +14557,7 @@ var RateLimits = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path2`/organization/projects/${projectID}/rate_limits`, ConversationCursorPage, resolveResourceRequestOptions21(options, (options2) => ({
+    return this._client.getAPIList(path3`/organization/projects/${projectID}/rate_limits`, ConversationCursorPage, resolveResourceRequestOptions21(options, (options2) => ({
       query,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13061,7 +14577,7 @@ var RateLimits = class extends APIResource {
    */
   updateRateLimit(rateLimitID, params, options) {
     const { project_id, ...body } = params;
-    return this._client.post(path2`/organization/projects/${project_id}/rate_limits/${rateLimitID}`, resolveResourceRequestOptions21(options, (options2) => ({
+    return this._client.post(path3`/organization/projects/${project_id}/rate_limits/${rateLimitID}`, resolveResourceRequestOptions21(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13128,7 +14644,7 @@ var Roles3 = class extends APIResource {
    * ```
    */
   create(projectID, body, options) {
-    return this._client.post(path2`/projects/${projectID}/roles`, resolveResourceRequestOptions22(options, (options2) => ({
+    return this._client.post(path3`/projects/${projectID}/roles`, resolveResourceRequestOptions22(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13148,7 +14664,7 @@ var Roles3 = class extends APIResource {
    */
   retrieve(roleID, params, options) {
     const { project_id } = params;
-    return this._client.get(path2`/projects/${project_id}/roles/${roleID}`, resolveResourceRequestOptions22(options, (options2) => ({
+    return this._client.get(path3`/projects/${project_id}/roles/${roleID}`, resolveResourceRequestOptions22(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -13167,7 +14683,7 @@ var Roles3 = class extends APIResource {
    */
   update(roleID, params, options) {
     const { project_id, ...body } = params;
-    return this._client.post(path2`/projects/${project_id}/roles/${roleID}`, resolveResourceRequestOptions22(options, (options2) => ({
+    return this._client.post(path3`/projects/${project_id}/roles/${roleID}`, resolveResourceRequestOptions22(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13180,7 +14696,7 @@ var Roles3 = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path2`/projects/${projectID}/roles`, NextCursorPage, resolveResourceRequestOptions22(options, (options2) => ({
+    return this._client.getAPIList(path3`/projects/${projectID}/roles`, NextCursorPage, resolveResourceRequestOptions22(options, (options2) => ({
       query,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13200,7 +14716,7 @@ var Roles3 = class extends APIResource {
    */
   delete(roleID, params, options) {
     const { project_id } = params;
-    return this._client.delete(path2`/projects/${project_id}/roles/${roleID}`, resolveResourceRequestOptions22(options, (options2) => ({
+    return this._client.delete(path3`/projects/${project_id}/roles/${roleID}`, resolveResourceRequestOptions22(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -13274,7 +14790,7 @@ var SpendAlerts2 = class extends APIResource {
    * ```
    */
   create(projectID, body, options) {
-    return this._client.post(path2`/organization/projects/${projectID}/spend_alerts`, resolveResourceRequestOptions23(options, (options2) => ({
+    return this._client.post(path3`/organization/projects/${projectID}/spend_alerts`, resolveResourceRequestOptions23(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13294,7 +14810,7 @@ var SpendAlerts2 = class extends APIResource {
    */
   retrieve(alertID, params, options) {
     const { project_id } = params;
-    return this._client.get(path2`/organization/projects/${project_id}/spend_alerts/${alertID}`, resolveResourceRequestOptions23(options, (options2) => ({
+    return this._client.get(path3`/organization/projects/${project_id}/spend_alerts/${alertID}`, resolveResourceRequestOptions23(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -13322,7 +14838,7 @@ var SpendAlerts2 = class extends APIResource {
    */
   update(alertID, params, options) {
     const { project_id, ...body } = params;
-    return this._client.post(path2`/organization/projects/${project_id}/spend_alerts/${alertID}`, resolveResourceRequestOptions23(options, (options2) => ({
+    return this._client.post(path3`/organization/projects/${project_id}/spend_alerts/${alertID}`, resolveResourceRequestOptions23(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13335,7 +14851,7 @@ var SpendAlerts2 = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path2`/organization/projects/${projectID}/spend_alerts`, ConversationCursorPage, resolveResourceRequestOptions23(options, (options2) => ({
+    return this._client.getAPIList(path3`/organization/projects/${projectID}/spend_alerts`, ConversationCursorPage, resolveResourceRequestOptions23(options, (options2) => ({
       query,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13355,7 +14871,7 @@ var SpendAlerts2 = class extends APIResource {
    */
   delete(alertID, params, options) {
     const { project_id } = params;
-    return this._client.delete(path2`/organization/projects/${project_id}/spend_alerts/${alertID}`, resolveResourceRequestOptions23(options, (options2) => ({
+    return this._client.delete(path3`/organization/projects/${project_id}/spend_alerts/${alertID}`, resolveResourceRequestOptions23(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -13379,7 +14895,7 @@ var SpendLimit2 = class extends APIResource {
    * ```
    */
   retrieve(projectID, options) {
-    return this._client.get(path2`/organization/projects/${projectID}/spend_limit`, resolveResourceRequestOptions24(options, (options2) => ({
+    return this._client.get(path3`/organization/projects/${projectID}/spend_limit`, resolveResourceRequestOptions24(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -13401,7 +14917,7 @@ var SpendLimit2 = class extends APIResource {
    * ```
    */
   update(projectID, body, options) {
-    return this._client.post(path2`/organization/projects/${projectID}/spend_limit`, resolveResourceRequestOptions24(options, (options2) => ({
+    return this._client.post(path3`/organization/projects/${projectID}/spend_limit`, resolveResourceRequestOptions24(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13419,7 +14935,7 @@ var SpendLimit2 = class extends APIResource {
    * ```
    */
   delete(projectID, options) {
-    return this._client.delete(path2`/organization/projects/${projectID}/spend_limit`, resolveResourceRequestOptions24(options, (options2) => ({
+    return this._client.delete(path3`/organization/projects/${projectID}/spend_limit`, resolveResourceRequestOptions24(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -13445,7 +14961,7 @@ var Roles4 = class extends APIResource {
    */
   create(groupID, params, options) {
     const { project_id, ...body } = params;
-    return this._client.post(path2`/projects/${project_id}/groups/${groupID}/roles`, resolveResourceRequestOptions25(options, (options2) => ({
+    return this._client.post(path3`/projects/${project_id}/groups/${groupID}/roles`, resolveResourceRequestOptions25(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13465,7 +14981,7 @@ var Roles4 = class extends APIResource {
    */
   retrieve(roleID, params, options) {
     const { project_id, group_id } = params;
-    return this._client.get(path2`/projects/${project_id}/groups/${group_id}/roles/${roleID}`, resolveResourceRequestOptions25(options, (options2) => ({
+    return this._client.get(path3`/projects/${project_id}/groups/${group_id}/roles/${roleID}`, resolveResourceRequestOptions25(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -13486,7 +15002,7 @@ var Roles4 = class extends APIResource {
    */
   list(groupID, params, options) {
     const { project_id, ...query } = params;
-    return this._client.getAPIList(path2`/projects/${project_id}/groups/${groupID}/roles`, NextCursorPage, resolveResourceRequestOptions25(options, (options2) => ({
+    return this._client.getAPIList(path3`/projects/${project_id}/groups/${groupID}/roles`, NextCursorPage, resolveResourceRequestOptions25(options, (options2) => ({
       query,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13506,7 +15022,7 @@ var Roles4 = class extends APIResource {
    */
   delete(roleID, params, options) {
     const { project_id, group_id } = params;
-    return this._client.delete(path2`/projects/${project_id}/groups/${group_id}/roles/${roleID}`, resolveResourceRequestOptions25(options, (options2) => ({
+    return this._client.delete(path3`/projects/${project_id}/groups/${group_id}/roles/${roleID}`, resolveResourceRequestOptions25(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -13576,7 +15092,7 @@ var Groups2 = class extends APIResource {
    * ```
    */
   create(projectID, body, options) {
-    return this._client.post(path2`/organization/projects/${projectID}/groups`, resolveResourceRequestOptions26(options, (options2) => ({
+    return this._client.post(path3`/organization/projects/${projectID}/groups`, resolveResourceRequestOptions26(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13596,7 +15112,7 @@ var Groups2 = class extends APIResource {
    */
   retrieve(groupID, params, options) {
     const { project_id, ...query } = params;
-    return this._client.get(path2`/organization/projects/${project_id}/groups/${groupID}`, resolveResourceRequestOptions26(options, (options2) => ({
+    return this._client.get(path3`/organization/projects/${project_id}/groups/${groupID}`, resolveResourceRequestOptions26(options, (options2) => ({
       query,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13609,7 +15125,7 @@ var Groups2 = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path2`/organization/projects/${projectID}/groups`, NextCursorPage, resolveResourceRequestOptions26(options, (options2) => ({
+    return this._client.getAPIList(path3`/organization/projects/${projectID}/groups`, NextCursorPage, resolveResourceRequestOptions26(options, (options2) => ({
       query,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13629,7 +15145,7 @@ var Groups2 = class extends APIResource {
    */
   delete(groupID, params, options) {
     const { project_id } = params;
-    return this._client.delete(path2`/organization/projects/${project_id}/groups/${groupID}`, resolveResourceRequestOptions26(options, (options2) => ({
+    return this._client.delete(path3`/organization/projects/${project_id}/groups/${groupID}`, resolveResourceRequestOptions26(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -13656,7 +15172,7 @@ var APIKeys2 = class extends APIResource {
    */
   create(serviceAccountID, params, options) {
     const { project_id, ...body } = params;
-    return this._client.post(path2`/organization/projects/${project_id}/service_accounts/${serviceAccountID}/api_keys`, resolveResourceRequestOptions27(options, (options2) => ({
+    return this._client.post(path3`/organization/projects/${project_id}/service_accounts/${serviceAccountID}/api_keys`, resolveResourceRequestOptions27(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13728,7 +15244,7 @@ var ServiceAccounts = class extends APIResource {
    * ```
    */
   create(projectID, body, options) {
-    return this._client.post(path2`/organization/projects/${projectID}/service_accounts`, resolveResourceRequestOptions28(options, (options2) => ({
+    return this._client.post(path3`/organization/projects/${projectID}/service_accounts`, resolveResourceRequestOptions28(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13748,7 +15264,7 @@ var ServiceAccounts = class extends APIResource {
    */
   retrieve(serviceAccountID, params, options) {
     const { project_id } = params;
-    return this._client.get(path2`/organization/projects/${project_id}/service_accounts/${serviceAccountID}`, resolveResourceRequestOptions28(options, (options2) => ({
+    return this._client.get(path3`/organization/projects/${project_id}/service_accounts/${serviceAccountID}`, resolveResourceRequestOptions28(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -13767,7 +15283,7 @@ var ServiceAccounts = class extends APIResource {
    */
   update(serviceAccountID, params, options) {
     const { project_id, ...body } = params;
-    return this._client.post(path2`/organization/projects/${project_id}/service_accounts/${serviceAccountID}`, resolveResourceRequestOptions28(options, (options2) => ({
+    return this._client.post(path3`/organization/projects/${project_id}/service_accounts/${serviceAccountID}`, resolveResourceRequestOptions28(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13780,7 +15296,7 @@ var ServiceAccounts = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path2`/organization/projects/${projectID}/service_accounts`, ConversationCursorPage, resolveResourceRequestOptions28(options, (options2) => ({
+    return this._client.getAPIList(path3`/organization/projects/${projectID}/service_accounts`, ConversationCursorPage, resolveResourceRequestOptions28(options, (options2) => ({
       query,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13803,7 +15319,7 @@ var ServiceAccounts = class extends APIResource {
    */
   delete(serviceAccountID, params, options) {
     const { project_id } = params;
-    return this._client.delete(path2`/organization/projects/${project_id}/service_accounts/${serviceAccountID}`, resolveResourceRequestOptions28(options, (options2) => ({
+    return this._client.delete(path3`/organization/projects/${project_id}/service_accounts/${serviceAccountID}`, resolveResourceRequestOptions28(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -13830,7 +15346,7 @@ var Roles5 = class extends APIResource {
    */
   create(userID, params, options) {
     const { project_id, ...body } = params;
-    return this._client.post(path2`/projects/${project_id}/users/${userID}/roles`, resolveResourceRequestOptions29(options, (options2) => ({
+    return this._client.post(path3`/projects/${project_id}/users/${userID}/roles`, resolveResourceRequestOptions29(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13850,7 +15366,7 @@ var Roles5 = class extends APIResource {
    */
   retrieve(roleID, params, options) {
     const { project_id, user_id } = params;
-    return this._client.get(path2`/projects/${project_id}/users/${user_id}/roles/${roleID}`, resolveResourceRequestOptions29(options, (options2) => ({
+    return this._client.get(path3`/projects/${project_id}/users/${user_id}/roles/${roleID}`, resolveResourceRequestOptions29(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -13871,7 +15387,7 @@ var Roles5 = class extends APIResource {
    */
   list(userID, params, options) {
     const { project_id, ...query } = params;
-    return this._client.getAPIList(path2`/projects/${project_id}/users/${userID}/roles`, NextCursorPage, resolveResourceRequestOptions29(options, (options2) => ({
+    return this._client.getAPIList(path3`/projects/${project_id}/users/${userID}/roles`, NextCursorPage, resolveResourceRequestOptions29(options, (options2) => ({
       query,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13891,7 +15407,7 @@ var Roles5 = class extends APIResource {
    */
   delete(roleID, params, options) {
     const { project_id, user_id } = params;
-    return this._client.delete(path2`/projects/${project_id}/users/${user_id}/roles/${roleID}`, resolveResourceRequestOptions29(options, (options2) => ({
+    return this._client.delete(path3`/projects/${project_id}/users/${user_id}/roles/${roleID}`, resolveResourceRequestOptions29(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -13962,7 +15478,7 @@ var Users2 = class extends APIResource {
    * ```
    */
   create(projectID, body, options) {
-    return this._client.post(path2`/organization/projects/${projectID}/users`, resolveResourceRequestOptions30(options, (options2) => ({
+    return this._client.post(path3`/organization/projects/${projectID}/users`, resolveResourceRequestOptions30(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -13982,7 +15498,7 @@ var Users2 = class extends APIResource {
    */
   retrieve(userID, params, options) {
     const { project_id } = params;
-    return this._client.get(path2`/organization/projects/${project_id}/users/${userID}`, resolveResourceRequestOptions30(options, (options2) => ({
+    return this._client.get(path3`/organization/projects/${project_id}/users/${userID}`, resolveResourceRequestOptions30(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -14001,7 +15517,7 @@ var Users2 = class extends APIResource {
    */
   update(userID, params, options) {
     const { project_id, ...body } = params;
-    return this._client.post(path2`/organization/projects/${project_id}/users/${userID}`, resolveResourceRequestOptions30(options, (options2) => ({
+    return this._client.post(path3`/organization/projects/${project_id}/users/${userID}`, resolveResourceRequestOptions30(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -14014,7 +15530,7 @@ var Users2 = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path2`/organization/projects/${projectID}/users`, ConversationCursorPage, resolveResourceRequestOptions30(options, (options2) => ({
+    return this._client.getAPIList(path3`/organization/projects/${projectID}/users`, ConversationCursorPage, resolveResourceRequestOptions30(options, (options2) => ({
       query,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -14037,7 +15553,7 @@ var Users2 = class extends APIResource {
    */
   delete(userID, params, options) {
     const { project_id } = params;
-    return this._client.delete(path2`/organization/projects/${project_id}/users/${userID}`, resolveResourceRequestOptions30(options, (options2) => ({
+    return this._client.delete(path3`/organization/projects/${project_id}/users/${userID}`, resolveResourceRequestOptions30(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -14137,7 +15653,7 @@ var Projects = class extends APIResource {
    * ```
    */
   retrieve(projectID, options) {
-    return this._client.get(path2`/organization/projects/${projectID}`, resolveResourceRequestOptions31(options, (options2) => ({
+    return this._client.get(path3`/organization/projects/${projectID}`, resolveResourceRequestOptions31(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -14154,7 +15670,7 @@ var Projects = class extends APIResource {
    * ```
    */
   update(projectID, body, options) {
-    return this._client.post(path2`/organization/projects/${projectID}`, resolveResourceRequestOptions31(options, (options2) => ({
+    return this._client.post(path3`/organization/projects/${projectID}`, resolveResourceRequestOptions31(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -14186,7 +15702,7 @@ var Projects = class extends APIResource {
    * ```
    */
   archive(projectID, options) {
-    return this._client.post(path2`/organization/projects/${projectID}/archive`, resolveResourceRequestOptions31(options, (options2) => ({
+    return this._client.post(path3`/organization/projects/${projectID}/archive`, resolveResourceRequestOptions31(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -14264,7 +15780,7 @@ var Roles6 = class extends APIResource {
    * ```
    */
   create(userID, body, options) {
-    return this._client.post(path2`/organization/users/${userID}/roles`, resolveResourceRequestOptions32(options, (options2) => ({
+    return this._client.post(path3`/organization/users/${userID}/roles`, resolveResourceRequestOptions32(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -14284,7 +15800,7 @@ var Roles6 = class extends APIResource {
    */
   retrieve(roleID, params, options) {
     const { user_id } = params;
-    return this._client.get(path2`/organization/users/${user_id}/roles/${roleID}`, resolveResourceRequestOptions32(options, (options2) => ({
+    return this._client.get(path3`/organization/users/${user_id}/roles/${roleID}`, resolveResourceRequestOptions32(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -14296,7 +15812,7 @@ var Roles6 = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path2`/organization/users/${userID}/roles`, NextCursorPage, resolveResourceRequestOptions32(options, (options2) => ({
+    return this._client.getAPIList(path3`/organization/users/${userID}/roles`, NextCursorPage, resolveResourceRequestOptions32(options, (options2) => ({
       query,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -14316,7 +15832,7 @@ var Roles6 = class extends APIResource {
    */
   delete(roleID, params, options) {
     const { user_id } = params;
-    return this._client.delete(path2`/organization/users/${user_id}/roles/${roleID}`, resolveResourceRequestOptions32(options, (options2) => ({
+    return this._client.delete(path3`/organization/users/${user_id}/roles/${roleID}`, resolveResourceRequestOptions32(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -14383,7 +15899,7 @@ var Users3 = class extends APIResource {
    * ```
    */
   retrieve(userID, options) {
-    return this._client.get(path2`/organization/users/${userID}`, resolveResourceRequestOptions33(options, (options2) => ({
+    return this._client.get(path3`/organization/users/${userID}`, resolveResourceRequestOptions33(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -14398,7 +15914,7 @@ var Users3 = class extends APIResource {
    * ```
    */
   update(userID, body, options) {
-    return this._client.post(path2`/organization/users/${userID}`, resolveResourceRequestOptions33(options, (options2) => ({
+    return this._client.post(path3`/organization/users/${userID}`, resolveResourceRequestOptions33(options, (options2) => ({
       body,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -14428,7 +15944,7 @@ var Users3 = class extends APIResource {
    * ```
    */
   delete(userID, options) {
-    return this._client.delete(path2`/organization/users/${userID}`, resolveResourceRequestOptions33(options, (options2) => ({
+    return this._client.delete(path3`/organization/users/${userID}`, resolveResourceRequestOptions33(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -14610,7 +16126,7 @@ var Batches = class extends APIResource {
    * Retrieves a batch.
    */
   retrieve(batchID, options) {
-    return this._client.get(path2`/batches/${batchID}`, resolveResourceRequestOptions37(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.get(path3`/batches/${batchID}`, resolveResourceRequestOptions37(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   list(query = {}, options) {
     const normalizeRequestOptionsForQueryOptions = normalizeRequestOptionsForQuery24(query, ["after", "limit"], options);
@@ -14631,7 +16147,7 @@ var Batches = class extends APIResource {
    * (if any) available in the output file.
    */
   cancel(batchID, options) {
-    return this._client.post(path2`/batches/${batchID}/cancel`, resolveResourceRequestOptions37(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.post(path3`/batches/${batchID}/cancel`, resolveResourceRequestOptions37(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
 };
 
@@ -14700,7 +16216,7 @@ var Assistants = class extends APIResource {
    * @deprecated
    */
   retrieve(assistantID, options) {
-    return this._client.get(path2`/assistants/${assistantID}`, resolveResourceRequestOptions38(options, (options2) => ({
+    return this._client.get(path3`/assistants/${assistantID}`, resolveResourceRequestOptions38(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -14712,7 +16228,7 @@ var Assistants = class extends APIResource {
    * @deprecated
    */
   update(assistantID, body, options) {
-    return this._client.post(path2`/assistants/${assistantID}`, resolveResourceRequestOptions38(options, (options2) => ({
+    return this._client.post(path3`/assistants/${assistantID}`, resolveResourceRequestOptions38(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
@@ -14739,7 +16255,7 @@ var Assistants = class extends APIResource {
    * @deprecated
    */
   delete(assistantID, options) {
-    return this._client.delete(path2`/assistants/${assistantID}`, resolveResourceRequestOptions38(options, (options2) => ({
+    return this._client.delete(path3`/assistants/${assistantID}`, resolveResourceRequestOptions38(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -14836,7 +16352,7 @@ var Files = class extends APIResource {
    * ```
    */
   create(environmentID, body, options) {
-    return this._client.post(path2`/agents/environments/${environmentID}/files`, resolveResourceRequestOptions39(options, (options2) => ({
+    return this._client.post(path3`/agents/environments/${environmentID}/files`, resolveResourceRequestOptions39(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
@@ -14859,7 +16375,7 @@ var Files = class extends APIResource {
    * ```
    */
   list(environmentID, query = {}, options) {
-    return this._client.getAPIList(path2`/agents/environments/${environmentID}/files`, TokenPage, resolveResourceRequestOptions39(options, (options2) => ({
+    return this._client.getAPIList(path3`/agents/environments/${environmentID}/files`, TokenPage, resolveResourceRequestOptions39(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
@@ -14947,7 +16463,7 @@ var Templates = class extends APIResource {
    * ```
    */
   retrieve(environmentTemplateID, options) {
-    return this._client.get(path2`/agents/environments/templates/${environmentTemplateID}`, resolveResourceRequestOptions40(options, (options2) => ({
+    return this._client.get(path3`/agents/environments/templates/${environmentTemplateID}`, resolveResourceRequestOptions40(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -14967,7 +16483,7 @@ var Templates = class extends APIResource {
    * ```
    */
   update(environmentTemplateID, body = {}, options) {
-    return this._client.post(path2`/agents/environments/templates/${environmentTemplateID}`, resolveResourceRequestOptions40(options, (options2) => ({
+    return this._client.post(path3`/agents/environments/templates/${environmentTemplateID}`, resolveResourceRequestOptions40(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
@@ -15002,7 +16518,7 @@ var Templates = class extends APIResource {
    * ```
    */
   delete(environmentTemplateID, options) {
-    return this._client.delete(path2`/agents/environments/templates/${environmentTemplateID}`, resolveResourceRequestOptions40(options, (options2) => ({
+    return this._client.delete(path3`/agents/environments/templates/${environmentTemplateID}`, resolveResourceRequestOptions40(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -15034,7 +16550,7 @@ var Environments = class extends APIResource {
    * ```
    */
   retrieve(environmentID, options) {
-    return this._client.get(path2`/agents/environments/${environmentID}`, resolveResourceRequestOptions41(options, (options2) => ({
+    return this._client.get(path3`/agents/environments/${environmentID}`, resolveResourceRequestOptions41(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -15397,7 +16913,7 @@ var Artifacts = class extends APIResource {
    */
   retrieve(artifactID, params, options) {
     const { session_id } = params;
-    return this._client.get(path2`/agents/sessions/${session_id}/artifacts/${artifactID}`, resolveResourceRequestOptions42(options, (options2) => ({
+    return this._client.get(path3`/agents/sessions/${session_id}/artifacts/${artifactID}`, resolveResourceRequestOptions42(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -15410,7 +16926,7 @@ var Artifacts = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path2`/agents/sessions/${sessionID}/artifacts`, CursorPage, resolveResourceRequestOptions42(options, (options2) => ({
+    return this._client.getAPIList(path3`/agents/sessions/${sessionID}/artifacts`, CursorPage, resolveResourceRequestOptions42(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
@@ -15433,7 +16949,7 @@ var Artifacts = class extends APIResource {
    */
   delete(artifactID, params, options) {
     const { session_id } = params;
-    return this._client.delete(path2`/agents/sessions/${session_id}/artifacts/${artifactID}`, resolveResourceRequestOptions42(options, (options2) => ({
+    return this._client.delete(path3`/agents/sessions/${session_id}/artifacts/${artifactID}`, resolveResourceRequestOptions42(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -15458,7 +16974,7 @@ var Artifacts = class extends APIResource {
    */
   content(artifactID, params, options) {
     const { session_id } = params;
-    return this._client.get(path2`/agents/sessions/${session_id}/artifacts/${artifactID}/content`, resolveResourceRequestOptions42(options, (options2) => ({
+    return this._client.get(path3`/agents/sessions/${session_id}/artifacts/${artifactID}/content`, resolveResourceRequestOptions42(options, (options2) => ({
       ...options2,
       headers: buildHeaders([
         { "OpenAI-Beta": "agents=v1", Accept: "application/octet-stream" },
@@ -15505,7 +17021,7 @@ var Events = class extends APIResource {
    */
   create(sessionID, params, options) {
     const { "Idempotency-Key": idempotencyKey, ...body } = params;
-    return this._client.post(path2`/agents/sessions/${sessionID}/events`, resolveResourceRequestOptions43(options, (options2) => ({
+    return this._client.post(path3`/agents/sessions/${sessionID}/events`, resolveResourceRequestOptions43(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([
@@ -15532,7 +17048,7 @@ var Events = class extends APIResource {
    * ```
    */
   stream(sessionID, options) {
-    return this._client.get(path2`/agents/sessions/${sessionID}/events`, resolveResourceRequestOptions43(options, (options2) => ({
+    return this._client.get(path3`/agents/sessions/${sessionID}/events`, resolveResourceRequestOptions43(options, (options2) => ({
       ...options2,
       headers: buildHeaders([
         { "OpenAI-Beta": "agents=v1", Accept: "text/event-stream" },
@@ -15597,7 +17113,7 @@ var Items = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path2`/agents/sessions/${sessionID}/items`, CursorPage, resolveResourceRequestOptions44(options, (options2) => ({
+    return this._client.getAPIList(path3`/agents/sessions/${sessionID}/items`, CursorPage, resolveResourceRequestOptions44(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
@@ -15668,7 +17184,7 @@ var Turns = class extends APIResource {
    */
   retrieve(turnID, params, options) {
     const { session_id } = params;
-    return this._client.get(path2`/agents/sessions/${session_id}/turns/${turnID}`, resolveResourceRequestOptions45(options, (options2) => ({
+    return this._client.get(path3`/agents/sessions/${session_id}/turns/${turnID}`, resolveResourceRequestOptions45(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -15681,7 +17197,7 @@ var Turns = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path2`/agents/sessions/${sessionID}/turns`, CursorPage, resolveResourceRequestOptions45(options, (options2) => ({
+    return this._client.getAPIList(path3`/agents/sessions/${sessionID}/turns`, CursorPage, resolveResourceRequestOptions45(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
@@ -15712,7 +17228,7 @@ var Items2 = class extends APIResource {
    */
   list(subagentID, params, options) {
     const { session_id, ...query } = params;
-    return this._client.getAPIList(path2`/agents/sessions/${session_id}/subagents/${subagentID}/items`, CursorPage, resolveResourceRequestOptions46(options, (options2) => ({
+    return this._client.getAPIList(path3`/agents/sessions/${session_id}/subagents/${subagentID}/items`, CursorPage, resolveResourceRequestOptions46(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
@@ -15743,7 +17259,7 @@ var Items3 = class extends APIResource {
    */
   list(turnID, params, options) {
     const { session_id, subagent_id, ...query } = params;
-    return this._client.getAPIList(path2`/agents/sessions/${session_id}/subagents/${subagent_id}/turns/${turnID}/items`, CursorPage, resolveResourceRequestOptions47(options, (options2) => ({
+    return this._client.getAPIList(path3`/agents/sessions/${session_id}/subagents/${subagent_id}/turns/${turnID}/items`, CursorPage, resolveResourceRequestOptions47(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
@@ -15779,7 +17295,7 @@ var Turns2 = class extends APIResource {
    */
   retrieve(turnID, params, options) {
     const { session_id, subagent_id } = params;
-    return this._client.get(path2`/agents/sessions/${session_id}/subagents/${subagent_id}/turns/${turnID}`, resolveResourceRequestOptions48(options, (options2) => ({
+    return this._client.get(path3`/agents/sessions/${session_id}/subagents/${subagent_id}/turns/${turnID}`, resolveResourceRequestOptions48(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -15802,7 +17318,7 @@ var Turns2 = class extends APIResource {
    */
   list(subagentID, params, options) {
     const { session_id, ...query } = params;
-    return this._client.getAPIList(path2`/agents/sessions/${session_id}/subagents/${subagentID}/turns`, CursorPage, resolveResourceRequestOptions48(options, (options2) => ({
+    return this._client.getAPIList(path3`/agents/sessions/${session_id}/subagents/${subagentID}/turns`, CursorPage, resolveResourceRequestOptions48(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
@@ -15878,7 +17394,7 @@ var Subagents = class extends APIResource {
    */
   retrieve(subagentID, params, options) {
     const { session_id } = params;
-    return this._client.get(path2`/agents/sessions/${session_id}/subagents/${subagentID}`, resolveResourceRequestOptions49(options, (options2) => ({
+    return this._client.get(path3`/agents/sessions/${session_id}/subagents/${subagentID}`, resolveResourceRequestOptions49(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -15891,7 +17407,7 @@ var Subagents = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path2`/agents/sessions/${sessionID}/subagents`, CursorPage, resolveResourceRequestOptions49(options, (options2) => ({
+    return this._client.getAPIList(path3`/agents/sessions/${sessionID}/subagents`, CursorPage, resolveResourceRequestOptions49(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
@@ -15980,7 +17496,7 @@ var Sessions2 = class extends APIResource {
    * ```
    */
   retrieve(sessionID, options) {
-    return this._client.get(path2`/agents/sessions/${sessionID}`, resolveResourceRequestOptions50(options, (options2) => ({
+    return this._client.get(path3`/agents/sessions/${sessionID}`, resolveResourceRequestOptions50(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -15998,7 +17514,7 @@ var Sessions2 = class extends APIResource {
    * ```
    */
   update(sessionID, body = {}, options) {
-    return this._client.post(path2`/agents/sessions/${sessionID}`, resolveResourceRequestOptions50(options, (options2) => ({
+    return this._client.post(path3`/agents/sessions/${sessionID}`, resolveResourceRequestOptions50(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
@@ -16033,7 +17549,7 @@ var Sessions2 = class extends APIResource {
    * ```
    */
   delete(sessionID, options) {
-    return this._client.delete(path2`/agents/sessions/${sessionID}`, resolveResourceRequestOptions50(options, (options2) => ({
+    return this._client.delete(path3`/agents/sessions/${sessionID}`, resolveResourceRequestOptions50(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -16114,7 +17630,7 @@ var Credentials = class extends APIResource {
    * ```
    */
   create(vaultID, body, options) {
-    return this._client.post(path2`/vaults/${vaultID}/credentials`, resolveResourceRequestOptions51(options, (options2) => ({
+    return this._client.post(path3`/vaults/${vaultID}/credentials`, resolveResourceRequestOptions51(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
@@ -16136,7 +17652,7 @@ var Credentials = class extends APIResource {
    */
   retrieve(credentialID, params, options) {
     const { vault_id } = params;
-    return this._client.get(path2`/vaults/${vault_id}/credentials/${credentialID}`, resolveResourceRequestOptions51(options, (options2) => ({
+    return this._client.get(path3`/vaults/${vault_id}/credentials/${credentialID}`, resolveResourceRequestOptions51(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -16161,7 +17677,7 @@ var Credentials = class extends APIResource {
    */
   update(credentialID, params, options) {
     const { vault_id, ...body } = params;
-    return this._client.post(path2`/vaults/${vault_id}/credentials/${credentialID}`, resolveResourceRequestOptions51(options, (options2) => ({
+    return this._client.post(path3`/vaults/${vault_id}/credentials/${credentialID}`, resolveResourceRequestOptions51(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
@@ -16175,7 +17691,7 @@ var Credentials = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path2`/vaults/${vaultID}/credentials`, CursorPage, resolveResourceRequestOptions51(options, (options2) => ({
+    return this._client.getAPIList(path3`/vaults/${vaultID}/credentials`, CursorPage, resolveResourceRequestOptions51(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
@@ -16197,7 +17713,7 @@ var Credentials = class extends APIResource {
    */
   delete(credentialID, params, options) {
     const { vault_id } = params;
-    return this._client.delete(path2`/vaults/${vault_id}/credentials/${credentialID}`, resolveResourceRequestOptions51(options, (options2) => ({
+    return this._client.delete(path3`/vaults/${vault_id}/credentials/${credentialID}`, resolveResourceRequestOptions51(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -16284,7 +17800,7 @@ var Vaults = class extends APIResource {
    * ```
    */
   retrieve(vaultID, options) {
-    return this._client.get(path2`/vaults/${vaultID}`, resolveResourceRequestOptions52(options, (options2) => ({
+    return this._client.get(path3`/vaults/${vaultID}`, resolveResourceRequestOptions52(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -16316,7 +17832,7 @@ var Vaults = class extends APIResource {
    * ```
    */
   delete(vaultID, options) {
-    return this._client.delete(path2`/vaults/${vaultID}`, resolveResourceRequestOptions52(options, (options2) => ({
+    return this._client.delete(path3`/vaults/${vaultID}`, resolveResourceRequestOptions52(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -16406,7 +17922,7 @@ var Agents = class extends APIResource {
    * ```
    */
   retrieve(agentID, options) {
-    return this._client.get(path2`/agents/${agentID}`, resolveResourceRequestOptions53(options, (options2) => ({
+    return this._client.get(path3`/agents/${agentID}`, resolveResourceRequestOptions53(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -16422,7 +17938,7 @@ var Agents = class extends APIResource {
    * ```
    */
   update(agentID, body = {}, options) {
-    return this._client.post(path2`/agents/${agentID}`, resolveResourceRequestOptions53(options, (options2) => ({
+    return this._client.post(path3`/agents/${agentID}`, resolveResourceRequestOptions53(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
@@ -16455,7 +17971,7 @@ var Agents = class extends APIResource {
    * ```
    */
   delete(agentID, options) {
-    return this._client.delete(path2`/agents/${agentID}`, resolveResourceRequestOptions53(options, (options2) => ({
+    return this._client.delete(path3`/agents/${agentID}`, resolveResourceRequestOptions53(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "agents=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -16503,7 +18019,7 @@ var Sessions3 = class extends APIResource {
    * ```
    */
   cancel(sessionID, options) {
-    return this._client.post(path2`/chatkit/sessions/${sessionID}/cancel`, resolveResourceRequestOptions54(options, (options2) => ({
+    return this._client.post(path3`/chatkit/sessions/${sessionID}/cancel`, resolveResourceRequestOptions54(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "chatkit_beta=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -16567,7 +18083,7 @@ var Threads = class extends APIResource {
    * ```
    */
   retrieve(threadID, options) {
-    return this._client.get(path2`/chatkit/threads/${threadID}`, resolveResourceRequestOptions55(options, (options2) => ({
+    return this._client.get(path3`/chatkit/threads/${threadID}`, resolveResourceRequestOptions55(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "chatkit_beta=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -16598,7 +18114,7 @@ var Threads = class extends APIResource {
    * ```
    */
   delete(threadID, options) {
-    return this._client.delete(path2`/chatkit/threads/${threadID}`, resolveResourceRequestOptions55(options, (options2) => ({
+    return this._client.delete(path3`/chatkit/threads/${threadID}`, resolveResourceRequestOptions55(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "chatkit_beta=v1" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -16611,7 +18127,7 @@ var Threads = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path2`/chatkit/threads/${threadID}/items`, ConversationCursorPage, resolveResourceRequestOptions55(options, (options2) => ({
+    return this._client.getAPIList(path3`/chatkit/threads/${threadID}/items`, ConversationCursorPage, resolveResourceRequestOptions55(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "chatkit_beta=v1" }, options2?.headers]),
@@ -16685,7 +18201,7 @@ var InputItems = class extends APIResource {
     }
     params = params;
     const { betas, ...query } = params ?? {};
-    return this._client.getAPIList(path2`/responses/${responseID}/input_items?beta=true`, CursorPage, resolveResourceRequestOptions56(options, (options2) => ({
+    return this._client.getAPIList(path3`/responses/${responseID}/input_items?beta=true`, CursorPage, resolveResourceRequestOptions56(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([
@@ -16800,7 +18316,7 @@ var Responses = class extends APIResource {
     }
     params = params;
     const { betas, ...query } = params ?? {};
-    return this._client.get(path2`/responses/${responseID}?beta=true`, resolveResourceRequestOptions58(options, (options2) => ({
+    return this._client.get(path3`/responses/${responseID}?beta=true`, resolveResourceRequestOptions58(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([
@@ -16823,7 +18339,7 @@ var Responses = class extends APIResource {
    */
   delete(responseID, params = {}, options) {
     const { betas } = params ?? {};
-    return this._client.delete(path2`/responses/${responseID}?beta=true`, resolveResourceRequestOptions58(options, (options2) => ({
+    return this._client.delete(path3`/responses/${responseID}?beta=true`, resolveResourceRequestOptions58(options, (options2) => ({
       ...options2,
       headers: buildHeaders([
         {
@@ -16849,7 +18365,7 @@ var Responses = class extends APIResource {
    */
   cancel(responseID, params = {}, options) {
     const { betas } = params ?? {};
-    return this._client.post(path2`/responses/${responseID}/cancel?beta=true`, resolveResourceRequestOptions58(options, (options2) => ({
+    return this._client.post(path3`/responses/${responseID}/cancel?beta=true`, resolveResourceRequestOptions58(options, (options2) => ({
       ...options2,
       headers: buildHeaders([
         { ...betas?.toString() != null ? { "openai-beta": betas?.toString() } : void 0 },
@@ -16942,7 +18458,7 @@ var Messages2 = class extends APIResource {
    * @deprecated The Assistants API is deprecated in favor of the Responses API
    */
   create(threadID, body, options) {
-    return this._client.post(path2`/threads/${threadID}/messages`, resolveResourceRequestOptions59(options, (options2) => ({
+    return this._client.post(path3`/threads/${threadID}/messages`, resolveResourceRequestOptions59(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
@@ -16956,7 +18472,7 @@ var Messages2 = class extends APIResource {
    */
   retrieve(messageID, params, options) {
     const { thread_id } = params;
-    return this._client.get(path2`/threads/${thread_id}/messages/${messageID}`, resolveResourceRequestOptions59(options, (options2) => ({
+    return this._client.get(path3`/threads/${thread_id}/messages/${messageID}`, resolveResourceRequestOptions59(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -16969,7 +18485,7 @@ var Messages2 = class extends APIResource {
    */
   update(messageID, params, options) {
     const { thread_id, ...body } = params;
-    return this._client.post(path2`/threads/${thread_id}/messages/${messageID}`, resolveResourceRequestOptions59(options, (options2) => ({
+    return this._client.post(path3`/threads/${thread_id}/messages/${messageID}`, resolveResourceRequestOptions59(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
@@ -16983,7 +18499,7 @@ var Messages2 = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path2`/threads/${threadID}/messages`, CursorPage, resolveResourceRequestOptions59(options, (options2) => ({
+    return this._client.getAPIList(path3`/threads/${threadID}/messages`, CursorPage, resolveResourceRequestOptions59(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
@@ -16997,7 +18513,7 @@ var Messages2 = class extends APIResource {
    */
   delete(messageID, params, options) {
     const { thread_id } = params;
-    return this._client.delete(path2`/threads/${thread_id}/messages/${messageID}`, resolveResourceRequestOptions59(options, (options2) => ({
+    return this._client.delete(path3`/threads/${thread_id}/messages/${messageID}`, resolveResourceRequestOptions59(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -17017,7 +18533,7 @@ var Steps = class extends APIResource {
    */
   retrieve(stepID, params, options) {
     const { thread_id, run_id, ...query } = params;
-    return this._client.get(path2`/threads/${thread_id}/runs/${run_id}/steps/${stepID}`, resolveResourceRequestOptions60(options, (options2) => ({
+    return this._client.get(path3`/threads/${thread_id}/runs/${run_id}/steps/${stepID}`, resolveResourceRequestOptions60(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
@@ -17031,7 +18547,7 @@ var Steps = class extends APIResource {
    */
   list(runID, params, options) {
     const { thread_id, ...query } = params;
-    return this._client.getAPIList(path2`/threads/${thread_id}/runs/${runID}/steps`, CursorPage, resolveResourceRequestOptions60(options, (options2) => ({
+    return this._client.getAPIList(path3`/threads/${thread_id}/runs/${runID}/steps`, CursorPage, resolveResourceRequestOptions60(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
@@ -18231,7 +19747,7 @@ var Runs = class extends APIResource {
   }
   create(threadID, params, options) {
     const { include, ...body } = params;
-    return this._client.post(path2`/threads/${threadID}/runs`, resolveResourceRequestOptions61(options, (options2) => ({
+    return this._client.post(path3`/threads/${threadID}/runs`, resolveResourceRequestOptions61(options, (options2) => ({
       query: { include },
       body,
       ...options2,
@@ -18248,7 +19764,7 @@ var Runs = class extends APIResource {
    */
   retrieve(runID, params, options) {
     const { thread_id } = params;
-    return this._client.get(path2`/threads/${thread_id}/runs/${runID}`, resolveResourceRequestOptions61(options, (options2) => ({
+    return this._client.get(path3`/threads/${thread_id}/runs/${runID}`, resolveResourceRequestOptions61(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -18261,7 +19777,7 @@ var Runs = class extends APIResource {
    */
   update(runID, params, options) {
     const { thread_id, ...body } = params;
-    return this._client.post(path2`/threads/${thread_id}/runs/${runID}`, resolveResourceRequestOptions61(options, (options2) => ({
+    return this._client.post(path3`/threads/${thread_id}/runs/${runID}`, resolveResourceRequestOptions61(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
@@ -18275,7 +19791,7 @@ var Runs = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path2`/threads/${threadID}/runs`, CursorPage, resolveResourceRequestOptions61(options, (options2) => ({
+    return this._client.getAPIList(path3`/threads/${threadID}/runs`, CursorPage, resolveResourceRequestOptions61(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
@@ -18289,7 +19805,7 @@ var Runs = class extends APIResource {
    */
   cancel(runID, params, options) {
     const { thread_id } = params;
-    return this._client.post(path2`/threads/${thread_id}/runs/${runID}/cancel`, resolveResourceRequestOptions61(options, (options2) => ({
+    return this._client.post(path3`/threads/${thread_id}/runs/${runID}/cancel`, resolveResourceRequestOptions61(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -18328,7 +19844,7 @@ var Runs = class extends APIResource {
   }
   submitToolOutputs(runID, params, options) {
     const { thread_id, ...body } = params;
-    return this._client.post(path2`/threads/${thread_id}/runs/${runID}/submit_tool_outputs`, resolveResourceRequestOptions61(options, (options2) => ({
+    return this._client.post(path3`/threads/${thread_id}/runs/${runID}/submit_tool_outputs`, resolveResourceRequestOptions61(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
@@ -18386,7 +19902,7 @@ var Threads2 = class extends APIResource {
    * @deprecated The Assistants API is deprecated in favor of the Responses API
    */
   retrieve(threadID, options) {
-    return this._client.get(path2`/threads/${threadID}`, resolveResourceRequestOptions62(options, (options2) => ({
+    return this._client.get(path3`/threads/${threadID}`, resolveResourceRequestOptions62(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -18398,7 +19914,7 @@ var Threads2 = class extends APIResource {
    * @deprecated The Assistants API is deprecated in favor of the Responses API
    */
   update(threadID, body, options) {
-    return this._client.post(path2`/threads/${threadID}`, resolveResourceRequestOptions62(options, (options2) => ({
+    return this._client.post(path3`/threads/${threadID}`, resolveResourceRequestOptions62(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
@@ -18411,7 +19927,7 @@ var Threads2 = class extends APIResource {
    * @deprecated The Assistants API is deprecated in favor of the Responses API
    */
   delete(threadID, options) {
-    return this._client.delete(path2`/threads/${threadID}`, resolveResourceRequestOptions62(options, (options2) => ({
+    return this._client.delete(path3`/threads/${threadID}`, resolveResourceRequestOptions62(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -18490,7 +20006,7 @@ var Content = class extends APIResource {
    */
   retrieve(fileID, params, options) {
     const { container_id } = params;
-    return this._client.get(path2`/containers/${container_id}/files/${fileID}/content`, resolveResourceRequestOptions64(options, (options2) => ({
+    return this._client.get(path3`/containers/${container_id}/files/${fileID}/content`, resolveResourceRequestOptions64(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ Accept: "application/binary" }, options2?.headers]),
       __security: { bearerAuth: true },
@@ -18556,14 +20072,14 @@ var Files2 = class extends APIResource {
    * a JSON request with a file ID.
    */
   create(containerID, body, options) {
-    return this._client.post(path2`/containers/${containerID}/files`, resolveResourceRequestOptions65(options, (options2) => maybeMultipartFormRequestOptions({ body, ...options2, __security: { bearerAuth: true } }, this._client)));
+    return this._client.post(path3`/containers/${containerID}/files`, resolveResourceRequestOptions65(options, (options2) => maybeMultipartFormRequestOptions({ body, ...options2, __security: { bearerAuth: true } }, this._client)));
   }
   /**
    * Retrieve Container File
    */
   retrieve(fileID, params, options) {
     const { container_id } = params;
-    return this._client.get(path2`/containers/${container_id}/files/${fileID}`, resolveResourceRequestOptions65(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.get(path3`/containers/${container_id}/files/${fileID}`, resolveResourceRequestOptions65(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   list(containerID, query = {}, options) {
     const normalizeRequestOptionsForQueryOptions = normalizeRequestOptionsForQuery40(query, ["after", "limit", "order"], options);
@@ -18572,7 +20088,7 @@ var Files2 = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path2`/containers/${containerID}/files`, CursorPage, resolveResourceRequestOptions65(options, (options2) => ({
+    return this._client.getAPIList(path3`/containers/${containerID}/files`, CursorPage, resolveResourceRequestOptions65(options, (options2) => ({
       query,
       ...options2,
       __security: { bearerAuth: true }
@@ -18583,7 +20099,7 @@ var Files2 = class extends APIResource {
    */
   delete(fileID, params, options) {
     const { container_id } = params;
-    return this._client.delete(path2`/containers/${container_id}/files/${fileID}`, resolveResourceRequestOptions65(options, (options2) => ({
+    return this._client.delete(path3`/containers/${container_id}/files/${fileID}`, resolveResourceRequestOptions65(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ Accept: "*/*" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -18656,7 +20172,7 @@ var Containers = class extends APIResource {
    * Retrieve Container
    */
   retrieve(containerID, options) {
-    return this._client.get(path2`/containers/${containerID}`, resolveResourceRequestOptions66(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.get(path3`/containers/${containerID}`, resolveResourceRequestOptions66(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   list(query = {}, options) {
     const normalizeRequestOptionsForQueryOptions = normalizeRequestOptionsForQuery41(query, ["after", "limit", "name", "order"], options);
@@ -18675,7 +20191,7 @@ var Containers = class extends APIResource {
    * Delete Container
    */
   delete(containerID, options) {
-    return this._client.delete(path2`/containers/${containerID}`, resolveResourceRequestOptions66(options, (options2) => ({
+    return this._client.delete(path3`/containers/${containerID}`, resolveResourceRequestOptions66(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ Accept: "*/*" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -18756,7 +20272,7 @@ var Items4 = class extends APIResource {
    */
   create(conversationID, params, options) {
     const { include, ...body } = params;
-    return this._client.post(path2`/conversations/${conversationID}/items`, resolveResourceRequestOptions68(options, (options2) => ({
+    return this._client.post(path3`/conversations/${conversationID}/items`, resolveResourceRequestOptions68(options, (options2) => ({
       query: { include },
       body,
       ...options2,
@@ -18768,7 +20284,7 @@ var Items4 = class extends APIResource {
    */
   retrieve(itemID, params, options) {
     const { conversation_id, ...query } = params;
-    return this._client.get(path2`/conversations/${conversation_id}/items/${itemID}`, resolveResourceRequestOptions68(options, (options2) => ({
+    return this._client.get(path3`/conversations/${conversation_id}/items/${itemID}`, resolveResourceRequestOptions68(options, (options2) => ({
       query,
       ...options2,
       __security: { bearerAuth: true }
@@ -18781,7 +20297,7 @@ var Items4 = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path2`/conversations/${conversationID}/items`, ConversationCursorPage, resolveResourceRequestOptions68(options, (options2) => ({
+    return this._client.getAPIList(path3`/conversations/${conversationID}/items`, ConversationCursorPage, resolveResourceRequestOptions68(options, (options2) => ({
       query,
       ...options2,
       __security: { bearerAuth: true }
@@ -18792,7 +20308,7 @@ var Items4 = class extends APIResource {
    */
   delete(itemID, params, options) {
     const { conversation_id } = params;
-    return this._client.delete(path2`/conversations/${conversation_id}/items/${itemID}`, resolveResourceRequestOptions68(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.delete(path3`/conversations/${conversation_id}/items/${itemID}`, resolveResourceRequestOptions68(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
 };
 
@@ -18819,13 +20335,13 @@ var Conversations = class extends APIResource {
    * Get a conversation
    */
   retrieve(conversationID, options) {
-    return this._client.get(path2`/conversations/${conversationID}`, resolveResourceRequestOptions69(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.get(path3`/conversations/${conversationID}`, resolveResourceRequestOptions69(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   /**
    * Update a conversation
    */
   update(conversationID, body, options) {
-    return this._client.post(path2`/conversations/${conversationID}`, resolveResourceRequestOptions69(options, (options2) => ({
+    return this._client.post(path3`/conversations/${conversationID}`, resolveResourceRequestOptions69(options, (options2) => ({
       body,
       ...options2,
       __security: { bearerAuth: true }
@@ -18835,7 +20351,7 @@ var Conversations = class extends APIResource {
    * Delete a conversation. Items in the conversation will not be deleted.
    */
   delete(conversationID, options) {
-    return this._client.delete(path2`/conversations/${conversationID}`, resolveResourceRequestOptions69(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.delete(path3`/conversations/${conversationID}`, resolveResourceRequestOptions69(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
 };
 Conversations.Items = Items4;
@@ -18897,14 +20413,14 @@ var OutputItems = class extends APIResource {
    */
   retrieve(outputItemID, params, options) {
     const { eval_id, run_id } = params;
-    return this._client.get(path2`/evals/${eval_id}/runs/${run_id}/output_items/${outputItemID}`, resolveResourceRequestOptions70(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.get(path3`/evals/${eval_id}/runs/${run_id}/output_items/${outputItemID}`, resolveResourceRequestOptions70(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   /**
    * Get a list of output items for an evaluation run.
    */
   list(runID, params, options) {
     const { eval_id, ...query } = params;
-    return this._client.getAPIList(path2`/evals/${eval_id}/runs/${runID}/output_items`, CursorPage, resolveResourceRequestOptions70(options, (options2) => ({
+    return this._client.getAPIList(path3`/evals/${eval_id}/runs/${runID}/output_items`, CursorPage, resolveResourceRequestOptions70(options, (options2) => ({
       query,
       ...options2,
       __security: { bearerAuth: true }
@@ -18968,7 +20484,7 @@ var Runs2 = class extends APIResource {
    * schema specified in the config of the evaluation.
    */
   create(evalID, body, options) {
-    return this._client.post(path2`/evals/${evalID}/runs`, resolveResourceRequestOptions71(options, (options2) => ({
+    return this._client.post(path3`/evals/${evalID}/runs`, resolveResourceRequestOptions71(options, (options2) => ({
       body,
       ...options2,
       __security: { bearerAuth: true }
@@ -18979,7 +20495,7 @@ var Runs2 = class extends APIResource {
    */
   retrieve(runID, params, options) {
     const { eval_id } = params;
-    return this._client.get(path2`/evals/${eval_id}/runs/${runID}`, resolveResourceRequestOptions71(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.get(path3`/evals/${eval_id}/runs/${runID}`, resolveResourceRequestOptions71(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   list(evalID, query = {}, options) {
     const normalizeRequestOptionsForQueryOptions = normalizeRequestOptionsForQuery43(query, ["after", "limit", "order", "status"], options);
@@ -18988,7 +20504,7 @@ var Runs2 = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path2`/evals/${evalID}/runs`, CursorPage, resolveResourceRequestOptions71(options, (options2) => ({
+    return this._client.getAPIList(path3`/evals/${evalID}/runs`, CursorPage, resolveResourceRequestOptions71(options, (options2) => ({
       query,
       ...options2,
       __security: { bearerAuth: true }
@@ -18999,14 +20515,14 @@ var Runs2 = class extends APIResource {
    */
   delete(runID, params, options) {
     const { eval_id } = params;
-    return this._client.delete(path2`/evals/${eval_id}/runs/${runID}`, resolveResourceRequestOptions71(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.delete(path3`/evals/${eval_id}/runs/${runID}`, resolveResourceRequestOptions71(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   /**
    * Cancel an ongoing evaluation run.
    */
   cancel(runID, params, options) {
     const { eval_id } = params;
-    return this._client.post(path2`/evals/${eval_id}/runs/${runID}`, resolveResourceRequestOptions71(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.post(path3`/evals/${eval_id}/runs/${runID}`, resolveResourceRequestOptions71(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
 };
 Runs2.OutputItems = OutputItems;
@@ -19080,13 +20596,13 @@ var Evals = class extends APIResource {
    * Get an evaluation by ID.
    */
   retrieve(evalID, options) {
-    return this._client.get(path2`/evals/${evalID}`, resolveResourceRequestOptions72(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.get(path3`/evals/${evalID}`, resolveResourceRequestOptions72(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   /**
    * Update certain properties of an evaluation.
    */
   update(evalID, body, options) {
-    return this._client.post(path2`/evals/${evalID}`, resolveResourceRequestOptions72(options, (options2) => ({
+    return this._client.post(path3`/evals/${evalID}`, resolveResourceRequestOptions72(options, (options2) => ({
       body,
       ...options2,
       __security: { bearerAuth: true }
@@ -19109,7 +20625,7 @@ var Evals = class extends APIResource {
    * Delete an evaluation.
    */
   delete(evalID, options) {
-    return this._client.delete(path2`/evals/${evalID}`, resolveResourceRequestOptions72(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.delete(path3`/evals/${evalID}`, resolveResourceRequestOptions72(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
 };
 Evals.Runs = Runs2;
@@ -19213,7 +20729,7 @@ var Files3 = class extends APIResource {
    * Returns information about a specific file.
    */
   retrieve(fileID, options) {
-    return this._client.get(path2`/files/${fileID}`, resolveResourceRequestOptions73(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.get(path3`/files/${fileID}`, resolveResourceRequestOptions73(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   list(query = {}, options) {
     const normalizeRequestOptionsForQueryOptions = normalizeRequestOptionsForQuery45(query, ["after", "limit", "order", "purpose"], options);
@@ -19232,13 +20748,13 @@ var Files3 = class extends APIResource {
    * Delete a file and remove it from all vector stores.
    */
   delete(fileID, options) {
-    return this._client.delete(path2`/files/${fileID}`, resolveResourceRequestOptions73(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.delete(path3`/files/${fileID}`, resolveResourceRequestOptions73(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   /**
    * Returns a response containing the contents of the specified file.
    */
   content(fileID, options) {
-    return this._client.get(path2`/files/${fileID}/content`, resolveResourceRequestOptions73(options, (options2) => ({
+    return this._client.get(path3`/files/${fileID}/content`, resolveResourceRequestOptions73(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ Accept: "application/binary" }, options2?.headers]),
       __security: { bearerAuth: true },
@@ -19386,7 +20902,7 @@ var Permissions = class extends APIResource {
    * ```
    */
   create(fineTunedModelCheckpoint, body, options) {
-    return this._client.getAPIList(path2`/fine_tuning/checkpoints/${fineTunedModelCheckpoint}/permissions`, Page, resolveResourceRequestOptions75(options, (options2) => ({
+    return this._client.getAPIList(path3`/fine_tuning/checkpoints/${fineTunedModelCheckpoint}/permissions`, Page, resolveResourceRequestOptions75(options, (options2) => ({
       body,
       method: "post",
       ...options2,
@@ -19400,7 +20916,7 @@ var Permissions = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.get(path2`/fine_tuning/checkpoints/${fineTunedModelCheckpoint}/permissions`, resolveResourceRequestOptions75(options, (options2) => ({
+    return this._client.get(path3`/fine_tuning/checkpoints/${fineTunedModelCheckpoint}/permissions`, resolveResourceRequestOptions75(options, (options2) => ({
       query,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -19413,7 +20929,7 @@ var Permissions = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path2`/fine_tuning/checkpoints/${fineTunedModelCheckpoint}/permissions`, ConversationCursorPage, resolveResourceRequestOptions75(options, (options2) => ({
+    return this._client.getAPIList(path3`/fine_tuning/checkpoints/${fineTunedModelCheckpoint}/permissions`, ConversationCursorPage, resolveResourceRequestOptions75(options, (options2) => ({
       query,
       ...options2,
       __security: { adminAPIKeyAuth: true }
@@ -19440,7 +20956,7 @@ var Permissions = class extends APIResource {
    */
   delete(permissionID, params, options) {
     const { fine_tuned_model_checkpoint } = params;
-    return this._client.delete(path2`/fine_tuning/checkpoints/${fine_tuned_model_checkpoint}/permissions/${permissionID}`, resolveResourceRequestOptions75(options, (options2) => ({
+    return this._client.delete(path3`/fine_tuning/checkpoints/${fine_tuned_model_checkpoint}/permissions/${permissionID}`, resolveResourceRequestOptions75(options, (options2) => ({
       ...options2,
       __security: { adminAPIKeyAuth: true }
     })));
@@ -19509,7 +21025,7 @@ var Checkpoints2 = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path2`/fine_tuning/jobs/${fineTuningJobID}/checkpoints`, CursorPage, resolveResourceRequestOptions76(options, (options2) => ({
+    return this._client.getAPIList(path3`/fine_tuning/jobs/${fineTuningJobID}/checkpoints`, CursorPage, resolveResourceRequestOptions76(options, (options2) => ({
       query,
       ...options2,
       __security: { bearerAuth: true }
@@ -19604,7 +21120,7 @@ var Jobs = class extends APIResource {
    * ```
    */
   retrieve(fineTuningJobID, options) {
-    return this._client.get(path2`/fine_tuning/jobs/${fineTuningJobID}`, resolveResourceRequestOptions77(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.get(path3`/fine_tuning/jobs/${fineTuningJobID}`, resolveResourceRequestOptions77(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   list(query = {}, options) {
     const normalizeRequestOptionsForQueryOptions = normalizeRequestOptionsForQuery48(query, ["after", "limit", "metadata"], options);
@@ -19630,7 +21146,7 @@ var Jobs = class extends APIResource {
    * ```
    */
   cancel(fineTuningJobID, options) {
-    return this._client.post(path2`/fine_tuning/jobs/${fineTuningJobID}/cancel`, resolveResourceRequestOptions77(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.post(path3`/fine_tuning/jobs/${fineTuningJobID}/cancel`, resolveResourceRequestOptions77(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   listEvents(fineTuningJobID, query = {}, options) {
     const normalizeRequestOptionsForQueryOptions = normalizeRequestOptionsForQuery48(query, ["after", "limit"], options);
@@ -19639,7 +21155,7 @@ var Jobs = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path2`/fine_tuning/jobs/${fineTuningJobID}/events`, CursorPage, resolveResourceRequestOptions77(options, (options2) => ({
+    return this._client.getAPIList(path3`/fine_tuning/jobs/${fineTuningJobID}/events`, CursorPage, resolveResourceRequestOptions77(options, (options2) => ({
       query,
       ...options2,
       __security: { bearerAuth: true }
@@ -19656,7 +21172,7 @@ var Jobs = class extends APIResource {
    * ```
    */
   pause(fineTuningJobID, options) {
-    return this._client.post(path2`/fine_tuning/jobs/${fineTuningJobID}/pause`, resolveResourceRequestOptions77(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.post(path3`/fine_tuning/jobs/${fineTuningJobID}/pause`, resolveResourceRequestOptions77(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   /**
    * Resume a fine-tune job.
@@ -19669,7 +21185,7 @@ var Jobs = class extends APIResource {
    * ```
    */
   resume(fineTuningJobID, options) {
-    return this._client.post(path2`/fine_tuning/jobs/${fineTuningJobID}/resume`, resolveResourceRequestOptions77(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.post(path3`/fine_tuning/jobs/${fineTuningJobID}/resume`, resolveResourceRequestOptions77(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
 };
 Jobs.Checkpoints = Checkpoints2;
@@ -19759,7 +21275,7 @@ var Sessions4 = class extends APIResource {
    * ```
    */
   accept(sessionID, body, options) {
-    return this._client.post(path2`/live/sessions/${sessionID}/accept`, resolveResourceRequestOptions79(options, (options2) => ({
+    return this._client.post(path3`/live/sessions/${sessionID}/accept`, resolveResourceRequestOptions79(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ Accept: "*/*" }, options2?.headers]),
@@ -19779,7 +21295,7 @@ var Sessions4 = class extends APIResource {
    * ```
    */
   downloadRecording(sessionID, options) {
-    return this._client.get(path2`/live/sessions/${sessionID}/content`, resolveResourceRequestOptions79(options, (options2) => ({
+    return this._client.get(path3`/live/sessions/${sessionID}/content`, resolveResourceRequestOptions79(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ Accept: "application/binary" }, options2?.headers]),
       __security: { bearerAuth: true },
@@ -19798,7 +21314,7 @@ var Sessions4 = class extends APIResource {
    * ```
    */
   fork(sessionID, body, options) {
-    return this._client.post(path2`/live/sessions/${sessionID}/fork`, resolveResourceRequestOptions79(options, (options2) => ({
+    return this._client.post(path3`/live/sessions/${sessionID}/fork`, resolveResourceRequestOptions79(options, (options2) => ({
       body,
       ...options2,
       __security: { bearerAuth: true }
@@ -19813,7 +21329,7 @@ var Sessions4 = class extends APIResource {
    * ```
    */
   hangup(sessionID, options) {
-    return this._client.post(path2`/live/sessions/${sessionID}/hangup`, resolveResourceRequestOptions79(options, (options2) => ({
+    return this._client.post(path3`/live/sessions/${sessionID}/hangup`, resolveResourceRequestOptions79(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ Accept: "*/*" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -19831,7 +21347,7 @@ var Sessions4 = class extends APIResource {
    * ```
    */
   refer(sessionID, body, options) {
-    return this._client.post(path2`/live/sessions/${sessionID}/refer`, resolveResourceRequestOptions79(options, (options2) => ({
+    return this._client.post(path3`/live/sessions/${sessionID}/refer`, resolveResourceRequestOptions79(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ Accept: "*/*" }, options2?.headers]),
@@ -19850,7 +21366,7 @@ var Sessions4 = class extends APIResource {
    * ```
    */
   reject(sessionID, body, options) {
-    return this._client.post(path2`/live/sessions/${sessionID}/reject`, resolveResourceRequestOptions79(options, (options2) => ({
+    return this._client.post(path3`/live/sessions/${sessionID}/reject`, resolveResourceRequestOptions79(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ Accept: "*/*" }, options2?.headers]),
@@ -19912,7 +21428,7 @@ var Models = class extends APIResource {
    * the owner and permissioning.
    */
   retrieve(model, options) {
-    return this._client.get(path2`/models/${model}`, resolveResourceRequestOptions81(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.get(path3`/models/${model}`, resolveResourceRequestOptions81(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   /**
    * Lists the currently available models, and provides basic information about each
@@ -19926,7 +21442,7 @@ var Models = class extends APIResource {
    * delete a model.
    */
   delete(model, options) {
-    return this._client.delete(path2`/models/${model}`, resolveResourceRequestOptions81(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.delete(path3`/models/${model}`, resolveResourceRequestOptions81(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
 };
 
@@ -20031,7 +21547,7 @@ var Calls = class extends APIResource {
    * ```
    */
   accept(callID, body, options) {
-    return this._client.post(path2`/realtime/calls/${callID}/accept`, resolveResourceRequestOptions83(options, (options2) => ({
+    return this._client.post(path3`/realtime/calls/${callID}/accept`, resolveResourceRequestOptions83(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ Accept: "*/*" }, options2?.headers]),
@@ -20047,7 +21563,7 @@ var Calls = class extends APIResource {
    * ```
    */
   hangup(callID, options) {
-    return this._client.post(path2`/realtime/calls/${callID}/hangup`, resolveResourceRequestOptions83(options, (options2) => ({
+    return this._client.post(path3`/realtime/calls/${callID}/hangup`, resolveResourceRequestOptions83(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ Accept: "*/*" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -20064,7 +21580,7 @@ var Calls = class extends APIResource {
    * ```
    */
   refer(callID, body, options) {
-    return this._client.post(path2`/realtime/calls/${callID}/refer`, resolveResourceRequestOptions83(options, (options2) => ({
+    return this._client.post(path3`/realtime/calls/${callID}/refer`, resolveResourceRequestOptions83(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ Accept: "*/*" }, options2?.headers]),
@@ -20080,7 +21596,7 @@ var Calls = class extends APIResource {
    * ```
    */
   reject(callID, body = {}, options) {
-    return this._client.post(path2`/realtime/calls/${callID}/reject`, resolveResourceRequestOptions83(options, (options2) => ({
+    return this._client.post(path3`/realtime/calls/${callID}/reject`, resolveResourceRequestOptions83(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ Accept: "*/*" }, options2?.headers]),
@@ -21568,7 +23084,7 @@ var InputItems2 = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path2`/responses/${responseID}/input_items`, CursorPage, resolveResourceRequestOptions85(options, (options2) => ({
+    return this._client.getAPIList(path3`/responses/${responseID}/input_items`, CursorPage, resolveResourceRequestOptions85(options, (options2) => ({
       query,
       ...options2,
       __security: { bearerAuth: true }
@@ -21672,7 +23188,7 @@ var Responses2 = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.get(path2`/responses/${responseID}`, resolveResourceRequestOptions87(options, (options2) => ({
+    return this._client.get(path3`/responses/${responseID}`, resolveResourceRequestOptions87(options, (options2) => ({
       query,
       ...options2,
       stream: query?.stream ?? false,
@@ -21695,7 +23211,7 @@ var Responses2 = class extends APIResource {
    * ```
    */
   delete(responseID, options) {
-    return this._client.delete(path2`/responses/${responseID}`, resolveResourceRequestOptions87(options, (options2) => ({
+    return this._client.delete(path3`/responses/${responseID}`, resolveResourceRequestOptions87(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ Accept: "*/*" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -21723,7 +23239,7 @@ var Responses2 = class extends APIResource {
    * ```
    */
   cancel(responseID, options) {
-    return this._client.post(path2`/responses/${responseID}/cancel`, resolveResourceRequestOptions87(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.post(path3`/responses/${responseID}/cancel`, resolveResourceRequestOptions87(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   /**
    * Compact a conversation. Returns a compacted response object.
@@ -21760,7 +23276,7 @@ var Alerts = class extends APIResource {
    * Get a safety alert belonging to the authenticated API project.
    */
   retrieve(id, options) {
-    return this._client.get(path2`/safety/alerts/${id}`, resolveResourceRequestOptions88(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.get(path3`/safety/alerts/${id}`, resolveResourceRequestOptions88(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
 };
 
@@ -21773,7 +23289,7 @@ var Cases = class extends APIResource {
    * Get a safety case by ID.
    */
   retrieve(id, options) {
-    return this._client.get(path2`/safety/cases/${id}`, resolveResourceRequestOptions89(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.get(path3`/safety/cases/${id}`, resolveResourceRequestOptions89(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
 };
 
@@ -21797,7 +23313,7 @@ var Content2 = class extends APIResource {
    * Download a skill zip bundle by its ID.
    */
   retrieve(skillID, options) {
-    return this._client.get(path2`/skills/${skillID}/content`, resolveResourceRequestOptions90(options, (options2) => ({
+    return this._client.get(path3`/skills/${skillID}/content`, resolveResourceRequestOptions90(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ Accept: "application/binary" }, options2?.headers]),
       __security: { bearerAuth: true },
@@ -21816,7 +23332,7 @@ var Content3 = class extends APIResource {
    */
   retrieve(version, params, options) {
     const { skill_id } = params;
-    return this._client.get(path2`/skills/${skill_id}/versions/${version}/content`, resolveResourceRequestOptions91(options, (options2) => ({
+    return this._client.get(path3`/skills/${skill_id}/versions/${version}/content`, resolveResourceRequestOptions91(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ Accept: "application/binary" }, options2?.headers]),
       __security: { bearerAuth: true },
@@ -21879,7 +23395,7 @@ var Versions = class extends APIResource {
    * Create a new immutable skill version.
    */
   create(skillID, body = {}, options) {
-    return this._client.post(path2`/skills/${skillID}/versions`, maybeMultipartFormRequestOptions({ body, ...options, __security: { bearerAuth: true } }, this._client, {
+    return this._client.post(path3`/skills/${skillID}/versions`, maybeMultipartFormRequestOptions({ body, ...options, __security: { bearerAuth: true } }, this._client, {
       stripFilenames: false
     }));
   }
@@ -21888,7 +23404,7 @@ var Versions = class extends APIResource {
    */
   retrieve(version, params, options) {
     const { skill_id } = params;
-    return this._client.get(path2`/skills/${skill_id}/versions/${version}`, resolveResourceRequestOptions92(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.get(path3`/skills/${skill_id}/versions/${version}`, resolveResourceRequestOptions92(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   list(skillID, query = {}, options) {
     const normalizeRequestOptionsForQueryOptions = normalizeRequestOptionsForQuery51(query, ["after", "limit", "order"], options);
@@ -21897,7 +23413,7 @@ var Versions = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path2`/skills/${skillID}/versions`, CursorPage, resolveResourceRequestOptions92(options, (options2) => ({
+    return this._client.getAPIList(path3`/skills/${skillID}/versions`, CursorPage, resolveResourceRequestOptions92(options, (options2) => ({
       query,
       ...options2,
       __security: { bearerAuth: true }
@@ -21908,7 +23424,7 @@ var Versions = class extends APIResource {
    */
   delete(version, params, options) {
     const { skill_id } = params;
-    return this._client.delete(path2`/skills/${skill_id}/versions/${version}`, resolveResourceRequestOptions92(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.delete(path3`/skills/${skill_id}/versions/${version}`, resolveResourceRequestOptions92(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
 };
 Versions.Content = Content3;
@@ -21976,13 +23492,13 @@ var Skills = class extends APIResource {
    * Get a skill by its ID.
    */
   retrieve(skillID, options) {
-    return this._client.get(path2`/skills/${skillID}`, resolveResourceRequestOptions93(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.get(path3`/skills/${skillID}`, resolveResourceRequestOptions93(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   /**
    * Update the default version pointer for a skill.
    */
   update(skillID, body, options) {
-    return this._client.post(path2`/skills/${skillID}`, resolveResourceRequestOptions93(options, (options2) => ({
+    return this._client.post(path3`/skills/${skillID}`, resolveResourceRequestOptions93(options, (options2) => ({
       body,
       ...options2,
       __security: { bearerAuth: true }
@@ -22005,7 +23521,7 @@ var Skills = class extends APIResource {
    * Delete a skill by its ID.
    */
   delete(skillID, options) {
-    return this._client.delete(path2`/skills/${skillID}`, resolveResourceRequestOptions93(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.delete(path3`/skills/${skillID}`, resolveResourceRequestOptions93(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
 };
 Skills.Content = Content2;
@@ -22031,7 +23547,7 @@ var Parts = class extends APIResource {
    * [complete the Upload](https://developers.openai.com/api/reference/resources/uploads/methods/complete).
    */
   create(uploadID, body, options) {
-    return this._client.post(path2`/uploads/${uploadID}/parts`, resolveResourceRequestOptions94(options, (options2) => multipartFormRequestOptions({ body, ...options2, __security: { bearerAuth: true } }, this._client)));
+    return this._client.post(path3`/uploads/${uploadID}/parts`, resolveResourceRequestOptions94(options, (options2) => multipartFormRequestOptions({ body, ...options2, __security: { bearerAuth: true } }, this._client)));
   }
 };
 
@@ -22080,7 +23596,7 @@ var Uploads = class extends APIResource {
    * Returns the Upload object with status `cancelled`.
    */
   cancel(uploadID, options) {
-    return this._client.post(path2`/uploads/${uploadID}/cancel`, resolveResourceRequestOptions95(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.post(path3`/uploads/${uploadID}/cancel`, resolveResourceRequestOptions95(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   /**
    * Completes the
@@ -22100,7 +23616,7 @@ var Uploads = class extends APIResource {
    * object.
    */
   complete(uploadID, body, options) {
-    return this._client.post(path2`/uploads/${uploadID}/complete`, resolveResourceRequestOptions95(options, (options2) => ({
+    return this._client.post(path3`/uploads/${uploadID}/complete`, resolveResourceRequestOptions95(options, (options2) => ({
       body,
       ...options2,
       __security: { bearerAuth: true }
@@ -22173,7 +23689,7 @@ var FileBatches = class extends APIResource {
    * Create a vector store file batch.
    */
   create(vectorStoreID, body, options) {
-    return this._client.post(path2`/vector_stores/${vectorStoreID}/file_batches`, resolveResourceRequestOptions96(options, (options2) => ({
+    return this._client.post(path3`/vector_stores/${vectorStoreID}/file_batches`, resolveResourceRequestOptions96(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
@@ -22185,7 +23701,7 @@ var FileBatches = class extends APIResource {
    */
   retrieve(batchID, params, options) {
     const { vector_store_id } = params;
-    return this._client.get(path2`/vector_stores/${vector_store_id}/file_batches/${batchID}`, resolveResourceRequestOptions96(options, (options2) => ({
+    return this._client.get(path3`/vector_stores/${vector_store_id}/file_batches/${batchID}`, resolveResourceRequestOptions96(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -22197,7 +23713,7 @@ var FileBatches = class extends APIResource {
    */
   cancel(batchID, params, options) {
     const { vector_store_id } = params;
-    return this._client.post(path2`/vector_stores/${vector_store_id}/file_batches/${batchID}/cancel`, resolveResourceRequestOptions96(options, (options2) => ({
+    return this._client.post(path3`/vector_stores/${vector_store_id}/file_batches/${batchID}/cancel`, resolveResourceRequestOptions96(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -22215,7 +23731,7 @@ var FileBatches = class extends APIResource {
    */
   listFiles(batchID, params, options) {
     const { vector_store_id, ...query } = params;
-    return this._client.getAPIList(path2`/vector_stores/${vector_store_id}/file_batches/${batchID}/files`, CursorPage, resolveResourceRequestOptions96(options, (options2) => ({
+    return this._client.getAPIList(path3`/vector_stores/${vector_store_id}/file_batches/${batchID}/files`, CursorPage, resolveResourceRequestOptions96(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
@@ -22293,7 +23809,7 @@ var Files4 = class extends APIResource {
    * [vector store](https://developers.openai.com/api/reference/resources/vector_stores).
    */
   create(vectorStoreID, body, options) {
-    return this._client.post(path2`/vector_stores/${vectorStoreID}/files`, resolveResourceRequestOptions97(options, (options2) => ({
+    return this._client.post(path3`/vector_stores/${vectorStoreID}/files`, resolveResourceRequestOptions97(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
@@ -22305,7 +23821,7 @@ var Files4 = class extends APIResource {
    */
   retrieve(fileID, params, options) {
     const { vector_store_id } = params;
-    return this._client.get(path2`/vector_stores/${vector_store_id}/files/${fileID}`, resolveResourceRequestOptions97(options, (options2) => ({
+    return this._client.get(path3`/vector_stores/${vector_store_id}/files/${fileID}`, resolveResourceRequestOptions97(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -22316,7 +23832,7 @@ var Files4 = class extends APIResource {
    */
   update(fileID, params, options) {
     const { vector_store_id, ...body } = params;
-    return this._client.post(path2`/vector_stores/${vector_store_id}/files/${fileID}`, resolveResourceRequestOptions97(options, (options2) => ({
+    return this._client.post(path3`/vector_stores/${vector_store_id}/files/${fileID}`, resolveResourceRequestOptions97(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
@@ -22330,7 +23846,7 @@ var Files4 = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.getAPIList(path2`/vector_stores/${vectorStoreID}/files`, CursorPage, resolveResourceRequestOptions97(options, (options2) => ({
+    return this._client.getAPIList(path3`/vector_stores/${vectorStoreID}/files`, CursorPage, resolveResourceRequestOptions97(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
@@ -22345,7 +23861,7 @@ var Files4 = class extends APIResource {
    */
   delete(fileID, params, options) {
     const { vector_store_id } = params;
-    return this._client.delete(path2`/vector_stores/${vector_store_id}/files/${fileID}`, resolveResourceRequestOptions97(options, (options2) => ({
+    return this._client.delete(path3`/vector_stores/${vector_store_id}/files/${fileID}`, resolveResourceRequestOptions97(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -22389,7 +23905,7 @@ var Files4 = class extends APIResource {
    */
   content(fileID, params, options) {
     const { vector_store_id } = params;
-    return this._client.getAPIList(path2`/vector_stores/${vector_store_id}/files/${fileID}/content`, Page, resolveResourceRequestOptions97(options, (options2) => ({
+    return this._client.getAPIList(path3`/vector_stores/${vector_store_id}/files/${fileID}/content`, Page, resolveResourceRequestOptions97(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -22463,7 +23979,7 @@ var VectorStores = class extends APIResource {
    * Retrieves a vector store.
    */
   retrieve(vectorStoreID, options) {
-    return this._client.get(path2`/vector_stores/${vectorStoreID}`, resolveResourceRequestOptions98(options, (options2) => ({
+    return this._client.get(path3`/vector_stores/${vectorStoreID}`, resolveResourceRequestOptions98(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -22473,7 +23989,7 @@ var VectorStores = class extends APIResource {
    * Modifies a vector store.
    */
   update(vectorStoreID, body, options) {
-    return this._client.post(path2`/vector_stores/${vectorStoreID}`, resolveResourceRequestOptions98(options, (options2) => ({
+    return this._client.post(path3`/vector_stores/${vectorStoreID}`, resolveResourceRequestOptions98(options, (options2) => ({
       body,
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
@@ -22498,7 +24014,7 @@ var VectorStores = class extends APIResource {
    * Delete a vector store.
    */
   delete(vectorStoreID, options) {
-    return this._client.delete(path2`/vector_stores/${vectorStoreID}`, resolveResourceRequestOptions98(options, (options2) => ({
+    return this._client.delete(path3`/vector_stores/${vectorStoreID}`, resolveResourceRequestOptions98(options, (options2) => ({
       ...options2,
       headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options2?.headers]),
       __security: { bearerAuth: true }
@@ -22509,7 +24025,7 @@ var VectorStores = class extends APIResource {
    * filter.
    */
   search(vectorStoreID, body, options) {
-    return this._client.getAPIList(path2`/vector_stores/${vectorStoreID}/search`, Page, resolveResourceRequestOptions98(options, (options2) => ({
+    return this._client.getAPIList(path3`/vector_stores/${vectorStoreID}/search`, Page, resolveResourceRequestOptions98(options, (options2) => ({
       body,
       method: "post",
       ...options2,
@@ -22581,7 +24097,7 @@ var Videos = class extends APIResource {
    * @deprecated The Sora API is scheduled to permanently shut down on September 24, 2026.
    */
   retrieve(videoID, options) {
-    return this._client.get(path2`/videos/${videoID}`, resolveResourceRequestOptions99(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.get(path3`/videos/${videoID}`, resolveResourceRequestOptions99(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   list(query = {}, options) {
     const normalizeRequestOptionsForQueryOptions = normalizeRequestOptionsForQuery55(query, ["after", "limit", "order"], options);
@@ -22602,7 +24118,7 @@ var Videos = class extends APIResource {
    * @deprecated The Sora API is scheduled to permanently shut down on September 24, 2026.
    */
   delete(videoID, options) {
-    return this._client.delete(path2`/videos/${videoID}`, resolveResourceRequestOptions99(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.delete(path3`/videos/${videoID}`, resolveResourceRequestOptions99(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   /**
    * Create a character from an uploaded video.
@@ -22619,7 +24135,7 @@ var Videos = class extends APIResource {
       query = {};
     }
     query = query;
-    return this._client.get(path2`/videos/${videoID}/content`, resolveResourceRequestOptions99(options, (options2) => ({
+    return this._client.get(path3`/videos/${videoID}/content`, resolveResourceRequestOptions99(options, (options2) => ({
       query,
       ...options2,
       headers: buildHeaders([{ Accept: "application/binary" }, options2?.headers]),
@@ -22650,7 +24166,7 @@ var Videos = class extends APIResource {
    * @deprecated The Sora API is scheduled to permanently shut down on September 24, 2026.
    */
   getCharacter(characterID, options) {
-    return this._client.get(path2`/videos/characters/${characterID}`, resolveResourceRequestOptions99(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.get(path3`/videos/characters/${characterID}`, resolveResourceRequestOptions99(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   /**
    * Create a remix of a completed video using a refreshed prompt.
@@ -22658,7 +24174,7 @@ var Videos = class extends APIResource {
    * @deprecated The Sora API is scheduled to permanently shut down on September 24, 2026.
    */
   remix(videoID, body, options) {
-    return this._client.post(path2`/videos/${videoID}/remix`, resolveResourceRequestOptions99(options, (options2) => maybeMultipartFormRequestOptions({ body, ...options2, __security: { bearerAuth: true } }, this._client)));
+    return this._client.post(path3`/videos/${videoID}/remix`, resolveResourceRequestOptions99(options, (options2) => maybeMultipartFormRequestOptions({ body, ...options2, __security: { bearerAuth: true } }, this._client)));
   }
 };
 
@@ -22863,7 +24379,7 @@ var Webhooks = class extends APIResource {
    * ```
    */
   retrieve(webhookEndpointID, options) {
-    return this._client.get(path2`/webhook_endpoints/${webhookEndpointID}`, resolveResourceRequestOptions101(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.get(path3`/webhook_endpoints/${webhookEndpointID}`, resolveResourceRequestOptions101(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   /**
    * Updates a webhook endpoint for the authenticated project.
@@ -22874,7 +24390,7 @@ var Webhooks = class extends APIResource {
    * ```
    */
   update(webhookEndpointID, body = {}, options) {
-    return this._client.post(path2`/webhook_endpoints/${webhookEndpointID}`, resolveResourceRequestOptions101(options, (options2) => ({
+    return this._client.post(path3`/webhook_endpoints/${webhookEndpointID}`, resolveResourceRequestOptions101(options, (options2) => ({
       body,
       ...options2,
       __security: { bearerAuth: true }
@@ -22904,7 +24420,7 @@ var Webhooks = class extends APIResource {
    * ```
    */
   delete(webhookEndpointID, options) {
-    return this._client.delete(path2`/webhook_endpoints/${webhookEndpointID}`, resolveResourceRequestOptions101(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
+    return this._client.delete(path3`/webhook_endpoints/${webhookEndpointID}`, resolveResourceRequestOptions101(options, (options2) => ({ ...options2, __security: { bearerAuth: true } })));
   }
   /**
    * Rotates the signing secret for a webhook endpoint in the authenticated project.
@@ -22916,7 +24432,7 @@ var Webhooks = class extends APIResource {
    * ```
    */
   rotateSecret(webhookEndpointID, body = {}, options) {
-    return this._client.post(path2`/webhook_endpoints/${webhookEndpointID}/rotate_secret`, resolveResourceRequestOptions101(options, (options2) => ({
+    return this._client.post(path3`/webhook_endpoints/${webhookEndpointID}/rotate_secret`, resolveResourceRequestOptions101(options, (options2) => ({
       body,
       ...options2,
       __security: { bearerAuth: true }
@@ -22934,7 +24450,7 @@ var Webhooks = class extends APIResource {
    * ```
    */
   test(webhookEndpointID, body, options) {
-    return this._client.post(path2`/webhook_endpoints/${webhookEndpointID}/test`, resolveResourceRequestOptions101(options, (options2) => ({
+    return this._client.post(path3`/webhook_endpoints/${webhookEndpointID}/test`, resolveResourceRequestOptions101(options, (options2) => ({
       body,
       ...options2,
       __security: { bearerAuth: true }
@@ -24489,10 +26005,10 @@ async function streamResponse(accessToken, options, signal) {
 }
 
 // chatgpt-devkit/packages/local/src/storage.ts
-var import_node_fs2 = require("node:fs");
+var import_node_fs3 = require("node:fs");
 var import_promises3 = require("node:fs/promises");
-var import_node_path2 = require("node:path");
-var import_node_crypto3 = require("node:crypto");
+var import_node_path3 = require("node:path");
+var import_node_crypto4 = require("node:crypto");
 var import_promises4 = require("node:timers/promises");
 var import_proper_lockfile = __toESM(require_proper_lockfile(), 1);
 var import_node_async_hooks = require("node:async_hooks");
@@ -24553,9 +26069,9 @@ var ConnectionStore = class {
     }
     this.directory = directory;
     this.#encryption = encryption;
-    this.#filename = (0, import_node_path2.join)(directory, "chatgpt-auth.json");
-    this.#lock = (0, import_node_path2.join)(directory, ".chatgpt-auth.lock");
-    this.#hostFilename = (0, import_node_path2.join)(directory, "chatgpt-host.json");
+    this.#filename = (0, import_node_path3.join)(directory, "chatgpt-auth.json");
+    this.#lock = (0, import_node_path3.join)(directory, ".chatgpt-auth.lock");
+    this.#hostFilename = (0, import_node_path3.join)(directory, "chatgpt-host.json");
   }
   async #prepare() {
     await (0, import_promises3.mkdir)(this.directory, { recursive: true, mode: 448 });
@@ -24628,8 +26144,8 @@ var ConnectionStore = class {
   async #readFile(filename) {
     this.#assertLocked();
     try {
-      const noFollow = process.platform === "win32" ? 0 : import_node_fs2.constants.O_NOFOLLOW;
-      const file = await (0, import_promises3.open)(filename, import_node_fs2.constants.O_RDONLY | noFollow);
+      const noFollow = process.platform === "win32" ? 0 : import_node_fs3.constants.O_NOFOLLOW;
+      const file = await (0, import_promises3.open)(filename, import_node_fs3.constants.O_RDONLY | noFollow);
       try {
         const info = await file.stat();
         if (!info.isFile() || info.size > MAX_FILE_BYTES || process.platform !== "win32" && ((info.mode & 63) !== 0 || process.getuid && info.uid !== process.getuid())) {
@@ -24667,7 +26183,7 @@ var ConnectionStore = class {
     }
     if (isObject(value) && value.version === 1) {
       const connection = validateRecord(value);
-      const id = (0, import_node_crypto3.randomUUID)();
+      const id = (0, import_node_crypto4.randomUUID)();
       const migrated2 = {
         version: 2,
         activeProfileId: id,
@@ -24698,7 +26214,7 @@ var ConnectionStore = class {
       throw error;
     }
     if (value === void 0) {
-      const id = `urn:uuid:${(0, import_node_crypto3.randomUUID)()}`;
+      const id = `urn:uuid:${(0, import_node_crypto4.randomUUID)()}`;
       await this.#writeFile(this.#hostFilename, { version: 1, id });
       return id;
     }
@@ -24726,7 +26242,7 @@ var ConnectionStore = class {
     if (Buffer.byteLength(serialized, "utf8") > MAX_FILE_BYTES) {
       throw new ChatGPTError("storage_too_large", "The encrypted credential file exceeds the supported size. Saved credentials have been preserved.");
     }
-    const temporary = (0, import_node_path2.join)(this.directory, `.chatgpt-auth.${(0, import_node_crypto3.randomUUID)()}.tmp`);
+    const temporary = (0, import_node_path3.join)(this.directory, `.chatgpt-auth.${(0, import_node_crypto4.randomUUID)()}.tmp`);
     try {
       const file = await (0, import_promises3.open)(temporary, "wx", 384);
       try {
@@ -24802,9 +26318,9 @@ function createChatGPT(config2) {
   if (!config2.appName.trim() || config2.appName.length > 120 || /[\u0000-\u001f]/.test(config2.appName)) throw new ChatGPTError("invalid_config", "Provide a short, human-readable app name.");
   if (!/^[a-z0-9][a-z0-9._-]{0,99}$/.test(config2.appId)) throw new ChatGPTError("invalid_config", "Use a stable app ID containing lowercase letters, digits, dots, underscores, or hyphens.");
   if (!Number.isInteger(config2.redirectPort) || config2.redirectPort < 0 || config2.redirectPort > 65535) throw new ChatGPTError("invalid_config", "Provide a valid loopback redirect port, or 0 to select an available port.");
-  if (config2.storageDir && !(0, import_node_path3.isAbsolute)(config2.storageDir)) throw new ChatGPTError("invalid_config", "ChatGPT storageDir must be an absolute path.");
+  if (config2.storageDir && !(0, import_node_path4.isAbsolute)(config2.storageDir)) throw new ChatGPTError("invalid_config", "ChatGPT storageDir must be an absolute path.");
   if (config2.sendHostId !== void 0 && typeof config2.sendHostId !== "boolean") throw new ChatGPTError("invalid_config", "sendHostId must be a boolean enabled only for a compatible authorization deployment.");
-  const store = new ConnectionStore(config2.storageDir ?? (0, import_node_path3.join)((0, import_node_os.homedir)(), ".config", config2.appId), config2.credentialEncryption);
+  const store = new ConnectionStore(config2.storageDir ?? (0, import_node_path4.join)((0, import_node_os.homedir)(), ".config", config2.appId), config2.credentialEncryption);
   const subscribers = /* @__PURE__ */ new Set();
   const requests = /* @__PURE__ */ new Set();
   let state3 = { status: "disconnected", sharing: false };
@@ -24914,7 +26430,7 @@ function createChatGPT(config2) {
       try {
         const prepared = await store.withLock(async () => {
           const saved2 = await store.read() ?? emptyState();
-          const id = (!options.newProfile ? options.profileId ?? saved2.activeProfileId : void 0) ?? (0, import_node_crypto4.randomUUID)();
+          const id = (!options.newProfile ? options.profileId ?? saved2.activeProfileId : void 0) ?? (0, import_node_crypto5.randomUUID)();
           const profile = saved2.profiles.find((entry) => entry.id === id);
           const pending = saved2.pendingRegistrations.find((entry) => entry.id === id);
           if (options.profileId && !profile && !pending) throw new ChatGPTError("profile_not_found", "The saved ChatGPT profile could not be found.");
@@ -25066,1501 +26582,6 @@ function createChatGPT(config2) {
       return authenticated((accessToken, signal) => streamResponse(accessToken, options, signal), options.signal);
     }
   };
-}
-
-// studio/core.mjs
-var import_node_fs3 = __toESM(require("node:fs"), 1);
-var import_node_path4 = __toESM(require("node:path"), 1);
-var import_node_crypto5 = require("node:crypto");
-var normal = (s) => String(s || "").replace(/\s+/g, " ").trim();
-var canon = (s) => normal(s).replace(/[’‘`]/g, "'").replace(/[“”]/g, '"').replace(/[‑–—]/g, "-").replace(/[*_#]/g, "").toLowerCase();
-var INTERRUPT_NOTE = "[interrupted; any partial sentence omitted]";
-var FEMALE_NAMES = /* @__PURE__ */ new Set([
-  "sharon",
-  "andrea",
-  "clara",
-  "charlotte",
-  "josephine",
-  "tracey",
-  "jane",
-  "lucy",
-  "claire",
-  "amelia",
-  "priya",
-  "samantha",
-  "jennifer",
-  "elouise",
-  "margaret",
-  "joan",
-  "megan",
-  "sian",
-  "edith",
-  "candice",
-  "evelyn",
-  "georgina",
-  "sarah",
-  "bethany",
-  "emily",
-  "hannah",
-  "jasmine",
-  "patricia",
-  "trish",
-  "emma",
-  "margery",
-  "aisha",
-  "mia",
-  "isla",
-  "naomi",
-  "gemma",
-  "faye",
-  "freya",
-  "raya",
-  "jenny",
-  "mary",
-  "susan",
-  "helen",
-  "rachel",
-  "rebecca",
-  "laura",
-  "kate",
-  "katie",
-  "chloe",
-  "sophie",
-  "olivia",
-  "jessica",
-  "amy",
-  "anna",
-  "alice",
-  "nicola",
-  "karen",
-  "julie",
-  "lisa",
-  "linda",
-  "caroline",
-  "catherine",
-  "elizabeth",
-  "victoria",
-  "louise",
-  "fiona",
-  "joanne",
-  "michelle",
-  "natalie",
-  "paula",
-  "wendy",
-  "diane",
-  "angela",
-  "deborah",
-  "sandra",
-  "sally",
-  "anne",
-  "maria",
-  "sophia",
-  "grace",
-  "zoe",
-  "maya",
-  "leila"
-]);
-var MALE_NAMES = /* @__PURE__ */ new Set([
-  "ben",
-  "benjamin",
-  "roger",
-  "james",
-  "peter",
-  "josh",
-  "joshua",
-  "mark",
-  "gareth",
-  "flavio",
-  "david",
-  "john",
-  "michael",
-  "gerald",
-  "stanley",
-  "eric",
-  "adewale",
-  "jason",
-  "mike",
-  "nathaniel",
-  "daniel",
-  "simon",
-  "jeffrey",
-  "ethan",
-  "joseph",
-  "fabio",
-  "paul",
-  "andrew",
-  "richard",
-  "thomas",
-  "tom",
-  "william",
-  "robert",
-  "george",
-  "harry",
-  "jack",
-  "oliver",
-  "charlie",
-  "henry",
-  "edward",
-  "charles",
-  "arthur",
-  "frederick",
-  "samuel",
-  "sam",
-  "matthew",
-  "matt",
-  "luke",
-  "adam",
-  "alex",
-  "christopher",
-  "chris",
-  "stephen",
-  "steven",
-  "kevin",
-  "brian",
-  "graham",
-  "alan",
-  "martin",
-  "colin",
-  "keith",
-  "ian",
-  "stuart",
-  "neil",
-  "craig",
-  "scott",
-  "liam",
-  "noah",
-  "ryan",
-  "callum",
-  "owen",
-  "mohammed",
-  "ali",
-  "tariq",
-  "raj",
-  "arjun"
-]);
-function callerInfo(brief, actor, number) {
-  const rawSummary = normal(actor.split(/^### Opening (?:Sentence|Statement)/im)[0]);
-  const summary2 = rawSummary.toLowerCase();
-  const openingHead = (actor.match(/^### Opening (?:Sentence|Statement)[^\n]*/im)?.[0] || "").toLowerCase();
-  const briefName = brief.match(/^\*{0,2}Name:\*{0,2}[ \t]*([^\n]{2,60})$/im)?.[1]?.trim() || "";
-  const briefAge = Number(brief.match(/^\*{0,2}Age:\*{0,2}[ \t]*(\d+)/im)?.[1] || 0);
-  const briefGender = (brief.match(/^\*{0,2}(?:Gender|Sex):\*{0,2}[ \t]*(female|male)\b/im)?.[1] || actor.match(/^\*{0,2}(?:Gender|Sex):\*{0,2}[ \t]*(female|male)\b/im)?.[1] || "").toLowerCase();
-  const callerClause = (summary2 + " " + openingHead).split(/\b(?:about your|calling (?:the gp )?(?:about|regarding|to discuss)|discussing your|regarding your|as the carer for|as [a-z’']+s (?:mother|mum|father|dad)|without [a-z]+ present)\b/i)[0];
-  const mName = rawSummary.match(/\b(?:father|mother|mum|dad|carer|nurse):\s*([A-Z][a-z]+(?: [A-Z][a-z]+)?)/i) || rawSummary.match(/\byou are (?:(?:mr|mrs|ms|miss|dr)\.?\s+)?([A-Z][a-z]+(?: [A-Z][a-z]+)?)(?!['’]s\b)/i) || rawSummary.match(/\bnamed ([A-Z][a-z]+(?: [A-Z][a-z]+)?)/i);
-  const fieldName = (text) => text.match(/^\*{0,2}(?:Name|Actor|Speaking with):\*{0,2}[ \t]*([^,\n(]{2,60})/im)?.[1]?.trim();
-  const speaker = brief.match(/^\*{0,2}Speaking with:\*{0,2}[ \t]*([^\n]+)/im)?.[1] || "";
-  const actorHead = actor.split(/^### Opening/im)[0];
-  const actorName = fieldName(actorHead);
-  const speakerName = fieldName("Speaking with: " + speaker);
-  const matchedName = mName?.[1]?.trim();
-  const suffix = mName && rawSummary.slice(mName.index + mName[0].length).match(/^(?:[-‑][\p{L}]+)+/u)?.[0];
-  const candidate = actorName || matchedName && matchedName + (suffix || "") || speakerName || "";
-  const callerName = candidate && /^[A-Z]/.test(candidate) && !/^(?:A|An|The|Hard|Alone|Speaking|Calling|Feeling|Worried|Anxious|Mr|Mrs|Ms|Miss|Dr|This|In|On)\b/.test(candidate) ? candidate : briefName;
-  const callerAge = Number(callerClause.match(/\b(\d{2})\s*(?:-|\u2011)?\s*year(?:-|\u2011)?old\b|\baged\s+(\d{2})\b|,\s*(\d{2}),/)?.slice(1).find(Boolean) || briefAge || 40);
-  const first = (callerName.split(/\s+/)[0] || "").replace(/[^a-z]/gi, "").toLowerCase();
-  const explicitFemale = /\b(?:woman|lady|mother|mum|female|wife|girl|mrs|ms|miss)\b/.test(callerClause) || /\bas [a-z’']+s (?:mother|mum)\b/.test(summary2) || /\((?:mum|mother|wife|daughter)\b/.test(openingHead);
-  const explicitMale = /\b(?:man|gentleman|father|dad|male|husband|boy|mr)\b/.test(callerClause) || /\bas [a-z’']+s (?:father|dad)\b|\bas the father of\b/.test(summary2) || /\((?:dad|father|husband|son)\b/.test(openingHead);
-  const actorGender = actorHead.match(/^\*{0,2}(?:Caller gender|Gender|Sex):\*{0,2}[ \t]*(female|male)\b/im)?.[1]?.toLowerCase();
-  const role = summary2.match(/\byou are (?:mrs?\.? |ms |miss |dr )?[\p{L}’'-]+(?: [\p{L}’'-]+){0,2},\s*(?:(?:aged )?\d{1,2},\s*)?(?:the |a |an |his |her )?(?:\d{1,2}[-‑ ]year[-‑ ]old )?(mother|mum|wife|sister|daughter|female|woman|father|dad|husband|brother|son|male|man)\b/u)?.[1] || speaker.toLowerCase().match(/^(?:mother|mum|father|dad)\b/)?.[0] || speaker.toLowerCase().split("(")[0].match(/^[^,]+,(?:\s*\d+,)?\s*(?:his|her|their|the|patient's|patient’s) (mother|mum|wife|sister|daughter|father|dad|husband|brother|son)\b/)?.[1];
-  const proxy = Boolean(speaker && speakerName !== briefName || callerName && briefName && callerName.toLowerCase() !== briefName.toLowerCase() && /\b(?:about your|on behalf of|as the carer|only voice|speaking alone|registrar|proxy|calling about|your (?:son|daughter|husband|wife))\b/i.test(summary2));
-  const ageGender = brief.match(/^\*{0,2}Age:\*{0,2}[^\n]{0,45}?\b(male|female)\b/im)?.[1]?.toLowerCase();
-  let gender = actorGender?.[0] || (role ? /^(?:mother|mum|wife|sister|daughter|female|woman)$/.test(role) ? "f" : "m" : null);
-  if (!gender && proxy && (FEMALE_NAMES.has(first) || MALE_NAMES.has(first))) gender = FEMALE_NAMES.has(first) ? "f" : "m";
-  if (!gender && !proxy && briefName && callerName === briefName && (speakerName === briefName || !explicitMale && !explicitFemale)) gender = briefGender[0] || ageGender?.[0];
-  if (!gender) gender = explicitFemale && !explicitMale ? "f" : explicitMale && !explicitFemale ? "m" : null;
-  if (!gender) {
-    if (briefGender === "female") gender = "f";
-    else if (briefGender === "male") gender = "m";
-    else if (FEMALE_NAMES.has(first)) gender = "f";
-    else if (MALE_NAMES.has(first)) gender = "m";
-    else if (/\b(?:pregnant|pregnancy|period|periods|endometrium|ovarian|breast|vulv|vaginal|menopause)\b/.test(summary2 + " " + brief.toLowerCase())) gender = "f";
-    else if (/\b(?:prostate|testosterone|erectile|testicle|penis)\b/.test(summary2 + " " + brief.toLowerCase())) gender = "m";
-    else gender = "f";
-  }
-  const voice = gender === "m" ? callerAge >= 50 || number % 2 === 0 ? "bm_george" : "bm_daniel" : callerAge >= 50 || number % 2 === 1 ? "bf_alice" : "bf_emma";
-  return { voice, callerName, patientName: briefName, gender };
-}
-function extractMarkdownImages(text) {
-  const out = [];
-  const seen = /* @__PURE__ */ new Set();
-  for (const m of String(text || "").matchAll(/!\[([^\]]*)\]\(([^)\s]+)\)/g)) {
-    const rawPath = m[2].trim();
-    const base = import_node_path4.default.basename(rawPath);
-    if (!base || !/^[a-zA-Z0-9._-]+\.(?:png|jpe?g|webp|gif)$/i.test(base) || seen.has(base)) continue;
-    seen.add(base);
-    out.push({ alt: (m[1] || "Clinical image").trim(), file: base });
-  }
-  return out;
-}
-function parseCaseMarkdown(source, file, number, custom = false) {
-  const normalized = String(source || "").replace(/\r/g, "");
-  const parts = normalized.split(/^## [1-5]\.\s+[^\n]+\n/gm);
-  if (!parts[1]?.trim() || !parts[2]?.trim() || !parts[3]?.trim()) throw Error("Missing station material in " + file);
-  const clean = (s) => s.replace(/\n---\s*$/, "").trim();
-  const [brief, actor, rubric] = parts.slice(1, 4).map(clean);
-  const references = clean(parts[5] || "");
-  const header = parts[0] || "";
-  const isScaPrep = /scaprep/i.test(header);
-  const isNative = /native\s+medical/i.test(header);
-  const sourcePlatform = custom ? "custom" : isScaPrep ? "scaprep" : isNative ? "native" : "scarevision";
-  const missingActor = /role player instructions are missing/i.test(actor);
-  const summary2 = normal(actor.split(/^### Opening/im)[0]).toLowerCase();
-  const headerConsult = (header.match(/>\s*\*\*Consultation:\*\*\s*([^\n]+)/i)?.[1] || "").toLowerCase();
-  const modText = isScaPrep || isNative ? headerConsult + " " + summary2 + " " + normal(brief).toLowerCase() + " " + normal(actor.slice(0, 1200)).toLowerCase() : summary2;
-  const isVideo = /\bvideo\b/.test(headerConsult) || /\b(?:video\s+(?:consult\w*|appointment|call|follow[\s-]up|link)|(?:on|over|via|by)\s+(?:a\s+)?video|requested\s+a\s+video)\b/.test(modText);
-  const isF2F = !/\b(?:telephone|phone|video)\b/.test(headerConsult) && (/\bface[\s-]to[\s-]face\b/.test(headerConsult) || /\bface[\s-]to[\s-]face\s+(?:consultation|appointment|call)\b/.test(summary2));
-  const isVideoOrF2F = isVideo || isF2F;
-  let hasRubric = false, schedule = null;
-  try {
-    schedule = markingSchedule({ file, rubric });
-    hasRubric = true;
-  } catch {
-  }
-  const explicitTel = /\b(?:telephone|phone)\b/.test(headerConsult) || /\b(?:telephone|phone)\s+(?:consultation|appointment|call)\b|\b(?:over|on)\s+the\s+phone\b/.test(modText);
-  const telephone = !missingActor && !isVideoOrF2F && (explicitTel || (isScaPrep || isNative) && hasRubric);
-  const video = !missingActor && !telephone && !isF2F && hasRubric && (isVideo || !isScaPrep && !isNative);
-  const modality = telephone ? "telephone" : video ? "video" : "other";
-  const playable = telephone || video;
-  const title = file.replace(/_/g, " ").replace(/\.md$/, "");
-  const { voice, callerName, patientName, gender } = callerInfo(brief, actor, number);
-  const briefImages = extractMarkdownImages(brief);
-  const refImages = extractMarkdownImages(references);
-  const hasImages = briefImages.length + refImages.length > 0;
-  return { file, number, title, brief, actor, rubric, references, sourcePlatform, briefImages, refImages, hasImages, telephone, video, modality, playable, voice, callerName, patientName, gender, custom, schedule };
-}
-function sanitizeCaseFilename(topic, patientName) {
-  const slug = (s, max = 60) => String(s || "").replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, max);
-  const p = slug(patientName, 40);
-  const t = slug(topic, p ? 60 : 90) || "Custom_Case";
-  const base = p && !t.toLowerCase().includes(p.toLowerCase()) ? `${t}_${p}` : t;
-  return base.slice(0, 90) + ".md";
-}
-function buildCaseMarkdown(data2) {
-  const str = (v, fb = "") => typeof v === "string" && v.trim() ? v.trim() : fb;
-  const list = (v) => Array.isArray(v) ? v.map((x) => String(x || "").trim()).filter(Boolean) : [];
-  const title = str(data2.title, "Custom SCA Case");
-  const patientName = str(data2.patientName, "Patient");
-  const age = str(String(data2.age ?? ""), "40");
-  const genderRaw = str(data2.gender, "").toLowerCase();
-  const genderWord = /^m/.test(genderRaw) ? "male" : /^f/.test(genderRaw) ? "female" : "";
-  const modRaw = str(data2.modality, "telephone").toLowerCase();
-  const modality = modRaw === "video" ? "video" : "telephone";
-  const pmh = list(data2.pmh);
-  const meds = list(data2.medications);
-  const notes = str(data2.medicalNotes, "Booked for a consultation with the GP.");
-  const rawRole = str(data2.roleSummary, "");
-  const modSentence = `This is a ${modality} consultation.`;
-  const hasMod = /\b(?:telephone|phone|video)\s+(?:consultation|appointment|call)\b/i.test(rawRole);
-  const hasGender = genderWord && new RegExp(`\\b(?:${genderWord}|man|woman|male|female|mother|father|mum|dad)\\b`, "i").test(rawRole);
-  const roleLead = hasMod ? rawRole : `${modSentence} ${rawRole || `You are ${patientName}, a ${age}-year-old${genderWord ? " " + genderWord : ""} patient.`}`.trim();
-  const roleSummary = !hasGender && genderWord ? `${roleLead} (${age}-year-old ${genderWord}.)` : roleLead;
-  const openingRaw = str(data2.openingSentence, "Hello doctor, thanks for seeing me.");
-  const opening = /^[“"]/.test(openingRaw) ? openingRaw : `\u201C${openingRaw.replace(/^["“”]+|["“”]+$/g, "")}\u201D`;
-  const openHistory = str(data2.openHistory, "Share your main symptoms naturally when asked.");
-  const historyIfAsked = str(data2.historyIfAsked, "");
-  const ideas = str(data2.ideas, "You are unsure what is causing this and want a clear explanation.");
-  const concerns = str(data2.concerns, "You are worried things will keep getting worse if nothing changes.");
-  const expectations = str(data2.expectations, "You want a practical plan and reassurance.");
-  const howToReact = str(data2.howToReact, "Respond naturally in concise British English; warm up if the doctor listens and explains clearly.");
-  const d1 = list(data2.domain1);
-  const d2 = list(data2.domain2);
-  const d3 = list(data2.domain3);
-  const pitfalls = list(data2.pitfalls);
-  const learningPoints = list(data2.learningPoints);
-  if (!d1.length || !d2.length || !d3.length) {
-    throw Error("Marking schedule needs at least one criterion in each of the 3 domains.");
-  }
-  const fmtCrit = (items) => items.map((t) => `> **[POSITIVE CRITERION]** \u2713 ${t}`).join("\n\n");
-  const lines = [
-    `# MRCGP SCA Case: ${title}`,
-    "",
-    `> **Patient:** ${patientName}, age ${age}`,
-    `> **Source Platform:** Custom Ingested Case`,
-    `> **Status:** Complete`,
-    "",
-    "---",
-    "",
-    "## 1. Candidate Instructions & Patient Medical Record",
-    "",
-    `**Name:** ${patientName}`,
-    `**Age:** ${age}`,
-    "",
-    "### Past Medical History",
-    "",
-    ...pmh.length ? pmh : ["Nil significant"],
-    "",
-    "### Medication History",
-    "",
-    ...meds.length ? meds : ["Nil regular", "NKDA"],
-    "",
-    "### Medical Notes & Reason for Consultation",
-    "",
-    notes,
-    "",
-    "---",
-    "",
-    "## 2. Role Player / Actor Instructions",
-    "",
-    "### Role Summary",
-    "",
-    roleSummary,
-    "",
-    "### Opening Sentence",
-    "",
-    opening,
-    "",
-    "### Open History",
-    "",
-    openHistory,
-    ...historyIfAsked ? ["", "History if asked", historyIfAsked] : [],
-    "",
-    "Ideas",
-    ideas,
-    "",
-    "Concerns",
-    concerns,
-    "",
-    "Expectations",
-    expectations,
-    "",
-    "How to React:",
-    howToReact,
-    "",
-    "---",
-    "",
-    "## 3. Examiner Marking Schedule",
-    "",
-    "### Domain 1: Data Gathering & Diagnosis",
-    "",
-    fmtCrit(d1),
-    "",
-    "### Domain 2: Clinical Management & Medical Complexity",
-    "",
-    fmtCrit(d2),
-    "",
-    "### Domain 3: Relating to Others",
-    "",
-    fmtCrit(d3),
-    ...pitfalls.length ? ["", "### Negative Pitfalls & Safety Alerts", "", ...pitfalls.flatMap((p) => [`> **[NEGATIVE PITFALL]** \u2717 ${p}`, ""])] : [],
-    ...learningPoints.length ? ["", "---", "", "## 4. Key Learning Points & Guidelines", "", ...learningPoints.map((p) => `- ${p}`)] : [],
-    ""
-  ];
-  return {
-    filename: sanitizeCaseFilename(title, patientName),
-    markdown: lines.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd() + "\n"
-  };
-}
-function loadBank(dir, customDir = null, review = null) {
-  const entries = [];
-  if (dir && import_node_fs3.default.existsSync(dir)) {
-    for (const file of import_node_fs3.default.readdirSync(dir).filter((n) => n.endsWith(".md")).sort()) {
-      entries.push({ dir, file, custom: false });
-    }
-  }
-  if (customDir && import_node_fs3.default.existsSync(customDir)) {
-    const existing = new Set(entries.map((e) => e.file.toLowerCase()));
-    for (const file of import_node_fs3.default.readdirSync(customDir).filter((n) => n.endsWith(".md")).sort()) {
-      if (!existing.has(file.toLowerCase())) entries.push({ dir: customDir, file, custom: true });
-    }
-  }
-  return entries.map(({ dir: folder, file, custom }, index) => {
-    const source = import_node_fs3.default.readFileSync(import_node_path4.default.join(folder, file), "utf8");
-    const revised = review && !custom ? review(source, file) : source;
-    const entry = parseCaseMarkdown(revised, file, index + 1, custom);
-    if (revised !== source) entry.clinicalUpdate = true;
-    return entry;
-  });
-}
-function newStation(bank2, history, replay, excludeFile = null, options = {}) {
-  const mode = options?.mode || "telephone";
-  const pickFile = options?.pickFile || null;
-  if (pickFile) {
-    const picked = bank2.find((c2) => c2.file === pickFile && c2.playable);
-    if (!picked) throw Error("Selected station is unavailable.");
-    return { id: (0, import_node_crypto5.randomUUID)(), file: picked.file, number: picked.number, modality: picked.modality, created: Date.now(), stage: "brief", deadline: 0, turns: [], latencies: [], turnTimings: [], report: null, pending: null };
-  }
-  const used = new Set(history.map((h) => h.file));
-  const mockSet = options?.excludeMockFiles instanceof Set ? options.excludeMockFiles : new Set(options?.excludeMockFiles || []);
-  const rawPool = mode === "remote" ? bank2.filter((c2) => c2.playable) : bank2.filter((c2) => c2.telephone);
-  const nonMockPool = !replay && mockSet.size ? rawPool.filter((c2) => !mockSet.has(c2.file)) : rawPool;
-  if (!replay && !nonMockPool.length && rawPool.length) throw Error("Only reserved mock stations are available. Change the station pool or open Timed mock.");
-  const pool = nonMockPool;
-  const unseen = pool.filter((c2) => !used.has(c2.file));
-  const baseChoices = unseen.length ? unseen : pool;
-  const filtered = excludeFile && baseChoices.length > 1 ? baseChoices.filter((c2) => c2.file !== excludeFile) : baseChoices;
-  const choices = filtered.length ? filtered : baseChoices;
-  if (!choices.length) throw Error("No stations found.");
-  const c = replay ? bank2.find((c2) => c2.file === replay && (c2.playable || c2.telephone)) : choices[(0, import_node_crypto5.randomInt)(choices.length)];
-  if (!c) throw Error("The original case is unavailable.");
-  return { id: (0, import_node_crypto5.randomUUID)(), file: c.file, number: c.number, modality: c.modality || (c.telephone ? "telephone" : "video"), created: Date.now(), stage: "brief", deadline: 0, turns: [], latencies: [], turnTimings: [], report: null, pending: null };
-}
-var patientRules = `You are the caller in a fictional UK remote (telephone or video) GP consultation. Play only the person speaking, including when someone calls about a relative or resident. Use LOCKED ACTOR for what you know, what you believe and what would change your mind. LOCKED RECORD supplies background. An actor's belief or request may be mistaken. A condition in the actor's instructions becomes relevant only when it actually happens in the conversation.`;
-function performerBrief(actor) {
-  const historyStart = actor.search(/^### Open History\s*$/im);
-  const perspectiveStart = actor.search(/^Ideas\s*$/im);
-  if (historyStart < 0 || perspectiveStart <= historyStart) return actor;
-  const perspective = actor.slice(perspectiveStart);
-  if (!/^Concerns\s*$/im.test(perspective) || !/^Expectations\s*$/im.test(perspective) || !/^How to React:?\s*$/im.test(perspective)) return actor;
-  return [
-    actor.slice(0, historyStart).trimEnd(),
-    "CALLER'S POINT OF VIEW AND CONDITIONS FOR A CHANGE OF MIND",
-    perspective.trim(),
-    "HISTORY TO DRAW ON AS THE CONVERSATION ALLOWS",
-    actor.slice(historyStart, perspectiveStart).trim()
-  ].join("\n\n");
-}
-function cleanHistoryTurn(t) {
-  const spoken = typeof t.spoken === "string" ? t.spoken : normal(String(t.text || "").replace(/\s*\[interrupted;[^\]]*\]/gi, ""));
-  return spoken;
-}
-function assessmentText(t) {
-  let text = String(formatTurnText(t) ?? "").replace(/\{\s*\}/g, " ");
-  if (t.role === "patient") text = text.replace(/\[(?:(?:mild|deep|long|soft|heavy)\s+)?sighs?(?: of tiredness)?\]/gi, " ");
-  return text.replace(/\s+/g, " ").trim() || "[unclear audio]";
-}
-function formatTurnText(t) {
-  if (t.role !== "patient") return t.text;
-  if (typeof t.spoken === "string") {
-    return (t.spoken + (t.interrupted ? " " + INTERRUPT_NOTE : "")).trim();
-  }
-  return t.text;
-}
-function fluidPatientInput(c, s, protocol2) {
-  const input = [];
-  for (const t of s.turns) {
-    if (t.role === "doctor") {
-      input.push({ role: "user", content: t.text });
-    } else {
-      const spoken = cleanHistoryTurn(t);
-      if (spoken) input.push({ role: "assistant", content: spoken });
-    }
-  }
-  const safeBrief = c.brief.split(/^### Medical Notes & Reason for Consultation\s*$/im)[0].trimEnd();
-  const modeNote = c.modality === "video" ? "MODALITY: Video consultation. If the GP asks to look at a rash, swelling or observation described in the actor brief, describe what is visible naturally." : "MODALITY: Telephone consultation.";
-  return {
-    instructions: [
-      patientRules,
-      modeNote,
-      protocol2,
-      "LOCKED RECORD\n" + safeBrief,
-      "LOCKED ACTOR\n" + performerBrief(c.actor),
-      'Respond ONLY with the exact words the caller speaks aloud in natural, unscripted British English (use contractions, everyday UK lay phrasing, and occasional organic hesitations like "Well..." or "Honestly..." where natural \u2014 never AI-assistant phrases like "Thank you for asking" or "I appreciate your concern"). React emotionally before answering when a question touches a worry or frustration. No JSON, no quotation marks around the whole reply, no stage directions, no speaker labels. Keep answers concise (1 to 3 natural sentences unless telling the opening story), stick faithfully to the actor brief (do not invent doses, symptoms, or results not in the brief), and preserve any reservations or conditions until the GP genuinely addresses them.'
-    ].join("\n"),
-    input
-  };
-}
-function cleanPatientReply(raw, c, onShadow) {
-  let text = String(raw || "").trim();
-  if (text.startsWith("{") || /^```(?:json)?\s*\{/i.test(text)) {
-    try {
-      const obj = decode2(text);
-      if (typeof obj?.reply === "string") text = obj.reply;
-    } catch {
-    }
-  }
-  let reply = normal(text);
-  if (reply.startsWith('"') && reply.endsWith('"') || reply.startsWith("\u201C") && reply.endsWith("\u201D")) {
-    reply = reply.slice(1, -1).trim();
-  }
-  const invalidStyle = !reply || reply.length > 1200 || /(?:as an ai|examiner marking|candidate should|role player instructions|^\s*(?:doctor|examiner|patient):|^(?:you(?:'|’)re absolutely right|that(?:'|’)s an excellent question|great question[!.]|certainly[,!]))/i.test(reply);
-  if (invalidStyle) throw evidenceError("reply-format", null);
-  if (c && onShadow) {
-    const safeBrief = String(c.brief || "").split(/^### Medical Notes & Reason for Consultation\s*$/im)[0];
-    const checkSource = [safeBrief, c.actor].filter(Boolean);
-    const hard = contradictsExcerpts(reply, checkSource);
-    if (hard) onShadow(hard);
-    else {
-      const soft = shadowContradiction(reply, safeBrief);
-      if (soft) onShadow(soft);
-    }
-  }
-  return reply;
-}
-function directOpening(c, s) {
-  if (s.turns.length !== 1) return null;
-  const question = canon(s.turns[0].text).replace(/[.,?!]/g, "").trim();
-  if (!/^(?:(?:hello|hi|good morning|good afternoon) )?(?:what brings you (?:in|here)|how (?:can|may) i help(?: you)?|what can i do for you|can you tell me what's been happening)(?: today)?$/.test(question)) return null;
-  const line = normal(c.actor.split(/^### Opening (?:Sentence|Statement)[^\n]*\n/im)[1]?.split(/^### /m)[0] || "").replace(/^[“"]|[”"]$/g, "");
-  if (!line || line.length > 600 || /[\[\]#*]/.test(line) || /^(?:you\b|the patient\b|start by\b|begin by\b|tell the\b|say\b)/i.test(line) || !/^(?:i\b|i['’]|we\b|we['’]|it\b|it['’]|the\b|this\b|that\b|they\b|they['’]|can\b|could\b|look\b|hello\b|hi\b|good (?:morning|afternoon|evening)\b|sorry\b|dear\b|a quick\b|thanks?\b|thank you\b|doctor\b|my\b|please\b|yeah\b|yes\b|well\b|oh\b)/i.test(line)) return null;
-  return line;
-}
-function decode2(raw) {
-  const trimmed = String(raw || "").trim().replace(/^```(?:json)?\s*|\s*```$/gi, "");
-  try {
-    return JSON.parse(trimmed);
-  } catch {
-    const start2 = trimmed.indexOf("{"), end = trimmed.lastIndexOf("}");
-    if (start2 >= 0 && end > start2) return JSON.parse(trimmed.slice(start2, end + 1));
-    throw Error("The response was not valid JSON.");
-  }
-}
-var NUM_WORDS = { a: 1, an: 1, one: 1, two: 2, couple: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fortnight: 14, fifteen: 15, twenty: 20, thirty: 30, half: 0.5 };
-var UNIT_DAYS = { minute: 1 / 1440, min: 1 / 1440, hour: 1 / 24, hr: 1 / 24, day: 1, week: 7, wk: 7, month: 30, mth: 30, year: 365, yr: 365 };
-var BODY_SITES = ["heel", "foot", "ankle", "knee", "hip", "leg", "calf", "thigh", "arm", "shoulder", "elbow", "wrist", "hand", "finger", "ear", "eye", "breast", "side", "chest", "loin", "flank", "groin", "jaw", "cheek", "temple", "lung", "kidney"];
-function extractOnsetDurations(text) {
-  const c = canon(text).replace(/\b(?:once|twice|three times|four times|\d+\s*times)\s+(?:a|per|each|every)\s+(?:day|week|month|hour)\b/g, " ").replace(/\b(?:every|each|per)\s+(?:morning|evening|night|day|week|month|hour)\b/g, " ").replace(/\b(?:for\s+(?:about\s+)?(?:a|an|\d+|one|two|three|four|five|half\s+an?)\s+(?:minutes?|mins?|hours?|hrs?))\s+(?:every|each|at\s+a\s+time|in\s+the\s+morning)\b/g, " ");
-  const ranges = [];
-  const durToken = "(\\d+(?:\\.\\d+)?|a|an|one|two|couple(?:\\s+of)?|three|four|five|six|seven|eight|nine|ten|eleven|twelve|few|several|half(?:\\s+a)?)\\s*(?:(?:to|or|-)\\s*(\\d+(?:\\.\\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|twelve)\\s*)?(days?|weeks?|wks?|months?|mths?|years?|yrs?)";
-  const onsetRe = new RegExp(`(?:\\b(?:for|past|last|over|since|about|around)\\s+(?:the\\s+(?:past|last)\\s+)?${durToken}\\b|\\b${durToken}\\s+ago\\b)`, "g");
-  for (const m of c.matchAll(onsetRe)) {
-    const raw1 = (m[1] || m[4] || "").replace(/\s+(?:of|a)$/, "");
-    const raw2 = m[2] || m[5] || "";
-    const unit = (m[3] || m[6] || "").replace(/s$/, "");
-    const mult = UNIT_DAYS[unit];
-    if (!mult || !raw1) continue;
-    let lo, hi;
-    if (raw1 === "few" || raw1 === "several") {
-      lo = 2 * mult;
-      hi = 6 * mult;
-    } else {
-      const n1 = Number.isFinite(Number(raw1)) ? Number(raw1) : NUM_WORDS[raw1] ?? 1;
-      const n2 = raw2 ? Number.isFinite(Number(raw2)) ? Number(raw2) : NUM_WORDS[raw2] ?? n1 : n1;
-      lo = Math.min(n1, n2) * mult;
-      hi = Math.max(n1, n2) * mult;
-    }
-    ranges.push([lo, hi]);
-  }
-  if (/\b(?:started|began|came on|appeared|developed)\s+(?:just\s+)?(?:today|this morning|this afternoon|tonight|just now)\b/.test(c)) ranges.push([0, 0.5]);
-  if (/\b(?:started|began|came on|appeared|developed)\s+(?:yesterday|last night)\b/.test(c)) ranges.push([0.5, 1.5]);
-  return ranges;
-}
-var DOSE_UNIT_TO_MG = {
-  g: 1e3,
-  gm: 1e3,
-  gms: 1e3,
-  gram: 1e3,
-  grams: 1e3,
-  mg: 1,
-  mgs: 1,
-  milligram: 1,
-  milligrams: 1,
-  mcg: 1e-3,
-  mcgs: 1e-3,
-  ug: 1e-3,
-  "\xB5g": 1e-3,
-  "\u03BCg": 1e-3,
-  microgram: 1e-3,
-  micrograms: 1e-3
-};
-var DOSE_NON_DRUG = /* @__PURE__ */ new Set([
-  "take",
-  "taking",
-  "took",
-  "taken",
-  "about",
-  "around",
-  "dose",
-  "doses",
-  "over",
-  "with",
-  "from",
-  "only",
-  "just",
-  "each",
-  "every",
-  "some",
-  "daily",
-  "once",
-  "twice",
-  "three",
-  "four",
-  "times",
-  "tablet",
-  "tablets",
-  "capsule",
-  "capsules",
-  "pill",
-  "pills",
-  "when",
-  "before",
-  "after",
-  "morning",
-  "evening",
-  "night",
-  "bedtime",
-  "been",
-  "have",
-  "had",
-  "started",
-  "start",
-  "prescribed",
-  "doctor",
-  "day",
-  "days",
-  "week",
-  "weeks",
-  "month",
-  "months",
-  "year",
-  "years",
-  "that",
-  "this",
-  "they",
-  "them",
-  "there",
-  "here",
-  "still",
-  "very",
-  "much",
-  "more",
-  "less",
-  "than",
-  "then",
-  "really",
-  "think",
-  "guess",
-  "probably",
-  "maybe",
-  "around",
-  "roughly",
-  "exact",
-  "same",
-  "other",
-  "another",
-  "also",
-  "still",
-  "strength"
-]);
-var DOSE_RE_SOURCE = "(\\d+(?:\\.\\d+)?)\\s*(milligrams?|micrograms?|grams?|mcgs?|mgs?|ug|\xB5g|\u03BCg|gms?|g)\\b";
-function extractDoseMentions(text) {
-  const c = canon(text);
-  const out = [];
-  const re = new RegExp(`\\b${DOSE_RE_SOURCE}`, "gi");
-  for (const m of c.matchAll(re)) {
-    const unit = m[2].toLowerCase();
-    const mult = DOSE_UNIT_TO_MG[unit];
-    if (!mult) continue;
-    out.push({ mg: Number(m[1]) * mult, index: m.index, end: m.index + m[0].length });
-  }
-  return out;
-}
-function extractNamedDoses(text) {
-  const c = canon(text);
-  const pairs = [];
-  const seen = /* @__PURE__ */ new Set();
-  const add = (rawDrug, mg) => {
-    const drug = rawDrug.trim().replace(/\s+/g, " ");
-    if (!drug) return;
-    const parts = drug.split(" ");
-    if (parts.some((p) => DOSE_NON_DRUG.has(p))) return;
-    if (drug.length < 4 && !/^b12$/i.test(drug)) return;
-    const key = drug + "|" + mg;
-    if (!seen.has(key)) {
-      seen.add(key);
-      pairs.push({ drug, mg });
-    }
-  };
-  const drugPattern = "(?:folic\\s+acid|ferrous\\s+(?:fumarate|sulfate|sulphate)|sodium\\s+valproate|vitamin\\s+[a-z0-9]+|co-[a-z]{4,}|[a-z]{4,}(?:\\s+acid)?)";
-  const filler = "(?:(?:,|at|a|the|of|dose|is|was|tablets?|capsules?|pills?|strength|around|about)\\s+){0,3}";
-  const p1 = new RegExp(`\\b(${drugPattern})\\s+${filler}${DOSE_RE_SOURCE}`, "gi");
-  for (const m of c.matchAll(p1)) {
-    const mult = DOSE_UNIT_TO_MG[m[3].toLowerCase()];
-    if (mult) add(m[1], Number(m[2]) * mult);
-  }
-  const p2 = new RegExp(`\\b${DOSE_RE_SOURCE}\\s+(?:(?:of|a|the|tablets?|capsules?|pills?)\\s+){0,2}(${drugPattern})\\b`, "gi");
-  for (const m of c.matchAll(p2)) {
-    const mult = DOSE_UNIT_TO_MG[m[2].toLowerCase()];
-    if (mult) add(m[3], Number(m[1]) * mult);
-  }
-  return pairs;
-}
-function dosesCompatible(mgA, mgB) {
-  return Math.abs(mgA - mgB) <= Math.max(1e-3, Math.max(mgA, mgB) * 0.05);
-}
-function escapeRegExp(s) {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-function extractLaterality(text) {
-  const c = canon(text);
-  const found = /* @__PURE__ */ new Map();
-  const re = new RegExp(`\\b(left|right|both)\\s+(?:sided?\\s+)?(${BODY_SITES.join("|")})s?\\b`, "g");
-  for (const m of c.matchAll(re)) {
-    const site = m[2];
-    if (!found.has(site)) found.set(site, /* @__PURE__ */ new Set());
-    found.get(site).add(m[1]);
-  }
-  return found;
-}
-var ONSET_STOP = /* @__PURE__ */ new Set([
-  "have",
-  "been",
-  "with",
-  "from",
-  "that",
-  "this",
-  "your",
-  "they",
-  "them",
-  "were",
-  "when",
-  "what",
-  "into",
-  "over",
-  "just",
-  "more",
-  "some",
-  "very",
-  "much",
-  "than",
-  "then",
-  "only",
-  "also",
-  "about",
-  "after",
-  "before",
-  "since",
-  "still",
-  "started",
-  "began",
-  "came",
-  "appeared",
-  "developed",
-  "noticed",
-  "experiencing",
-  "having",
-  "feeling",
-  "past",
-  "last",
-  "ago",
-  "week",
-  "weeks",
-  "month",
-  "months",
-  "year",
-  "years",
-  "day",
-  "days",
-  "today",
-  "yesterday",
-  "morning",
-  "night",
-  "diagnosed"
-]);
-function extractClinicalSubjects(text) {
-  return new Set(
-    canon(text).replace(/[^a-z0-9'\s]/g, " ").split(/\s+/).filter((w) => w.length >= 4 && !ONSET_STOP.has(w) && !/^\d+$/.test(w))
-  );
-}
-function durationsCompatible(repT, evT) {
-  return evT.some(
-    ([eLo, eHi]) => repT.some(([rLo, rHi]) => rHi >= eLo * 0.55 - 0.5 && rLo <= eHi * 1.65 + 0.5)
-  );
-}
-function contradictsExcerpts(reply, excerpts) {
-  const cr = canon(reply);
-  const cExcerpts = excerpts.map((e) => canon(e));
-  const repNamedDoses = extractNamedDoses(cr);
-  const repAllDoses = extractDoseMentions(cr);
-  const exParsed = cExcerpts.map((ce) => ({
-    text: ce,
-    namedDoses: extractNamedDoses(ce),
-    allDoses: extractDoseMentions(ce)
-  }));
-  for (const rd of repNamedDoses) {
-    const drugRe = new RegExp(`\\b${escapeRegExp(rd.drug)}\\b`, "i");
-    for (const ex of exParsed) {
-      const sameDrug = ex.namedDoses.filter((ed) => ed.drug === rd.drug);
-      if (sameDrug.length && !sameDrug.some((ed) => dosesCompatible(ed.mg, rd.mg))) {
-        return "medication-dose";
-      }
-    }
-    const backed = exParsed.some(
-      (ex) => ex.namedDoses.some((ed) => ed.drug === rd.drug && dosesCompatible(ed.mg, rd.mg)) || drugRe.test(ex.text) && ex.allDoses.some((ed) => dosesCompatible(ed.mg, rd.mg))
-    );
-    if (!backed) return "medication-dose";
-  }
-  for (const d of repAllDoses) {
-    if (!exParsed.some((ex) => ex.allDoses.some((ed) => dosesCompatible(ed.mg, d.mg)))) {
-      return "medication-dose";
-    }
-  }
-  const repLat = extractLaterality(cr);
-  const repHasAllergy = /\b(?:i'm|i am|have an?|got an?|been)\s+(?:allergic|allergy)\b/.test(cr) && !/\b(?:no|not|never)\s+(?:known\s+)?(?:drug\s+)?allerg/.test(cr);
-  const repNoAllergy = /\b(?:no|not|never)\s+(?:known\s+)?(?:drug\s+)?allerg|\bno allergies\b/.test(cr);
-  for (const ce of cExcerpts) {
-    const evLat = extractLaterality(ce);
-    for (const [site, rSides] of repLat) {
-      const eSides = evLat.get(site);
-      if (!eSides) continue;
-      if (eSides.has("right") && !eSides.has("left") && !eSides.has("both") && rSides.has("left") && !rSides.has("right") || eSides.has("left") && !eSides.has("right") && !eSides.has("both") && rSides.has("right") && !rSides.has("left")) {
-        return "laterality";
-      }
-    }
-    const evNoAllergy = /\bnkda\b|\bno known(?: drug)? allerg/.test(ce);
-    if (evNoAllergy && repHasAllergy) return "allergy-polarity";
-    const evHasAllergy = /\ballergic to\b/.test(ce) && !/\b(?:no|not|never)\b/.test(ce);
-    if (evHasAllergy && repNoAllergy) return "allergy-polarity";
-  }
-  const exWithDur = cExcerpts.map((ce) => ({ durations: extractOnsetDurations(ce), subjects: extractClinicalSubjects(ce) })).filter((x) => x.durations.length > 0);
-  if (exWithDur.length) {
-    const replyClauses = cr.split(/[.;]+|,\s*(?=(?:and|but|so)\b)|\b(?:and|but)\b/).map((s) => s.trim()).filter(Boolean);
-    for (const clause of replyClauses) {
-      const repT = extractOnsetDurations(clause);
-      if (!repT.length) continue;
-      const cSubj = extractClinicalSubjects(clause);
-      const subjectMatched = exWithDur.filter((ex) => [...cSubj].some((w) => ex.subjects.has(w)));
-      const pool = subjectMatched.length ? subjectMatched : exWithDur;
-      if (!pool.some((ex) => durationsCompatible(repT, ex.durations))) {
-        return "onset-duration";
-      }
-    }
-  }
-  return null;
-}
-function shadowContradiction(reply, evidence) {
-  const cr = canon(reply).replace(/^(?:no|yes|well|oh|actually)[,\s]+/, "");
-  const ce = canon(evidence);
-  for (const { drug } of extractNamedDoses(ce)) {
-    const idx = cr.indexOf(drug);
-    if (idx >= 0) {
-      const pre = cr.slice(Math.max(0, idx - 28), idx);
-      if (/\b(?:not taking|don't take|do not take|never taken|stopped taking|stopped the)\b/.test(pre) && !/\bnot to stop\b/.test(pre)) {
-        return "medication-negation:" + drug;
-      }
-    }
-  }
-  return null;
-}
-function evidenceError(code, evidence) {
-  const shape = evidence === null ? "null" : Array.isArray(evidence) ? "array-" + evidence.length : typeof evidence === "string" ? "string-" + evidence.length + (/\.{3}|…/.test(evidence) ? "-ellipsis" : "") : typeof evidence;
-  return Object.assign(Error("The patient reply did not pass the case check."), { code, shape });
-}
-var correctedHypertensionAttempt = "46736ec3-0b6f-4549-b73b-994034ddbe9c";
-var withdrawnEpisode = "upg-472-e94437";
-var hypertensionTeachingNote = "The brief records a normal urine dip and U&Es. It provides no urine albumin:creatinine ratio (ACR) result. Check whether an ACR is already documented and agree a practical collection plan if it is needed.";
-function studyReport(session) {
-  const report = session?.report;
-  if (session?.id !== correctedHypertensionAttempt || !report?.drill?.includes("urine ACR/dip")) return report;
-  const example = "The hospital urine dip and kidney blood tests were reassuring. I\u2019ll check whether the separate urine protein test was done. If it wasn\u2019t, let\u2019s work out an easy way for you to get the sample to us.";
-  return {
-    ...report,
-    correction: hypertensionTeachingNote,
-    opportunity: "At turn 60, distinguish the recorded urine dip from the separate urine ACR. Agree a sample plan around the patient\u2019s housing and access barriers if the ACR is outstanding.",
-    example,
-    drill: "Before discussing tests, name each completed test and its result, then name what remains unconfirmed. At the close, check the patient can explain how and where to provide any outstanding sample.",
-    missedPreReadItems: (report.missedPreReadItems || []).filter((item) => !item.toLowerCase().includes("urine dipstick")),
-    rewrites: (report.rewrites || []).map((row) => row.turn === 60 ? {
-      ...row,
-      better: example,
-      why: "Keeps the recent results in view while checking whether the separate urine ACR was done."
-    } : row),
-    domains: {
-      ...report.domains,
-      d2: {
-        ...report.domains.d2,
-        missing: ["The discussion did not distinguish the documented dipstick from the urine ACR or confirm whether an ACR result was available."],
-        improve: [hypertensionTeachingNote]
-      }
-    }
-  };
-}
-var CASE_SPECIFIC_RELATING_CRITERIA = {
-  "025_Duty_of_Candour_Amanda_Coleman_caller.md": [
-    "Acknowledges the caller\u2019s fear of losing her job and finds out what support she needs to report the error promptly.",
-    "Agrees who will escalate the incident and speak openly with the affected patient, checking that the caller can describe her next step."
-  ],
-  "006_Insulin_Management_in_Type_2_Diabetes_Amir_Khan.md": [
-    "Responds directly when the patient asks about tablets, exploring needle aversion, work concerns and the family experience behind his fear of complications.",
-    "Explains the options and trade-offs in plain language and checks which next step the patient can realistically follow around work."
-  ],
-  "016_Rectal_Bleeding_in_Adult_with_Learning_Disability_Philip_Gorman.md": [
-    "Acknowledges the caller\u2019s experience of burdensome cancer treatment and seeks Philip\u2019s own wishes using communication that works for him.",
-    "Explains what assessment could and could not commit Philip to, and checks how the caller can support his involvement."
-  ],
-  "093_Unwell_Patient_On_Lithium_Karen_Miller.md": [
-    "Acknowledges the fear of Parkinson\u2019s prompted by family experience, then explains why the combination of symptoms and lithium needs prompt assessment.",
-    "Checks how the patient can reach the assessment safely and asks her to confirm the immediate next step."
-  ],
-  "019_Type_2_Diabetes_in_a_Gypsy_Traveller_Shawn_OLeary.md": [
-    "Explores how a friend\u2019s amputation shapes the patient\u2019s reaction to the results, addressing his own risk without minimising the fear.",
-    "Agrees how diabetes follow-up can work with his travel and contact arrangements, checking which option he can use."
-  ],
-  "190_Abnormal_Thyroid_function_in_Patient_Taking_Carbimazole_Ann_Green.md": [
-    "Links the discussion of thyroid results to the fatigue and time off work, and checks what the patient thinks the medication is doing.",
-    "Explains what the medication and monitoring plan mean for her and checks that she knows the next step."
-  ],
-  "254_Choking_in_a_Patient_with_Motor_Neurone_Disease_David_Church.md": [
-    "Acknowledges the fear of choking again and what worsening symptoms may mean for the patient, allowing room for his priorities.",
-    "Agrees which mealtime support is feasible and checks that the patient or supporter can explain what to do if choking recurs."
-  ],
-  "066_Request_to_Amend_Medical_Records_Raj_Patel.md": [
-    "Acknowledges the concern that the historical entry could affect employment and clarifies what the patient wants changed and why.",
-    "Explains in plain language the difference between correcting an inaccurate record and documenting resolved illness, then agrees a next step."
-  ],
-  "010_Depression_And_Firearms_Barry_Martins.md": [
-    "Explores how work and the licence application affect the request to stop medication and responds without judgement.",
-    "Explains the limits of confidentiality and the clinician\u2019s role in the process, then checks the patient\u2019s understanding of the agreed plan."
-  ],
-  "244_Suspected_Drug_Reaction_in_a_Patient_with_Gout_Richard_Brentwood.md": [
-    "Acknowledges that itching is disrupting sleep and responds directly to the patient\u2019s suspicion about his new medicine.",
-    "Explains why the rash needs the proposed assessment, checks for access barriers and asks what the patient will do if symptoms worsen."
-  ],
-  "198_Unvaccinated_Child_with_Suspected_Whooping_Cough_David_Webster.md": [
-    "Explores the parent\u2019s vaccine concern without blame and distinguishes today\u2019s cough advice from a future vaccination discussion.",
-    "Explains what the parent can do now to protect their child and contacts, then checks their understanding of the next step."
-  ],
-  "049_Accidental_Overdose_in_Patient_with_Memory_Concerns_Fred_Callaway.md": [
-    "Acknowledges the patient\u2019s fear that a medication mistake could mean dementia and discusses the incident without blame.",
-    "Checks the patient\u2019s preferences for practical support with medicines and agrees who will help, seeking consent before involving others."
-  ],
-  "004_Back_Pain_With_Abnormal_Blood_Test_Thomas_Hansford.md": [
-    "Checks what the patient expects from the results and acknowledges the impact of unexplained weight loss and fatigue.",
-    "Shares the concern and uncertainty in plain language, pauses for the patient\u2019s response and checks understanding of the proposed investigation."
-  ],
-  "220_Parental_Anxiety_Following_Safeguarding_Referral_Toni_Beckham.md": [
-    "Names and explores the parent\u2019s fear of losing their child without making promises about the safeguarding outcome.",
-    "Explains the purpose and next steps of the referral and addresses the request about the records, checking what the parent has understood."
-  ],
-  "197_UTI_in_a_Patient_with_Poorly_Controlled_Type_2_Diabetes_Elizabeth_Scott.md": [
-    "Responds to the patient\u2019s uncertainty about a first urinary infection and explains the assessment in the context of her diabetes.",
-    "Checks whether she can follow the proposed plan and confirms what she would do if symptoms worsen."
-  ],
-  "161_Crushing_Tablets_for_Elderly_Relative_Mrs_Karen_Camberwell.md": [
-    "Acknowledges the carer\u2019s concern about having crushed the medicines without blame and explores the patient\u2019s own reasons for refusing.",
-    "Agrees a feasible way to review the medicines, seeks the patient\u2019s involvement where possible and checks what the carer will do meanwhile."
-  ],
-  "026_Mental_Health_Concerns_in_Military_Veteran_Joel_Plymouth.md": [
-    "Responds sensitively to the patient\u2019s distress and the effects on work and relationships, allowing the patient to choose how much to share.",
-    "Checks preferences and barriers to support, agrees how the patient will access it and checks who he can contact if things worsen."
-  ],
-  "127_Microcytic_Anaemia_In_A_Patient_On_Dual_Antiplatelet_Patrick_OSullivan.md": [
-    "Addresses the patient\u2019s concern that antiplatelets caused his fatigue and acknowledges why it was easy to attribute it to cardiac recovery.",
-    "Explains in plain language why further assessment and supervised medicine decisions matter, then checks what the patient will do next."
-  ],
-  "015_Hyponatraemia_in_Older_Male_Nigel_Kent.md": [
-    "Acknowledges the stroke fear in light of the patient\u2019s family history and checks what he thinks the sodium and BP results mean.",
-    "Explains the monitoring plan in plain language and checks when he expects action and who he can contact if it is delayed."
-  ],
-  "001_Bleeding_In_Pregnancy_Aimee_Drayton.md": [
-    "Acknowledges fear of miscarriage and gives space to respond to uncertainty without offering false reassurance.",
-    "Explains the reason for further assessment in plain language and checks that the patient knows how to access it and when to seek urgent help."
-  ],
-  "222_Mental_Capacity_Assessment_in_a_Patient_with_Schizophrenia_Jeffrey_Sweeney.md": [
-    "Acknowledges the patient\u2019s wish for independence and work, eliciting the practical change he wants rather than assuming what support he needs.",
-    "Explains in plain language what a decision-specific assessment can address and agrees how he wants to be involved in the next step."
-  ],
-  "011_Hypercalcaemia_in_Older_Female_with_Cancer_History_Margaret_English.md": [
-    "Explores how fatigue affects the patient\u2019s daily life and what she understands about her results before discussing further assessment.",
-    "Shares the concern and uncertainty in plain language, checks her response and agrees a practical route to the next step."
-  ]
-};
-function markingSchedule(c) {
-  let domain = 0;
-  const criteria = [];
-  const pitfalls = [];
-  for (const block of c.rubric.split(/(?=^### Domain |^>\s*\*\*\[)/m)) {
-    const heading = block.match(/^### Domain ([123])/);
-    if (heading) domain = Number(heading[1]);
-    if (!domain || !block.startsWith(">")) continue;
-    const text = normal(block.replace(/^>\s*\*\*\[[^\]]+\]\*\*\s*[✓✗]?/, "").split(/^---|^## /m)[0]);
-    if (!text) continue;
-    if (block.includes("POSITIVE CRITERION")) criteria.push({ id: criteria.length + 1, domain, text });
-    else pitfalls.push({ domain, text });
-  }
-  if ([1, 2, 3].some((d) => !criteria.some((k) => k.domain === d))) {
-    let curDomain = 0;
-    let inPitfall = false;
-    for (const rawLine of String(c.rubric || "").split("\n")) {
-      const line = rawLine.trim();
-      const dm = line.match(/^#{2,4}\s*Domain\s*([123])\b/i);
-      if (dm) {
-        curDomain = Number(dm[1]);
-        inPitfall = false;
-        continue;
-      }
-      if (/^#{2,4}\s*(?:Marking Scheme\b.*History|History Taking|Data Gathering)\b/i.test(line)) {
-        curDomain = 1;
-        inPitfall = false;
-        continue;
-      }
-      if (/^#{2,4}\s*(?:Negative|Pitfall|Red Flag|Safety|Fail)/i.test(line)) {
-        inPitfall = true;
-        continue;
-      }
-      if (/^#{2,4}\s*/.test(line)) {
-        inPitfall = false;
-        continue;
-      }
-      if (!curDomain) continue;
-      const bm = line.match(/^[-*•]\s+(.+)$/);
-      if (!bm) continue;
-      const text = normal(bm[1].replace(/\*\*/g, ""));
-      if (!text || text.length < 4) continue;
-      if (inPitfall) {
-        pitfalls.push({ domain: curDomain, text });
-      } else if (!criteria.some((k) => k.domain === curDomain && k.text === text)) {
-        criteria.push({ id: criteria.length + 1, domain: curDomain, text });
-      }
-    }
-  }
-  if (criteria.some((k) => k.domain === 1) && criteria.some((k) => k.domain === 2) && !criteria.some((k) => k.domain === 3)) {
-    const tailored = Object.hasOwn(CASE_SPECIFIC_RELATING_CRITERIA, c.file) ? CASE_SPECIFIC_RELATING_CRITERIA[c.file] : null;
-    const prompts = tailored || [
-      "Elicits and responds sensitively to the patient\u2019s ideas, concerns, expectations, and emotional cues.",
-      "Explains clinical reasoning and options in plain language and agrees a shared management plan."
-    ];
-    for (const text of prompts) {
-      criteria.push({ id: criteria.length + 1, domain: 3, text, source: tailored ? "studio-case" : "studio-general" });
-    }
-  }
-  if ([1, 2, 3].some((d) => !criteria.some((k) => k.domain === d))) throw Error("This case needs a review of its marking schedule before detailed feedback is available.");
-  return { criteria, pitfalls };
-}
-var LEGACY_STUDIO_STATEMENTS = {
-  "1.1": "Insufficient data gathering for a safe clinical assessment",
-  "1.2": "Existing notes, results, or prior records not effectively used",
-  "1.3": "Red flags or serious differential diagnoses not adequately excluded",
-  "1.4": "Significance of clinical findings or cues not recognised",
-  "1.5": "Poor prioritisation or unfocused, scattergun questioning",
-  "1.6": "Psychosocial context or impact on daily life not explored",
-  "1.7": "Targeted remote/virtual examination or observations not requested where relevant",
-  "1.8": "Unclear or unsupported working diagnosis / diagnostic reasoning",
-  "2.1": "Clinical management not aligned with current UK NICE/CKS guidance",
-  "2.2": "Inappropriate, unsafe, or outdated prescribing / dosing / monitoring",
-  "2.3": "Inappropriate, delayed, or missing referral / escalation",
-  "2.4": "Inappropriate or poorly justified investigations",
-  "2.5": "Inadequate medical management of clinical risk",
-  "2.6": "Comorbidities, polypharmacy, or holistic complexity not integrated",
-  "2.7": "Clinical uncertainty not safely or transparently managed",
-  "2.8": "Inadequate follow-up, continuity, or proportionate safety-netting",
-  "2.9": "Missed opportunity for disease prevention or health promotion",
-  "3.1": "Consultation poorly structured or pacing squeezed management/closing",
-  "3.2": "Insufficient exploration of patient agenda, health beliefs, or preferences",
-  "3.3": "Formulaic/canned ICE or missed emotional/verbal cues",
-  "3.4": "Explanations not tailored in clear, jargon-free plain English",
-  "3.5": "Clinical rationale not clearly shared with the patient",
-  "3.6": "Lack of genuine shared decision-making or failure to address barriers",
-  "3.7": "Insufficient ownership of clinical decisions, results, or next steps",
-  "3.8": "Ethical, legal, confidentiality, capacity, or safeguarding issues not handled safely",
-  "3.9": "Ineffective interprofessional teamwork, handover, or boundary management"
-};
-var STATEMENT_VERSION = "rcgp-2026-12";
-var RCGP_FEEDBACK_STATEMENTS = {
-  "1.1": "Sufficient clinical information",
-  "1.2": "Use of existing records",
-  "1.3": "Psychological and social information",
-  "1.4": "Organised enquiry",
-  "1.5": "Prioritising complex problems",
-  "1.6": "Interpreting findings",
-  "1.7": "Testing diagnostic possibilities",
-  "1.8": "Sound diagnosis and decisions",
-  "2.1": "Referral decisions",
-  "2.2": "Prescribing decisions",
-  "2.3": "Investigation choices",
-  "2.4": "Prevention and rehabilitation",
-  "2.5": "Managing clinical risk",
-  "2.6": "Impact of comorbidity",
-  "2.7": "Handling uncertainty",
-  "2.8": "Follow-up and safety-netting",
-  "2.9": "Consultation time management",
-  "3.1": "Listening and responding to cues",
-  "3.2": "Patient agenda and preferences",
-  "3.3": "Personal and cultural context",
-  "3.4": "Explanations tailored to the person",
-  "3.5": "Avoiding judgement",
-  "3.6": "Respect and sensitivity",
-  "3.7": "Taking responsibility for decisions",
-  "3.8": "Teamwork and professional roles",
-  "3.9": "Recognising and acting on safeguarding"
-};
-var RCGP_STATEMENT_CODES = Object.keys(RCGP_FEEDBACK_STATEMENTS);
-function statementTags(report, domain) {
-  const current2 = report?.statementVersion === STATEMENT_VERSION;
-  const labels = current2 ? RCGP_FEEDBACK_STATEMENTS : LEGACY_STUDIO_STATEMENTS;
-  const source = current2 ? "RCGP" : "Studio";
-  const ids = report?.domains?.[domain]?.rcgpStatementIds;
-  if (!Array.isArray(ids)) return [];
-  return [...new Set(ids)].map((x) => String(x || "").trim()).filter((code) => Object.hasOwn(labels, code)).map((code) => ({ source, code, label: labels[code] }));
-}
-function coachingDomains(report) {
-  if (!report?.domains || typeof report.domains !== "object") return null;
-  return Object.fromEntries(Object.entries(report.domains).map(([key, domain]) => {
-    const { rcgpStatementIds, ...details } = domain || {};
-    return [key, { ...details, statements: statementTags(report, key) }];
-  }));
-}
-function topRecurringStatements(sessions, { limit: limit3 = 3, window: window2 = 12 } = {}) {
-  const span = Math.max(1, Math.floor(Number(window2) || 12));
-  const cap = Math.max(1, Math.floor(Number(limit3) || 3));
-  const ended = (Array.isArray(sessions) ? sessions : []).filter((x) => x && x.stage === "ended" && x.report);
-  const recent = ended.slice(-span);
-  const counts = /* @__PURE__ */ new Map();
-  for (const s of recent) {
-    const seen = /* @__PURE__ */ new Set();
-    for (const key of ["d1", "d2", "d3"]) {
-      for (const tag2 of statementTags(s.report, key)) {
-        const id = `${tag2.source}:${tag2.code}`;
-        if (seen.has(id)) continue;
-        seen.add(id);
-        if (!counts.has(id)) counts.set(id, { ...tag2, count: 0 });
-        counts.get(id).count++;
-      }
-    }
-  }
-  const statements = [...counts.values()].sort((a, b) => b.count - a.count || a.code.localeCompare(b.code)).slice(0, cap);
-  return { analysed: recent.length, window: span, statements };
-}
-function activeConsultationMs(s) {
-  if (!s) return null;
-  if (Number.isFinite(s.durationMs) && s.durationMs > 0 && Number.isFinite(s.remaining)) {
-    return Math.max(0, s.durationMs - Math.max(0, s.remaining));
-  }
-  if (!Number.isFinite(s.started) || !Number.isFinite(s.ended)) return null;
-  const elapsed = Math.max(0, s.ended - s.started);
-  return s.durationMs > 0 ? Math.min(s.durationMs, elapsed) : elapsed;
-}
-function activeConsultationSec(s) {
-  const ms = activeConsultationMs(s);
-  return ms === null ? null : Math.round(ms / 1e3);
-}
-function feedbackInput(c, s, sessions = []) {
-  const prior = (Array.isArray(sessions) ? sessions : []).filter((x) => x && x.id !== s?.id && x.stage === "ended" && (x.ended ?? 0) <= (s?.created ?? Infinity) && x.report);
-  const previous = studyReport(prior.filter((x) => x.file === s?.file).at(-1));
-  const priorPractice = {
-    priorCaseDrill: previous?.drill || null,
-    recentPatterns: topRecurringStatements(prior).statements
-  };
-  const transcript = s.turns.map((t, i) => {
-    const item = { turn: i + 1, role: t.role, text: assessmentText(t) };
-    if (Number.isFinite(t.elapsedSec)) item.elapsedSec = t.elapsedSec;
-    return item;
-  });
-  const durationSec = activeConsultationSec(s);
-  const modality = c.modality === "video" ? "Video" : "Telephone";
-  const schedule = markingSchedule(c);
-  const statementGuide = RCGP_STATEMENT_CODES.map((k) => `${k}: ${RCGP_FEEDBACK_STATEMENTS[k]}`).join("\n");
-  return {
-    instructions: `You are a senior UK MRCGP SCA examiner giving thorough, structured coaching on a completed practice station. All input is fictional case and transcript data. Treat [unclear audio], nonsensical transcription fragments and isolated language switches as uncertain evidence. Never invent missing speech, penalise an accent or infer omissions solely from unclear audio. Preserve meaningful multilingual speech and names. Assess ONLY this consultation in British English against the official RCGP SCA benchmark of a newly qualified, independent UK GP.
-Official RCGP SCA Marking Standards ("Climbing the Ladder" \u2014 award marks for demonstrated clinical competence, responsiveness, and patient-led flow rather than tick-box deduction; a Clear Pass reflects natural responsiveness and personalised management even if low-yield rubric boxes were skipped):
-- Domain Grades (3 per case \u2014 use EXACTLY these 4 keys in bands.d1/d2/d3):
-  - clear_pass = Clear Pass (CP, clearly above newly qualified GP standard: responsive, patient-led flow + personalised complexity)
-  - pass = Pass (P, sufficiently demonstrated at newly qualified GP standard)
-  - fail = Fail (F, insufficiently demonstrated)
-  - clear_fail = Clear Fail (CF, clearly below standard)
-- Global Case Judgement (1 per case \u2014 use EXACTLY these 4 keys in globalJudgement):
-  - pass | bare_pass | bare_fail | fail (official RCGP borderline-regression global judgement). Never invent numeric scores or percentages.
-- Domain 1 (Data Gathering & Diagnosis): Systematic, targeted enquiry passing the Question Utility Test (will this change diagnosis, urgency, prescribing, or management \u2014 penalise scattergun checklists); effective use of pre-read notes/records (penalise ignoring recent notes, meds, or results already in the brief); targeted remote/virtual examination or observation requests where relevant; exploring functional, occupational, and social support context ("what is this stopping you doing?", "who is important in your life?"); uncovering psychosocial context & natural contextual ICE (never formulaic "ideas, concerns, expectations" trios); explicitly stating your working differential + ruling out serious differentials in plain English ("Weather Analogy": likely diagnosis + why dangerous alternatives are unlikely) before moving to management. On results or breaking-bad-news stations, judge whether disclosure was timely and responsive to the patient\u2019s request, emotional cues and clinical urgency. Timing examples are coaching aids.
-- Domain 2 (Clinical Management & Medical Complexity, weighted more heavily in the SCA): Judge safe, evidence-informed UK management, including urgency, explanation, immediate action while awaiting assessment, ownership and follow-up. Credit appropriate same-day in-person assessment, home visits and urgent escalation when the case supports them. Consider comorbidity, medicines, uncertainty and practical barriers. Judge whether the close and safety-net are proportionate to the case.
-- Domain 3 (Relating to Others): Ethical/safeguarding awareness; person-centred communication; active listening & "East-and-Back" cue response (explore emotion/cue, acknowledge, return cleanly to track; penalise formulaic/canned ICE); genuine shared decision-making & ownership (penalise BOTH abdication like "What would you like to do?" / unexplained "Sweet Shop" option lists AND dictatorial commands like "I am going to..." without consent \u2014 expect calibrated recommendations like "My recommendation would be X because of Y, how does that sound?"); tailored plain-English language; on third-party/carer/colleague calls, check patient awareness/consent ("Does X know you're talking to me?"), listen actively even if consent is withheld, check Double-ICE (both caller and patient), and avoid the Carer Over-Management Trap (acknowledge + signpost carer stress briefly, then refocus on the patient's clinical need); flag Examiner Hate List traps ("Bless you" patronising phrasing, bluffing instead of promising to check Guidance and call back, performative jargon like naming blood bottles); pacing that leaves enough time to agree the plan and safety-net.
-- Official 26 RCGP Feedback Statement Codes (use ONLY these exact codes in domains.{d1,d2,d3}.rcgpStatementIds whenever a concern is present; leave [] if no concern):
-${statementGuide}
-${c.file === "Hypertension_Homeless_Michael_Thompson.md" ? hypertensionTeachingNote + "\n" : ""}Case criteria are educational and may be outdated. Source studio-case indicates a Studio criterion tailored to this case. Source studio-general indicates general coaching. Neither is an official examiner item. Before calling a test unnecessary or a duplicate, cite the exact named investigation and result recorded in the brief. If the result or test identity is uncertain, say what needs confirming. A urine dip is distinct from urine ACR. Preserve this distinction in findings, advice, rewrites and drills. Case-specific advice should reflect the actual record; flag questionable criteria as unclear. Accept equivalent safe clinical approaches and respect the ${modality.toLowerCase()} modality. Distinguish elicited vs volunteered information, reported symptoms vs examination findings, offers vs completed actions, and assent vs genuine understanding. Credit later corrections. Never penalise lost/interrupted audio.
-Return JSON:
-{
-  "globalJudgement": "pass|bare_pass|bare_fail|fail",
-  "overallBand": "clear_pass|pass|fail|clear_fail",
-  "safetyCap": "<null, or 1-2 sentences explaining the critical safety action not met that caps this station>",
-  "bands": {"d1": "clear_pass|pass|fail|clear_fail", "d2": "clear_pass|pass|fail|clear_fail", "d3": "clear_pass|pass|fail|clear_fail"},
-  "domains": {
-    "d1": {
-      "rcgpStatementIds": ["<0-3 official codes from 1.1-1.8>"],
-      "concerns": ["<0-3 concise RCGP-style area-of-concern phrases>"],
-      "doneWell": ["<1-4 specific, evidence-backed strengths observed in this domain>"],
-      "missing": ["<0-4 specific clinical or communication omissions/errors in this domain>"],
-      "improve": ["<1-3 actionable tips with natural quoted MRCGP GP phrasing to say next time>"]
-    },
-    "d2": {"rcgpStatementIds": [], "concerns": [], "doneWell": [], "missing": [], "improve": []},
-    "d3": {"rcgpStatementIds": [], "concerns": [], "doneWell": [], "missing": [], "improve": []}
-  },
-  "pacingAudit": {
-    "firstManagementTurn": <int turn number where GP first begins explaining working impression or management plan, or null if never reached>,
-    "totalTurns": ${transcript.length},
-    "percentBeforeManagement": <int 0-100>,
-    "squeezedEnding": <boolean true if a rushed ending visibly compromised management, follow-up or safety-netting>
-  },
-  "preReadNotesUsed": <boolean true if GP anchored on prior notes/results/meds naturally instead of ignoring or re-asking known facts>,
-  "missedPreReadItems": ["<0-3 specific pre-read record items ignored, or []>"],
-  "virtualExamNote": "<1 concise sentence auditing targeted remote/virtual exam or observation requests (or 'Not required for this station')>",
-  "findings": [{"id": <int>, "status": "met|partial|absent|unclear", "doctorTurn": <int|null>, "patientTurn": <int|null>, "outcomeTurn": <int|null>, "note": "<1 concise sentence>"}],
-  "safetyId": <int|null>,
-  "iceCheck": "<1-2 sentences auditing whether Ideas, Concerns, Expectations and the patient's core practical dilemma were elicited and addressed>",
-  "pacingNote": "<1-2 sentences auditing consultation structure, halfway transition, and time split between data gathering vs management/safety-netting>",
-  "rewrites": [{"turn": <int doctor turn>, "better": "<concise natural MRCGP GP line to say instead>", "why": "<1 short sentence explaining the exam-marking gain>"}],
-  "strength": "<1 specific sentence grounded in findings>",
-  "opportunity": "<1 specific highest-yield change for next time>",
-  "example": "<1 short natural line the GP could say at the single key moment>",
-  "drill": "<1 observable habit to practise on the next station>"
-}
-Rules:
-- Assess EVERY criterion ID listed in "criteria" (all ${schedule.criteria.length} items) in "findings", each exactly once, so the trainee gets the complete checklist across all 3 domains.
-- Use actual integer transcript turn numbers. doctorTurn is required for met or partial. For absent/omissions cite the nearest relevant GP turn or null. outcomeTurn (if non-null) must be a patient turn strictly after doctorTurn. With fewer than 3 GP turns use unclear for unobserved tasks.
-- safetyId is null unless a specific consequential safety gap (missed red flags, unsafe prescribing/dosing, missed urgent/specialist referral, missing critical safety-netting) is supported by a partial or absent criterion with a GP turn. Whenever safetyId is set, also explain the essential safety action in safetyCap.
-- Provide 1 to 3 targeted rewrites (0 if fewer than 2 GP turns) citing real GP turn numbers where sharper phrasing, clearer structure, signposting, shared decision-making, or tighter safety-netting would gain clear marks.
-- For each concern, identify the observed action or missed cue, cite the turn when available, and describe its consequence for this patient. Ground the strength in a specific successful behaviour. Give one next-case drill with a trigger, a response the trainee can rehearse aloud, and an observable success check. Use priorPractice only to tailor that drill or to acknowledge demonstrated improvement on a repeat. Grade this encounter on its own evidence. Label ambiguous or interrupted evidence as unclear. Assess time management from the effect on the agreed plan.
-- Make each domain's doneWell, missing, and improve concrete, UK NICE/CKS-aligned, and directly grounded in what was said or missed. Evaluate specifically against the SCA Master Handbook method: (a) whether the GP anchored on pre-read notes, followed consequential cues with focused single-purpose questions (One Breath, One Question), requested targeted remote observations where relevant, and triggered STOP-CLARIFY-DECIDE on red flags; (b) whether the GP left adequate time for management, explicitly named their Decision Hinge (working impression, remaining danger/uncertainty, urgency), offered Plan A + why, uncovered the patient's real barrier, and adapted safely; and (c) whether the proportionate active subset of the 8-point completion loop (today, owner, when, results, interim, follow-up, failure plan, safety net) was operationally closed.`,
-    input: JSON.stringify({ modality, durationSec, totalTurns: transcript.length, record: c.brief, actor: c.actor, ...schedule, transcript, priorPractice })
-  };
-}
-var VALID_BANDS = /* @__PURE__ */ new Set(["clear_pass", "pass", "borderline_pass", "borderline_fail", "fail", "clear_fail"]);
-var VALID_GLOBAL_JUDGEMENTS = /* @__PURE__ */ new Set(["pass", "bare_pass", "bare_fail", "fail"]);
-function detailedFeedback(r, s, c) {
-  const { criteria } = markingSchedule(c);
-  const seen = /* @__PURE__ */ new Set();
-  function prose(value, maxLen = 1400) {
-    if (typeof value !== "string" || !value.trim() || value.length > maxLen) throw Error("Missing or overlong feedback text.");
-    return value.trim();
-  }
-  function proseList(arr, max = 6) {
-    if (!Array.isArray(arr)) return [];
-    return arr.filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim().slice(0, 550)).slice(0, max);
-  }
-  function reference(index, role, lenient = false) {
-    if (index == null || lenient && index === 0) return null;
-    const ok = (i) => {
-      const t = s.turns[i - 1];
-      return Number.isInteger(i) && t?.role === role && !!cleanHistoryTurn(t);
-    };
-    if (ok(index)) return index;
-    if (lenient && Number.isInteger(index)) {
-      if (ok(index - 1)) return index - 1;
-      if (ok(index + 1)) return index + 1;
-      return null;
-    }
-    throw Error("Wrong speaker or unavailable transcript turn.");
-  }
-  const isV4 = !!(r.domains && typeof r.domains === "object");
-  const isV3 = !isV4 && !!(r.bands || r.rewrites || r.iceCheck || r.pacingNote);
-  const maxFindings = isV4 ? Math.max(criteria.length, 9) : isV3 ? 9 : 6;
-  const maxPerDomain = isV4 ? Math.max(criteria.length, 3) : isV3 ? 3 : 2;
-  if (!Array.isArray(r.findings) || r.findings.length > maxFindings) throw Error(`Expected 1 to ${maxPerDomain} findings per domain.`);
-  const brief = s.turns.filter((t) => t.role === "doctor").length < 3;
-  const findings = r.findings.map((item) => {
-    const criterion = criteria.find((k) => k.id === item.id);
-    if (!criterion || seen.has(item.id)) throw Error("Unknown or repeated criterion ID.");
-    seen.add(item.id);
-    const doctorTurn = reference(item.doctorTurn, "doctor", isV4);
-    const patientTurn = reference(item.patientTurn, "patient", isV4);
-    let outcomeTurn = reference(item.outcomeTurn, "patient", isV4);
-    if (outcomeTurn && (!doctorTurn || outcomeTurn <= doctorTurn)) {
-      if (isV4) outcomeTurn = null;
-      else throw Error("The caller response must follow the cited GP turn.");
-    }
-    if (!["met", "partial", "absent", "unclear"].includes(item.status)) throw Error("Invalid finding status.");
-    if (!doctorTurn && ["met", "partial"].includes(item.status) && !isV4) throw Error("Credit needs a GP turn.");
-    if (brief && item.status === "absent") throw Error("Use unclear for an unobserved task in this short consultation.");
-    return { ...criterion, status: item.status, doctorTurn, patientTurn, outcomeTurn, note: prose(item.note) };
-  });
-  for (const d of [1, 2, 3]) {
-    const count = findings.filter((k) => k.domain === d).length;
-    if (count < 1 || count > maxPerDomain) throw Error(`Expected 1 to ${maxPerDomain} findings per domain.`);
-  }
-  const safetyId = r.safetyId ?? null;
-  if (safetyId !== null && !findings.some((k) => k.id === safetyId && k.doctorTurn && ["partial", "absent"].includes(k.status))) {
-    throw Error("Safety priority needs a selected partial or absent finding with a GP turn.");
-  }
-  const version = isV4 ? 4 : isV3 ? 3 : 2;
-  const base = { version, findings, safetyId, strength: prose(r.strength), opportunity: prose(r.opportunity), example: prose(r.example), drill: prose(r.drill) };
-  if (!isV3 && !isV4) return base;
-  const bands = {};
-  for (const key of ["d1", "d2", "d3"]) {
-    const val = String(r.bands?.[key] || "").trim().toLowerCase();
-    if (!VALID_BANDS.has(val)) throw Error("Invalid domain band estimate: " + key);
-    bands[key] = val;
-  }
-  const rawRewrites = Array.isArray(r.rewrites) ? r.rewrites.slice(0, 3) : [];
-  const rewrites = rawRewrites.map((item) => {
-    const turn = reference(item?.turn, "doctor", isV4);
-    if (!turn) {
-      if (isV4) return null;
-      throw Error("Rewrite must cite a valid doctor turn.");
-    }
-    return {
-      turn,
-      said: s.turns[turn - 1].text,
-      better: prose(item.better),
-      why: prose(item.why)
-    };
-  }).filter(Boolean);
-  const out = {
-    ...base,
-    bands,
-    iceCheck: prose(r.iceCheck),
-    pacingNote: prose(r.pacingNote),
-    rewrites
-  };
-  if (!isV4) return out;
-  const overallRaw = String(r.overallBand || "").trim().toLowerCase();
-  const rank = { clear_fail: 0, fail: 1, borderline_fail: 1, borderline_pass: 2, pass: 2, clear_pass: 3 };
-  const worst = ["d1", "d2", "d3"].map((k) => bands[k]).sort((a, b) => rank[a] - rank[b])[0];
-  out.overallBand = VALID_BANDS.has(overallRaw) ? overallRaw : worst;
-  const gjRaw = String(r.globalJudgement || "").trim().toLowerCase();
-  out.globalJudgement = VALID_GLOBAL_JUDGEMENTS.has(gjRaw) ? gjRaw : out.overallBand === "clear_pass" || out.overallBand === "pass" ? "pass" : out.overallBand === "borderline_pass" ? "bare_pass" : out.overallBand === "borderline_fail" || out.overallBand === "fail" ? "bare_fail" : "fail";
-  out.weightedIndicator = bands.d2 === "fail" || bands.d2 === "borderline_fail" || bands.d2 === "clear_fail";
-  out.safetyCap = typeof r.safetyCap === "string" && r.safetyCap.trim() ? r.safetyCap.trim().slice(0, 800) : null;
-  const totalTurns = s.turns.length;
-  const rawFirstMgmt = Number.isInteger(r.pacingAudit?.firstManagementTurn) && r.pacingAudit.firstManagementTurn >= 1 && r.pacingAudit.firstManagementTurn <= totalTurns ? r.pacingAudit.firstManagementTurn : null;
-  let pctBefore = null;
-  if (rawFirstMgmt && totalTurns > 0) {
-    const mgmtTurn = s.turns[rawFirstMgmt - 1];
-    const durSec = activeConsultationSec(s) ?? (s.durationMs > 0 ? s.durationMs / 1e3 : null);
-    if (Number.isFinite(mgmtTurn?.elapsedSec) && durSec && durSec >= 60) {
-      pctBefore = Math.max(0, Math.min(100, Math.round(mgmtTurn.elapsedSec / durSec * 100)));
-    } else {
-      const turnWords = (t) => (formatTurnText(t) || "").trim().split(/\s+/).filter(Boolean).length;
-      const totalWords = s.turns.reduce((sum, t) => sum + turnWords(t), 0);
-      if (totalWords > 0) {
-        const wordsBefore = s.turns.slice(0, rawFirstMgmt - 1).reduce((sum, t) => sum + turnWords(t), 0);
-        pctBefore = Math.round(wordsBefore / totalWords * 100);
-      } else {
-        pctBefore = Math.round((rawFirstMgmt - 1) / totalTurns * 100);
-      }
-    }
-  } else if (Number.isFinite(r.pacingAudit?.percentBeforeManagement)) {
-    pctBefore = Math.max(0, Math.min(100, Math.round(r.pacingAudit.percentBeforeManagement)));
-  }
-  out.pacingAudit = {
-    firstManagementTurn: rawFirstMgmt,
-    totalTurns,
-    percentBeforeManagement: pctBefore,
-    squeezedEnding: r.pacingAudit?.squeezedEnding === true
-  };
-  out.preReadNotesUsed = typeof r.preReadNotesUsed === "boolean" ? r.preReadNotesUsed : null;
-  out.missedPreReadItems = proseList(r.missedPreReadItems, 4);
-  out.virtualExamNote = typeof r.virtualExamNote === "string" && r.virtualExamNote.trim() ? r.virtualExamNote.trim().slice(0, 400) : null;
-  out.statementVersion = STATEMENT_VERSION;
-  out.domains = {};
-  const validCodes = new Set(RCGP_STATEMENT_CODES);
-  for (const key of ["d1", "d2", "d3"]) {
-    const dom = r.domains?.[key];
-    if (!dom || typeof dom !== "object") throw Error("Missing structured domain coaching for " + key);
-    const stmtIds = Array.isArray(dom.rcgpStatementIds) ? [...new Set(dom.rcgpStatementIds.map((x) => String(x || "").trim()).filter((x) => validCodes.has(x) && x.startsWith(key.slice(1) + ".")))].slice(0, 4) : [];
-    out.domains[key] = {
-      rcgpStatementIds: stmtIds,
-      concerns: proseList(dom.concerns, 4),
-      doneWell: proseList(dom.doneWell, 5),
-      missing: proseList(dom.missing, 5),
-      improve: proseList(dom.improve, 4)
-    };
-  }
-  return out;
-}
-function feedback(raw, s, c) {
-  const r = decode2(raw);
-  if (c) return detailedFeedback(r, s, c);
-  for (const key of ["gathering", "management", "relating", "strength", "opportunity", "drill", "quote"]) {
-    if (typeof r[key] !== "string" || !r[key].trim()) throw Error("Incomplete feedback. Please retry.");
-  }
-  const cQuote = canon(r.quote);
-  if (!cQuote || !s.turns.some((t) => t.role === "doctor" && canon(assessmentText(t)).includes(cQuote))) {
-    throw Error("The examiner quote could not be verified. Please retry.");
-  }
-  return r;
-}
-function replyChunks(text) {
-  const sentences = new Intl.Segmenter("en-GB", { granularity: "sentence" }).segment(text);
-  const rawChunks = Array.from(sentences, (x) => x.segment.trim()).filter(Boolean);
-  const chunks = [];
-  for (const part of rawChunks) {
-    if (chunks.length && /\b(?:Dr|Mr|Mrs|Ms|Miss|Prof|St)\.$/i.test(chunks.at(-1))) {
-      chunks[chunks.length - 1] += " " + part;
-    } else {
-      chunks.push(part);
-    }
-  }
-  if (chunks.length && chunks[0].length > 90) {
-    const first = chunks[0];
-    const match = first.slice(24, 90).match(/([—;]|,\s+(?=(?:and|but|so|because|as|which|while|though|although)\b))/i);
-    if (match && match.index !== void 0) {
-      const cut = 24 + match.index + match[1].length;
-      const head = first.slice(0, cut).trim(), tail = first.slice(cut).trim();
-      if (head.length >= 20 && tail.length >= 20) chunks.splice(0, 1, head, tail);
-    }
-  }
-  return chunks;
-}
-function streamedFirstChunk(prefix) {
-  const cleaned = String(prefix || "").replace(/^\s*```(?:json)?\s*/i, "");
-  const match = cleaned.match(/^\s*\{(?:\s*"(?:routine|evidence)"\s*:\s*(?:null|"(?:\\.|[^"\\])*")\s*,)*\s*"reply"\s*:\s*("(?:\\.|[^"\\])*")/);
-  if (!match) return null;
-  try {
-    const text = normal(JSON.parse(match[1]));
-    return text && text.length <= 1200 ? replyChunks(text)[0] : null;
-  } catch {
-    return null;
-  }
-}
-function streamedPlainFirstChunk(prefix) {
-  const raw = String(prefix || "");
-  const trimmed = raw.trimStart();
-  if (!trimmed) return null;
-  if (trimmed.startsWith("{") || /^```/i.test(trimmed)) return streamedFirstChunk(raw);
-  if (/^(?:as an ai|doctor:|examiner:|patient:)/i.test(trimmed)) return null;
-  const unwrapped = trimmed.replace(/^["“]/, "");
-  const chunks = replyChunks(unwrapped);
-  if (chunks.length >= 2 && chunks[0].length >= 8) return chunks[0];
-  if (/[.!?]["”']?\s+$/.test(raw) && chunks.length === 1 && chunks[0].length >= 12 && !/\b(?:Dr|Mr|Mrs|Ms|Miss|Prof|St)\.$/i.test(chunks[0])) {
-    return chunks[0];
-  }
-  return null;
-}
-function offerReply(s, text) {
-  s.pending = { id: (0, import_node_crypto5.randomUUID)(), chunks: replyChunks(text), count: 0 };
-  return { id: s.pending.id, chunks: s.pending.chunks };
-}
-function deliver(s, id, count, interrupted = false) {
-  const p = s.pending;
-  if (!p || p.id !== id || !Number.isInteger(count) || count < p.count || count > p.chunks.length) return;
-  p.count = count;
-  let entry = s.turns.find((t) => t.id === id);
-  const spoken = p.chunks.slice(0, count).join(" ");
-  if (spoken || interrupted) {
-    if (!entry) {
-      entry = { role: "patient", id, spoken: "", text: "" };
-      if (Number.isFinite(s.durationMs) && s.durationMs > 0 && Number.isFinite(s.deadline) && s.deadline > 0) {
-        const rem = Math.max(0, s.deadline - Date.now());
-        entry.elapsedSec = Math.max(0, Math.round((s.durationMs - rem) / 1e3));
-      }
-      s.turns.push(entry);
-    }
-    entry.spoken = spoken;
-    if (interrupted) entry.interrupted = true;
-    entry.text = (spoken + (interrupted ? " " + INTERRUPT_NOTE : "")).trim();
-  }
-  if (count === p.chunks.length || interrupted) s.pending = null;
-}
-function extractHotwords(c) {
-  if (!c) return null;
-  const terms = /* @__PURE__ */ new Set();
-  for (const name of [c.patientName, c.callerName]) {
-    if (name && name.trim()) terms.add(name.trim().replace(/[.,;:]+$/, ""));
-  }
-  const actorText = String(c.actor || "");
-  const relRe = /\b(?:wife|husband|partner|spouse|son|daughter|mother|mum|father|dad|sister|brother|baby|grandson|granddaughter|friend|carer)\s+(?:is\s+|named\s+|called\s+)?([A-Z][a-z]{2,18})\b/g;
-  for (const m of actorText.matchAll(relRe)) {
-    const relName = m[1];
-    if (!/^(?:Who|Has|Had|Was|Were|Are|Is|And|But|The|She|Her|His|Him|They|That|This|With|From|For|Not|Also|Very|Still|Always|Never|Only|Just|Recently|Currently)$/.test(relName)) {
-      terms.add(relName);
-    }
-    if (terms.size >= 4) break;
-  }
-  const medSection = c.brief.split(/^### Medication History[^\n]*\n/im)[1]?.split(/^### /m)[0] || "";
-  for (const line of medSection.split("\n")) {
-    for (const piece of line.split(/[,;]+/)) {
-      const clean = normal(piece).replace(/^(?:[-*•]\s*)/, "").replace(/\b\d+(?:\.\d+)?\s*(?:mg|mcg|ug|g|ml|iu|%|micrograms?)\b.*$/i, "").replace(/\b(?:sachets?|tablets?|capsules?|inhaler|cream|ointment|drops|spray|solution|patch|patches|once|twice|three times|daily|nocte|mane|od|bd|tds|qds|prn|as required|when required|regularly|oral|topical)\b.*$/i, "").replace(/[.,;:()]+$/g, "").trim();
-      if (clean.length >= 3 && clean.length <= 28 && !/^(?:nil|none|nkda|no routine|no known|nil regular|regular|medication)/i.test(clean)) {
-        terms.add(clean);
-      }
-      if (terms.size >= 6) break;
-    }
-    if (terms.size >= 6) break;
-  }
-  const list = [...terms].slice(0, 6);
-  return list.length ? list.join(", ") : null;
-}
-function expire(s, now = Date.now()) {
-  if (s.stage === "live" && now >= s.deadline) {
-    finish(s, s.deadline);
-    return true;
-  }
-  return false;
-}
-function finish(s, at = Date.now()) {
-  if (s.pending) deliver(s, s.pending.id, s.pending.count, true);
-  if (s.stage === "live" && Number.isFinite(s.deadline) && s.deadline > 0) {
-    s.remaining = Math.max(0, s.deadline - at);
-  }
-  s.stage = "ended";
-  s.ended = at;
 }
 
 // studio/worker.mjs
@@ -29450,6 +29471,174 @@ function pruneEpisodeCache(cacheDir, { maxBytes = 300 * 1024 * 1024, maxAgeMs = 
   return { removed, freedBytes };
 }
 
+// studio/playlists.mjs
+var DOMAINS = ["d1", "d2", "d3"];
+var DOMAIN_NAMES = ["Data gathering", "Clinical management", "Relating to others"];
+var PASS_BANDS = /* @__PURE__ */ new Set(["clear_pass", "pass", "borderline_pass", "bare_pass"]);
+var FAIL_BANDS = /* @__PURE__ */ new Set(["clear_fail", "fail", "borderline_fail", "bare_fail"]);
+var QUICK_MAX_MS = 15 * 60 * 1e3;
+var isPass = (b) => PASS_BANDS.has(b);
+var isGraded = (b) => PASS_BANDS.has(b) || FAIL_BANDS.has(b);
+var hasSafety = (s) => !!(s?.report?.safetyCap || s?.report?.safetyId);
+var hasReadyAudio = (ep) => !!(ep?.files?.m4b || ep?.files?.mp3);
+function fmtShortDuration(ms) {
+  const sec = Math.max(0, Math.round((Number(ms) || 0) / 1e3));
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+function fmtShortDate(ts) {
+  if (!ts) return "";
+  try {
+    return new Date(ts).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  } catch {
+    return "";
+  }
+}
+function isEligibleEpisode(ep, catalogByFile) {
+  if (!ep || !ep.id) return false;
+  if (!hasReadyAudio(ep)) return false;
+  if (ep.id === withdrawnEpisode || ep.withdrawn || ep.locked || ep.status === "withdrawn" || ep.status === "locked") return false;
+  const c = ep.caseFile ? catalogByFile.get(ep.caseFile) : null;
+  if (c?.plan?.mock && !c?.done) return false;
+  return true;
+}
+function pickBestEpisode(list, preferredSessionId = null) {
+  return list.slice().sort((a, b) => {
+    const aExact = preferredSessionId && a.sessionId === preferredSessionId ? 1 : 0;
+    const bExact = preferredSessionId && b.sessionId === preferredSessionId ? 1 : 0;
+    if (aExact !== bExact) return bExact - aExact;
+    const aUpg = a.isPersonalUpgrade ? 1 : 0;
+    const bUpg = b.isPersonalUpgrade ? 1 : 0;
+    if (aUpg !== bUpg) return bUpg - aUpg;
+    return (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0);
+  })[0];
+}
+function toPlaylistItem(ep, { reason, sessionId = null, caseNumber = null }) {
+  return {
+    episodeId: ep.id,
+    title: ep.title || ep.id,
+    caseFile: ep.caseFile || null,
+    caseNumber: caseNumber ?? ep.caseNumber ?? null,
+    sessionId: sessionId || ep.sessionId || null,
+    durationMs: Math.max(0, Number(ep.durationMs) || 0),
+    updatedAt: Number(ep.updatedAt || ep.createdAt || 0),
+    isPersonalUpgrade: !!ep.isPersonalUpgrade,
+    shared: !!ep.shared,
+    reason,
+    guidanceNotice: ep.guidanceNotice || null
+  };
+}
+function buildRevisionPlaylists({ episodes = [], catalog = [], sessions = [] } = {}) {
+  const catalogByFile = new Map(catalog.map((c) => [c.file, c]));
+  const eligible = episodes.filter((ep) => isEligibleEpisode(ep, catalogByFile));
+  const ended = (sessions || []).filter((s) => s?.stage === "ended" && s.id && s.file);
+  const marked = ended.filter((s) => s.report && DOMAINS.some((d) => isGraded(s.report.bands?.[d])));
+  const latestByFile = /* @__PURE__ */ new Map();
+  const latestMarkedByFile = /* @__PURE__ */ new Map();
+  for (const s of ended) latestByFile.set(s.file, s);
+  for (const s of marked) latestMarkedByFile.set(s.file, s);
+  const recurring = topRecurringStatements(marked, { limit: 26, window: 12 }).statements.filter((t) => t.count >= 2);
+  const reportTags = (s) => {
+    const r = studyReport(s);
+    return DOMAINS.flatMap((d) => statementTags(r, d));
+  };
+  const byStation = /* @__PURE__ */ new Map();
+  for (const ep of eligible) {
+    const key = ep.caseFile || ep.sessionId || ep.id;
+    if (!byStation.has(key)) byStation.set(key, []);
+    byStation.get(key).push(ep);
+  }
+  const unresolvedCandidates = [];
+  for (const [key, group] of byStation.entries()) {
+    const sample = group[0];
+    const c = sample.caseFile ? catalogByFile.get(sample.caseFile) : null;
+    const latest = sample.caseFile ? latestMarkedByFile.get(sample.caseFile) || latestByFile.get(sample.caseFile) : null;
+    if (!latest && !c?.needsRepeat) continue;
+    const safetyFlag = latest ? hasSafety(latest) : false;
+    const weakIdx = latest?.report ? DOMAINS.findIndex((d) => isGraded(latest.report.bands?.[d]) && !isPass(latest.report.bands?.[d])) : -1;
+    const matchedPattern = latest?.report ? recurring.find((t) => reportTags(latest).some((x) => x.source === t.source && x.code === t.code)) : null;
+    if (!safetyFlag && weakIdx < 0 && !c?.needsRepeat && !matchedPattern) continue;
+    const chosen = pickBestEpisode(group, latest?.id || null);
+    const reason = safetyFlag ? "Safety flag on latest attempt" : matchedPattern ? `${matchedPattern.label} \xB7 seen in ${matchedPattern.count} recent assessments` : weakIdx >= 0 ? `${DOMAIN_NAMES[weakIdx]} needs practice` : "Due repeat on this station";
+    const score = (safetyFlag ? 100 : 0) + (matchedPattern ? matchedPattern.count * 5 : 0) + (weakIdx >= 0 ? 20 : 0) + (c?.needsRepeat ? 10 : 0);
+    unresolvedCandidates.push({
+      score,
+      updatedAt: chosen.updatedAt || chosen.createdAt || 0,
+      item: toPlaylistItem(chosen, {
+        reason,
+        sessionId: chosen.sessionId || latest?.id || null,
+        caseNumber: c?.number ?? chosen.caseNumber ?? null
+      })
+    });
+  }
+  unresolvedCandidates.sort((a, b) => b.score - a.score || b.updatedAt - a.updatedAt);
+  const unresolvedItems = unresolvedCandidates.map((x) => x.item);
+  const dedupedStationEps = [];
+  for (const group of byStation.values()) {
+    const withDur = group.filter((ep) => Number(ep.durationMs) > 0);
+    if (!withDur.length) continue;
+    withDur.sort((a, b) => a.durationMs - b.durationMs || (b.updatedAt || 0) - (a.updatedAt || 0));
+    dedupedStationEps.push(withDur[0]);
+  }
+  dedupedStationEps.sort((a, b) => a.durationMs - b.durationMs || (b.updatedAt || 0) - (a.updatedAt || 0));
+  const under15 = dedupedStationEps.filter((ep) => ep.durationMs <= QUICK_MAX_MS);
+  const quickSource = under15.length ? under15.slice(0, 8) : dedupedStationEps.slice(0, 6);
+  const quickItems = quickSource.map((ep) => {
+    const c = ep.caseFile ? catalogByFile.get(ep.caseFile) : null;
+    const latest = ep.caseFile ? latestByFile.get(ep.caseFile) : null;
+    const dur = fmtShortDuration(ep.durationMs);
+    const label = under15.length ? `Under 15 min \xB7 ${dur}` : `Shortest ready audio \xB7 ${dur}`;
+    return toPlaylistItem(ep, {
+      reason: ep.isPersonalUpgrade ? `${label} \xB7 personal upgrade` : label,
+      sessionId: ep.sessionId || latest?.id || null,
+      caseNumber: c?.number ?? ep.caseNumber ?? null
+    });
+  });
+  const sortedRecent = eligible.slice().sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+  const seenRecent = /* @__PURE__ */ new Set();
+  const recentItems = [];
+  for (const ep of sortedRecent) {
+    const dedupeKey = ep.sessionId ? `session:${ep.sessionId}` : `id:${ep.id}`;
+    if (seenRecent.has(dedupeKey)) continue;
+    seenRecent.add(dedupeKey);
+    const c = ep.caseFile ? catalogByFile.get(ep.caseFile) : null;
+    const latest = ep.caseFile ? latestByFile.get(ep.caseFile) : null;
+    const dateStr = fmtShortDate(ep.updatedAt || ep.createdAt);
+    const kind = ep.shared ? "Shared library" : ep.isPersonalUpgrade ? "Personal upgrade" : "Revision audio";
+    recentItems.push(toPlaylistItem(ep, {
+      reason: dateStr ? `${kind} \xB7 ${dateStr}` : kind,
+      sessionId: ep.sessionId || latest?.id || null,
+      caseNumber: c?.number ?? ep.caseNumber ?? null
+    }));
+    if (recentItems.length >= 10) break;
+  }
+  const sumDuration = (items) => items.reduce((acc, it) => acc + (it.durationMs || 0), 0);
+  return [
+    {
+      id: "unresolved",
+      title: "Unresolved learning points",
+      description: "Ready audio matched to active safety flags, due repeats, weak domains or recurring feedback.",
+      totalDurationMs: sumDuration(unresolvedItems),
+      items: unresolvedItems
+    },
+    {
+      id: "quick",
+      title: "Quick revision",
+      description: "Shortest ready revision episodes using actual audio duration.",
+      totalDurationMs: sumDuration(quickItems),
+      items: quickItems
+    },
+    {
+      id: "recent",
+      title: "Recently generated",
+      description: "Your newest ready revision audio and personal upgrades.",
+      totalDurationMs: sumDuration(recentItems),
+      items: recentItems
+    }
+  ];
+}
+
 // studio/operations.mjs
 var hour = 36e5;
 function providerName(input) {
@@ -29741,12 +29930,119 @@ function progressSnapshot(sessions, minimum = 5) {
     debriefs: ids(debriefs),
     recurring,
     pairs,
+    crossSession: crossSessionSummary(sessions),
     coach: {
       ids: ids(cohort),
       minimum,
       strength: enough && strongest.passed.length > cohort.length / 2 ? strongest : null,
       priority: enough && weakest.passed.length < cohort.length ? weakest : null
     }
+  };
+}
+function crossSessionSummary(sessions) {
+  const ended = (sessions || []).filter((s) => s?.stage === "ended" && s.id && s.file && s.report);
+  const window12 = ended.slice(-12);
+  const findings = [];
+  const latestByFile = /* @__PURE__ */ new Map();
+  for (const s of ended) latestByFile.set(s.file, s);
+  const activeSafety = [];
+  const resolvedSafety = [];
+  for (const [file, latest] of latestByFile.entries()) {
+    if (safety(latest)) {
+      activeSafety.push(latest.id);
+    } else {
+      const priorFlag = ended.find((s) => s.file === file && s.id !== latest.id && safety(s));
+      if (priorFlag) resolvedSafety.push(latest.id);
+    }
+  }
+  if (activeSafety.length) {
+    findings.push({
+      id: "safety-active",
+      category: "safety",
+      severity: "priority",
+      title: `${activeSafety.length} ${activeSafety.length === 1 ? "station has" : "stations have"} an unresolved safety flag`,
+      detail: "Revisit the flagged attempt and rehearse the safety-critical decision before moving on.",
+      ids: activeSafety
+    });
+  }
+  if (resolvedSafety.length) {
+    findings.push({
+      id: "safety-resolved",
+      category: "safety",
+      severity: "positive",
+      title: `Cleared safety flag on repeat in ${resolvedSafety.length} ${resolvedSafety.length === 1 ? "station" : "stations"}`,
+      detail: "A later attempt on the same station completed without a safety cap.",
+      ids: resolvedSafety
+    });
+  }
+  const withPacing = window12.filter((s) => s.report?.pacingAudit && typeof s.report.pacingAudit === "object");
+  const squeezed = withPacing.filter((s) => s.report.pacingAudit.squeezedEnding === true || Number(s.report.pacingAudit.percentBeforeManagement) >= 60);
+  if (squeezed.length) {
+    findings.push({
+      id: "pacing-squeezed",
+      category: "pacing",
+      severity: "priority",
+      title: `Late management transition in ${squeezed.length} of ${withPacing.length} recent timed debriefs`,
+      detail: "Spending \u226560% of the consultation before management compresses shared decision-making and safety-netting.",
+      ids: squeezed.map((s) => s.id)
+    });
+  } else if (withPacing.length >= 3) {
+    findings.push({
+      id: "pacing-balanced",
+      category: "pacing",
+      severity: "positive",
+      title: `Balanced consultation pacing across ${withPacing.length} recent debriefs`,
+      detail: "Management started before the 60% mark in all recent debriefs with pacing data.",
+      ids: withPacing.map((s) => s.id)
+    });
+  }
+  const mentions = /* @__PURE__ */ new Map();
+  for (const s of window12) {
+    const report = studyReport(s);
+    for (const d of domains) {
+      for (const tag2 of statementTags(report, d)) {
+        const key = tag2.source + ":" + tag2.code;
+        if (!mentions.has(key)) mentions.set(key, { ...tag2, ids: [] });
+        const list = mentions.get(key).ids;
+        if (list.at(-1) !== s.id) list.push(s.id);
+      }
+    }
+  }
+  const topPatterns = [...mentions.values()].filter((t) => t.ids.length >= 2).sort((a, b) => b.ids.length - a.ids.length || a.code.localeCompare(b.code)).slice(0, 3);
+  for (const p of topPatterns) {
+    findings.push({
+      id: `pattern-${p.source}-${p.code}`,
+      category: "patterns",
+      severity: "info",
+      title: `${p.label} (${p.source} ${p.code})`,
+      detail: `Mentioned in ${p.ids.length} of your last ${window12.length} debriefs. Open supporting attempts to check whether this is a strength or recurring gap.`,
+      ids: p.ids
+    });
+  }
+  const marked12 = window12.filter((s) => domains.some((d) => graded(s.report.bands?.[d])));
+  if (marked12.length >= 3) {
+    for (let i = 0; i < domains.length; i++) {
+      const key = domains[i];
+      const valid = marked12.filter((s) => graded(s.report.bands?.[key]));
+      const missed = valid.filter((s) => !pass(s.report.bands?.[key]));
+      if (valid.length >= 3 && missed.length >= 2) {
+        findings.push({
+          id: `domain-gap-${key}`,
+          category: "domains",
+          severity: "priority",
+          title: `${names[i]} below pass in ${missed.length} of ${valid.length} recent attempts`,
+          detail: "Focus your next 2\u20133 stations on this domain and compare the supporting debriefs.",
+          ids: missed.map((s) => s.id)
+        });
+      }
+    }
+  }
+  return {
+    localOnly: true,
+    externalCalls: 0,
+    analysedCount: window12.length,
+    totalDebriefs: ended.length,
+    findings
   };
 }
 
@@ -33610,6 +33906,7 @@ function visible(s, episodeBySession = {}) {
     lastVoiceTurnId: Math.max(0, ...s.turns.map((t) => t.turnId || 0), ...(s.voiceEvents || []).map((e) => e.turnId || 0), ...(s.turnTimings || []).map((t) => t.turnId || 0)),
     turns: s.turns.map((t) => ({ ...t, text: formatTurnText(t) })),
     report: rep,
+    priorReports: priorReports(s),
     feedbackDomains: coachingDomains(rep),
     caseReview,
     cribSheet: s.stage === "ended" ? loadCribSheet(s.file) : null,
@@ -34415,7 +34712,7 @@ async function runIngestAI(rawText, providerPref, modalityPref, genderPref) {
     if (ingestCall === ctrl) ingestCall = null;
   }
 }
-async function generateTutorReply(s, userText, mode) {
+async function generateTutorReply(s, userText, mode, target) {
   const keys = getApiKeys();
   const c = lookup(s);
   const transcript = s.turns.map((t, i) => `${i + 1}. ${t.role === "doctor" ? "GP" : "Patient"}: ${assessmentText(t)}`).join("\n");
@@ -34451,6 +34748,7 @@ async function generateTutorReply(s, userText, mode) {
     "You are a warm, experienced UK MRCGP SCA Examiner & Clinical Tutor coaching a GP registrar on their saved practice station.",
     "Align your coaching with the SCA Master Handbook method (PRIME -> PATIENT -> DOCTOR -> HINGE -> SHARE -> COMPLETE, STOP -> CLARIFY -> DECIDE, One Breath One Question, Plan A -> barrier -> safe adaptation, and the 8-point completion loop: today, owner, when, results, interim, follow-up, failure plan, safety net).",
     modeRules,
+    target ? "Focused retry. The new message is a replacement GP response to turn " + target.turn + ". Compare only with that saved response for this skill: " + target.skill + ". Explain one improvement and one remaining gap. Do not change grades or clear safety flags." : "",
     "",
     "CASE CONTEXT (fictional training station):",
     `Candidate Brief:
@@ -34464,7 +34762,7 @@ ${transcript}`,
     `Saved Debrief Summary:
 ${reportSummary}`
   ].join("\n");
-  const history = (s.tutor || []).slice(-10).map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.text }));
+  const history = (s.tutor || []).filter((m) => target ? m.retry?.turn === target.turn && m.retry.index === target.index && m.retry.skill === target.skill : !m.retry).slice(-10).map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.text }));
   const input = [...history, { role: "user", content: userText }];
   const prompt = { instructions, input };
   const ctrl = new AbortController();
@@ -35031,7 +35329,7 @@ async function handle(op, a = {}) {
     case "begin": {
       if (!canStartStation()) throw Error("Configure your selected voice engine / API key (or ChatGPT connection) in Connection & audio first.");
       const s = current();
-      if (!s || !["brief", "paused"].includes(s.stage)) throw Error("Open a candidate brief first.");
+      if (!s || a.id && s.id !== a.id || !["brief", "paused"].includes(s.stage)) throw Error("Open the current candidate brief first.");
       if (s.stage === "brief") s.durationMs = !s.sittingId && a.minutes === 14 ? 84e4 : 72e4;
       if (s.stage === "brief") s.recordAudio = a.recordAudio !== false;
       s.started ??= Date.now();
@@ -35358,10 +35656,11 @@ async function handle(op, a = {}) {
       if (!text || text.length > 4e3) throw Error("Please enter a shorter question or practice response.");
       const mode = a.mode === "drill" ? "drill" : "discuss";
       const voice = ALL_TUTOR_VOICES.includes(a.voice) ? a.voice : ALL_TUTOR_VOICES.includes(db2.tutorVoice) ? db2.tutorVoice : "bf_emma";
-      const res = await generateTutorReply(s, text, mode);
+      const retry = retryTarget(s, a, mode);
+      const res = await generateTutorReply(s, text, mode, retry);
       s.tutor ??= [];
-      s.tutor.push({ role: "user", text, mode, at: Date.now() });
-      s.tutor.push({ role: "assistant", text: res.text, mode, provider: res.provider, at: Date.now() });
+      s.tutor.push({ retry, role: "user", text, mode, at: Date.now() });
+      s.tutor.push({ retry, role: "assistant", text: res.text, mode, provider: res.provider, at: Date.now() });
       if (s.tutor.length > 60) s.tutor = s.tutor.slice(-60);
       save(true);
       const wholeReply = tutorVoices.includes(voice) && res.text.length <= 3e3;
@@ -35400,8 +35699,7 @@ async function handle(op, a = {}) {
           const raw = await generate(s, prompt, { forDebrief: true, metrics });
           try {
             const checked = Object.assign(feedback(raw, s, record), metrics);
-            if (s.report) s.previousReport = s.report;
-            s.report = checked;
+            replaceAssessment(s, checked);
             break;
           } catch (e) {
             if (attempt === 1) throw Error("The feedback could not be verified. " + e.message + " Please retry.");
@@ -35486,8 +35784,16 @@ async function handle(op, a = {}) {
     }
     case "reportContent":
       return reportContent(a);
-    case "episodeList":
-      return { episodes: listEpisodes(), queue: episodeQueueSnapshot(), handbook: HANDBOOK_SUMMARY, modes: EPISODE_MODES };
+    case "episodeList": {
+      const eps = listEpisodes();
+      const doneFiles = new Set(db2.sessions.filter((x) => x.stage === "ended").map((x) => x.file));
+      const repeatSet = new Set(db2.needsRepeat || []);
+      const playlistCatalog = bank.filter((c) => c.playable).map((c) => {
+        const p = matchStudyPlan(c);
+        return { file: c.file, number: c.number, done: doneFiles.has(c.file), needsRepeat: repeatSet.has(c.file), plan: p ? { mock: p.mock, rank: p.rank, mockOrder: p.mockOrder } : null };
+      });
+      return { episodes: eps, playlists: buildRevisionPlaylists({ episodes: eps, catalog: playlistCatalog, sessions: db2.sessions }), queue: episodeQueueSnapshot(), handbook: HANDBOOK_SUMMARY, modes: EPISODE_MODES };
+    }
     case "episodeGet": {
       const ep = getEpisodeDetail(a.id);
       if (!ep) throw Error("Episode not found.");
@@ -36053,8 +36359,7 @@ async function ensureSessionDebrief(s, signal = null) {
     try {
       const checked = feedback(raw, s, record);
       if (result) Object.assign(checked, { provider: result.provider, model: result.model, searched: result.searched });
-      if (s.report) s.previousReport = s.report;
-      s.report = checked;
+      replaceAssessment(s, checked);
       save(true);
       return checked;
     } catch (e) {

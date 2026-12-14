@@ -85,6 +85,11 @@ function card(title,entry=false){
   return box;
 }
 function switchAccount(url){
+  try{
+    for(const k of Object.keys(localStorage)){
+      if(k.startsWith('sca_audio_pos_v1:'))localStorage.removeItem(k);
+    }
+  }catch{}
   channel.postMessage('changed');
   location.replace(url);
 }
