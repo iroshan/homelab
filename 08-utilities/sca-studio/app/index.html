@@ -33,6 +33,10 @@
         <span>Audio</span>
         <span id="epQueueBadge" class="tab-badge" hidden></span>
       </button>
+      <button data-nav="insights" title="Progress and weekly coaching">
+        <span class="nav-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18M7 16v-4m5 4V5m5 11V9"/></svg></span>
+        <span>Progress</span>
+      </button>
       <button data-nav="history" title="Station history">
         <span class="nav-ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
         <span>History</span>
@@ -58,20 +62,12 @@
     <section id="practice">
       <header class="page-head" id="practiceHead">
         <div>
-          <h1 id="heading" tabindex="-1">My practice</h1>
+          <h1 id="heading" tabindex="-1">Today’s practice</h1>
         </div>
         <button type="button" class="quiet exam-date" id="sprintCountdown" aria-controls="practiceDetails" aria-expanded="false" title="Edit feedback name and exam date">Practice details</button>
       </header>
       <div id="welcome">
-        <div id="usageLimits" aria-live="polite" hidden></div>
-        <details id="usageCounter" hidden>
-          <summary>Estimated usage charge <span>This month <strong id="usageMonth"></strong></span></summary>
-          <div class="usage-totals">
-            <span>Today <strong id="usageToday"></strong></span>
-            <span id="usageSince"></span>
-          </div>
-          <p class="meta">Includes tracked AI consultations, feedback and generated audio. Totals use UTC. No payment is taken here.</p>
-        </details>
+        <button id="usageWarning" hidden></button>
         <form class="card" id="practiceDetails" hidden aria-label="Practice details">
           <div class="practice-fields">
             <div>
@@ -91,12 +87,13 @@
           </div>
           <div id="practiceDetailsError" role="alert" hidden></div>
         </form>
-        <button id="resumeOpenBrief" class="resume-brief" hidden>Resume open station brief</button>
+
         <div class="plan-grid">
           <section id="sprintHero" class="next-case">
             <span class="case-kicker" id="sprintWeekEyebrow">Best 100</span>
             <h2 id="sprintNextTitle">Your next station</h2>
             <p id="sprintNextFocus"></p>
+            <span id="timeGuide"></span>
             <div class="case-actions">
               <button class="primary btn-lg" id="startNextPlanBtn">Open station brief</button>
               <button class="evidence-link" id="reviewEvidence" hidden>Review previous attempt</button>
@@ -112,40 +109,30 @@
             <button id="browsePlan">View my Best 100</button>
           </section>
         </div>
-        <section class="learning-grid">
-          <div id="dailyPractice" class="panel learning-card"></div>
-          <div id="mockHome" class="panel learning-card"></div>
-          <details class="panel learning-card" id="readiness"><summary id="readinessTitle">Readiness</summary><div id="readinessBody"></div></details>
-        </section>
-        <div id="sprintPatterns" class="panel sprint-patterns" hidden>
-          <div class="sprint-patterns-head">
-            <span class="eyebrow">Recurring feedback patterns · last <span id="sprintPatternsWindow">12</span> stations</span>
-            
-          </div>
-          <div class="sprint-pattern-chips" id="sprintPatternChips"></div>
+        <div id="practiceQueue">
+          <button id="welcomeRepeatBtn" hidden></button>
+          <button id="pendingBtn" hidden></button>
+          <button id="welcomeAudioBtn" hidden></button>
         </div>
+          <details class="panel learning-card" id="readiness"><summary id="readinessTitle">Readiness</summary><div id="readinessBody"></div></details>
         <div class="sprint-quick-grid">
           <button type="button" class="sprint-mini-card" id="welcomeCmdBtn">
-            <strong>Find a station</strong>
-            <span>Search all <span id="pool">—</span> <span id="poollabel">remote stations</span></span>
+            <strong>Browse cases</strong>
+            <span><span id="pool">—</span> <span id="poollabel">remote stations</span></span>
           </button>
           <button type="button" class="sprint-mini-card" id="resumeLastBtn" hidden>
             <strong>Latest feedback</strong>
             <span id="resumeLastMeta">Open your latest debrief &amp; AI tutor</span>
           </button>
-          <button type="button" class="sprint-mini-card" id="welcomeRepeatBtn">
-            <strong>Repeat queue</strong>
-            <span id="welcomeRepeatMeta">Review weak or safety-flagged stations</span>
-          </button>
-          <button type="button" class="sprint-mini-card" id="welcomeAudioBtn">
-            <strong>Practice audio</strong>
-            <span>Listen to your saved episodes</span>
-          </button>
         </div>
+        <section class="learning-grid">
+          <div id="dailyPractice" class="panel learning-card"></div>
+          <div id="mockHome" class="panel learning-card"></div>
+        </section>
         <details class="practice-options"><summary>Random practice</summary>
           <div class="actions"><label for="stationMode">Station pool</label>
           <select id="stationMode"><option value="remote">Telephone and video</option><option value="telephone">Telephone only</option></select>
-          <button id="new">Open random unseen station</button></div>
+          <button id="new">Open random station</button></div>
         </details>
       </div>
 
@@ -155,7 +142,7 @@
         <button type="button" id="reviewBackToHistory">Open History</button>
       </section>
       <div id="station" hidden>
-        <button type="button" class="back-to-plan" id="backToPlan" hidden>← My practice</button>
+        <button type="button" class="back-to-plan" id="backToPlan" hidden>← Today’s practice</button>
         <div id="mockHandoff" class="panel learning-card" hidden></div>
         <!-- Sticky Command & Timer Bar -->
         <div class="command-bar" id="stationBar">
@@ -222,9 +209,12 @@
                   <div class="eyebrow" id="startEyebrow">Step 1 · Read brief &amp; prepare</div>
                   <h3 id="startTitle">Your patient is waiting</h3>
                   <p id="ready"></p>
+
                 </div>
               </div>
 
+              <p class="meta" id="beginNotice">Begin starts the consultation timer and may incur usage charges.</p>
+              <label id="guideOption"><input type="checkbox" id="guided"> Guided practice with pacing and handbook</label>
               <div class="actions start-primary-actions">
                 <button type="button" id="preptimer" class="primary btn-lg">Start reading · 3 min</button>
                 <button id="begin" class="btn-lg">Begin consultation</button>
@@ -253,7 +243,7 @@
                 </div>
 
                 <div id="picker" class="brief-picker">
-                  <label for="stationPlanScope">Choose a specific topic or station</label>
+                  <label for="stationPlanScope">Choose a station</label>
                   <div class="row">
                     <select id="stationPlanScope" aria-label="Station list scope">
                       <option value="all">All remote stations</option>
@@ -261,7 +251,7 @@
                       <option value="top100_active">Top 100 · Weeks 1–7 (#1–88)</option>
                       <option value="plan_mock">Reserved Mock (#89–100)</option>
                     </select>
-                    <input id="stationfilter" autocomplete="off" placeholder="Filter by topic, e.g. asthma, safeguarding, paediatric…">
+                    <input id="stationfilter" autocomplete="off" placeholder="Number, video, telephone or #rank">
                   </div>
                   <div class="row"><select id="stationpick" aria-label="Choose station"></select><button type="button" id="pickload">Load station</button></div>
                 </div>
@@ -338,7 +328,7 @@
                 <button type="button" id="feedbackAndAudio" class="primary" hidden>Generate feedback and audio</button>
                 <button type="button" id="debriefEpisode" hidden>Generate audio</button>
                 <button type="button" id="mark">Generate feedback</button>
-                <button type="button" id="nextPlan" class="primary" hidden>Continue Best 100</button>
+                <button type="button" id="nextPlan" class="primary" hidden>Next in plan</button>
               </div>
               <p id="attemptAudioStatus" class="meta" role="status" hidden></p>
               <p id="audioCorrection" class="meta" hidden></p>
@@ -346,7 +336,7 @@
               <div class="actions debrief-secondary-actions">
                 <button type="button" id="next" class="quiet">Next in Cases list</button>
                 <button type="button" id="openTutorBtn" class="quiet">Practise with tutor</button>
-                <button type="button" id="replay" class="quiet">Replay station</button>
+                <button type="button" id="replay" class="quiet">Repeat this station</button>
               </div>
               <div id="stationReport"></div>
               <details class="review-tools"><summary>Attempt details, exports and MP3</summary><p id="attemptTechMeta" class="meta" hidden></p><div class="actions debrief-tools">
@@ -558,9 +548,10 @@
         <button type="button" id="libAddCaseBtn" class="primary">+ Add case</button>
       </header>
       <div class="card">
+        <button id="showTopics" aria-pressed="false">Reveal case titles</button>
         <div class="m3-search-pill">
           <svg class="search-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input id="libsearch" aria-label="Search cases by topic, patient or Best 100 rank" autocomplete="off" placeholder="Search by topic, patient or #plan rank">
+          <input id="libsearch" aria-label="Search by station, modality or Best 100 rank" autocomplete="off" placeholder="Number, video, telephone or #rank">
           <button type="button" id="libSearchClear" class="m3-search-clear" hidden aria-label="Clear search">×</button>
         </div>
         <div id="libPlanChips" class="m3-chip-row" aria-label="Study plan filters" style="margin-top:8px">
@@ -934,6 +925,15 @@
       </div>
     </section>
 
+    <section id="insights" hidden aria-labelledby="insightsTitle">
+      <header class="page-head">
+        <div><div class="eyebrow">Your practice</div><h1 id="insightsTitle" tabindex="-1">Progress</h1></div>
+        <button id="insightsHistory">Open History</button>
+      </header>
+      <div id="progressContent"></div>
+      <p class="meta">AI feedback is educational and can be wrong. Station difficulty and repeat attempts affect these results. They cannot predict your exam result.</p>
+    </section>
+
     <section id="history" hidden>
       <header class="page-head">
         <div>
@@ -941,6 +941,14 @@
           <h1>Station history</h1>
         </div>
       </header>
+        <div id="sprintPatterns" class="panel sprint-patterns" hidden>
+          <div class="sprint-patterns-head">
+            <span class="eyebrow">Recurring feedback patterns · last <span id="sprintPatternsWindow">12</span> stations</span>
+
+          </div>
+          <div class="sprint-pattern-chips" id="sprintPatternChips"></div>
+        </div>
+
       <div id="progress" class="card"></div>
       <div class="card" style="padding:12px 16px">
         <div class="m3-search-pill">
@@ -966,6 +974,19 @@
           <h1>Microphone, speaker &amp; connection</h1>
         </div>
       </header>
+      <button type="button" id="mobileTheme">Switch theme</button>
+      <section class="card" id="usagePanel" hidden>
+        <h2 tabindex="-1" id="usageHeading">Usage</h2>
+        <div id="usageLimits" aria-live="polite" hidden></div>
+        <details id="usageCounter" hidden>
+          <summary>Estimated usage charge <span>This month <strong id="usageMonth"></strong></span></summary>
+          <div class="usage-totals">
+            <span>Today <strong id="usageToday"></strong></span>
+            <span id="usageSince"></span>
+          </div>
+          <p class="meta">Includes tracked AI consultations, feedback and generated audio. Totals use UTC. No payment is taken here.</p>
+        </details>
+      </section>
       <div class="card" id="readyCheckCard">
         <div class="row">
           <div>
@@ -1052,7 +1073,7 @@
       <div class="cmd-sheet">
         <div class="cmd-head">
           <svg class="search-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input id="cmdInput" autocomplete="off" placeholder="Jump to any station (topic, patient, CEG, #plan)…">
+          <input id="cmdInput" autocomplete="off" placeholder="Number, video, telephone or #rank">
           <button type="button" id="cmdCloseBtn" class="m3-search-clear" aria-label="Close">×</button>
         </div>
         <div id="cmdList" class="cmd-list"></div>
@@ -1067,6 +1088,7 @@
             <div class="eyebrow" id="cribMeta">NICE / CKS Pocket Crib Sheet</div>
             <h3 id="cribTitle" style="margin:2px 0 0">Station</h3>
           </div>
+          <button type="button" id="freshBrief">Choose a fresh case</button>
           <button type="button" id="cribPracticeBtn" class="primary">Practice</button>
           <button type="button" id="cribCloseBtn" class="m3-search-clear" aria-label="Close">×</button>
         </div>
@@ -1092,6 +1114,7 @@
   </main>
   <script src="audio.js"></script>
   <script src="recorder.js"></script>
+  <script src="progress-ui.js"></script>
   <script src="ui.js"></script>
 </body>
 </html>

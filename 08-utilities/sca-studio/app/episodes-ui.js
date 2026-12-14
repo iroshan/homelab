@@ -737,8 +737,10 @@
     const hasSrc = !!playingEpisode && !!audio.getAttribute('src');
     bar.hidden = !hasSrc || onEpLib;
     if (!hasSrc) return;
-    if ($('miniTitle')) $('miniTitle').textContent = playingEpisode.meta?.title || 'Audio Episode';
-    if ($('miniChapter')) $('miniChapter').textContent = $('epActiveChapter')?.textContent || 'Full Episode';
+    const blind = !$('library').hidden || (!$('practice').hidden &&
+      (!$('welcome').hidden || $('station').dataset.stage !== 'ended'));
+    if ($('miniTitle')) $('miniTitle').textContent = blind ? 'Revision audio' : playingEpisode.meta?.title || 'Audio Episode';
+    if ($('miniChapter')) $('miniChapter').textContent = blind ? '' : $('epActiveChapter')?.textContent || 'Full Episode';
     if ($('miniPlayPause')) $('miniPlayPause').textContent = audio.paused ? '▶' : '⏸';
     if ($('miniSpeed')) $('miniSpeed').textContent = `${audio.playbackRate || 1}×`;
   }
@@ -1136,8 +1138,9 @@
 
   window.studioEpisodes = {
     queueForAttempt,
+    syncMiniPlayer,
     onOpen() {
-      if (!loadedOnce) { loadedOnce = true; refreshEpisodes(); }
+      if (!loadedOnce) { loadedOnce = true; populateAttemptSelect(); refreshEpisodes(); }
       else { populateStationSelect(); populateAttemptSelect(); renderBadges(); }
     },
     onStateChange() {

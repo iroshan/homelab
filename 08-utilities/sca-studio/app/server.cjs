@@ -25483,7 +25483,8 @@ function newStation(bank2, history, replay, excludeFile = null, options = {}) {
   const mockSet = options?.excludeMockFiles instanceof Set ? options.excludeMockFiles : new Set(options?.excludeMockFiles || []);
   const rawPool = mode === "remote" ? bank2.filter((c2) => c2.playable) : bank2.filter((c2) => c2.telephone);
   const nonMockPool = !replay && mockSet.size ? rawPool.filter((c2) => !mockSet.has(c2.file)) : rawPool;
-  const pool = nonMockPool.length ? nonMockPool : rawPool;
+  if (!replay && !nonMockPool.length && rawPool.length) throw Error("Only reserved mock stations are available. Change the station pool or open Timed mock.");
+  const pool = nonMockPool;
   const unseen = pool.filter((c2) => !used.has(c2.file));
   const baseChoices = unseen.length ? unseen : pool;
   const filtered = excludeFile && baseChoices.length > 1 ? baseChoices.filter((c2) => c2.file !== excludeFile) : baseChoices;
@@ -29690,6 +29691,64 @@ function mockStep(db3, files, action, id, now = Date.now()) {
   else if (run.waiting) throw Error("Wait for the break to finish or choose Skip break.");
   return { file: db3.sitting.files[run.next - 1], slot: run.next, sittingId: run.id };
 }
+function progressSnapshot(sessions, minimum = 5) {
+  const ended = sessions.filter((s) => s.stage === "ended" && s.id && s.file && s.report);
+  const marked = ended.filter((s) => graded(verdict(s.report)) || domains.some((d) => graded(s.report.bands?.[d])));
+  const ids = (rows) => rows.map((s) => s.id);
+  const recent = marked.slice(-8);
+  const rates = (rows) => domains.map((key, i) => {
+    const valid = rows.filter((s) => graded(s.report.bands?.[key]));
+    return { key, name: names[i], ids: ids(valid), passed: ids(valid.filter((s) => pass(s.report.bands[key]))) };
+  });
+  const debriefs = ended.slice(-12);
+  const mentions = /* @__PURE__ */ new Map();
+  for (const s of debriefs) {
+    const report = studyReport(s);
+    for (const domain of domains) {
+      for (const tag2 of statementTags(report, domain)) {
+        const key = tag2.source + ":" + tag2.code;
+        if (!mentions.has(key)) mentions.set(key, { ...tag2, ids: [] });
+        const list = mentions.get(key).ids;
+        if (list.at(-1) !== s.id) list.push(s.id);
+      }
+    }
+  }
+  const recurring = [...mentions.values()].filter((t) => t.ids.length >= 2).sort((a, b) => b.ids.length - a.ids.length || a.code.localeCompare(b.code) || a.source.localeCompare(b.source));
+  const rubric = (r) => JSON.stringify([r.version, r.rubricVersion ?? null, r.statementVersion ?? null]);
+  const complete2 = marked.filter((s) => s.report.version && domains.every((d) => graded(s.report.bands?.[d])));
+  const latest = complete2.at(-1);
+  const cohort = latest ? complete2.filter((s) => rubric(s.report) === rubric(latest.report)).slice(-8) : [];
+  const score = (s) => domains.filter((d) => pass(s.report.bands[d])).length;
+  const byFile = /* @__PURE__ */ new Map();
+  for (const s of complete2) {
+    if (!byFile.has(s.file)) byFile.set(s.file, []);
+    byFile.get(s.file).push(s);
+  }
+  const pairs = [];
+  for (const attempts of byFile.values()) {
+    const last = attempts.at(-1);
+    const first = attempts.find((s) => rubric(s.report) === rubric(last.report));
+    if (first === last) continue;
+    pairs.push({ first: first.id, last: last.id, from: score(first), to: score(last) });
+  }
+  const coachRates = rates(cohort).sort((a, b) => b.passed.length - a.passed.length);
+  const enough = cohort.length >= minimum;
+  const strongest = coachRates[0];
+  const weakest = coachRates.find((r) => r !== strongest && r.passed.length === coachRates.at(-1).passed.length);
+  return {
+    recent: ids(recent),
+    rates: rates(recent),
+    debriefs: ids(debriefs),
+    recurring,
+    pairs,
+    coach: {
+      ids: ids(cohort),
+      minimum,
+      strength: enough && strongest.passed.length > cohort.length / 2 ? strongest : null,
+      priority: enough && weakest.passed.length < cohort.length ? weakest : null
+    }
+  };
+}
 
 // studio/clinical-index.json
 var clinical_index_default = {
@@ -33689,6 +33748,7 @@ function state2() {
       sourcePlatform: c.sourcePlatform || "scarevision",
       done: doneFiles.has(c.file),
       safety: safetyFiles.has(c.file),
+      assessmentId: latestByFile.get(c.file)?.id,
       bookmarked: bookmarkSet.has(c.file),
       needsRepeat: repeatSet.has(c.file),
       hasCrib: cribJsonSet.has(safeBase(c.file)),
@@ -33785,6 +33845,7 @@ function state2() {
     reportJob: reportJob && reportJob.sessionId === s?.id ? reportJob : null,
     current: visible(s, episodeBySession),
     learning: learningPlan(allCatalog, db2.sessions),
+    progress: progressSnapshot(db2.sessions),
     sitting: sitting(db2),
     recurringStatements: topRecurringStatements(db2.sessions, { limit: 3, window: 12 }),
     history: db2.sessions.filter((x) => x.stage === "ended").slice().reverse().map((x) => {
@@ -35581,7 +35642,7 @@ var MIME = {
   ".mp3": "audio/mpeg",
   ".m4b": "audio/mp4"
 };
-var STATIC_ASSETS = /* @__PURE__ */ new Set(["pwa.js", "sw.js", "icon-192.png", "icon-512.png", "maskable-512.png", "apple-touch-icon.png", "index.html", "studio.css", "audio.js", "ui.js", "episodes-ui.js", "capture.js", "recorder.js", "studio-client.js", "realtime-client.js", "manifest.json", "icon.svg"]);
+var STATIC_ASSETS = /* @__PURE__ */ new Set(["pwa.js", "sw.js", "icon-192.png", "icon-512.png", "maskable-512.png", "apple-touch-icon.png", "index.html", "studio.css", "audio.js", "ui.js", "progress-ui.js", "episodes-ui.js", "capture.js", "recorder.js", "studio-client.js", "realtime-client.js", "manifest.json", "icon.svg"]);
 function validEpisodeId(id) {
   const clean = String(id || "").trim();
   if (!/^[a-zA-Z0-9_-]{3,80}$/.test(clean)) throw Error("Invalid episode ID.");
@@ -36970,6 +37031,7 @@ async function start() {
       let html = raw.toString("utf8");
       html = html.replace('href="manifest.json"', 'href="/manifest.json"');
       html = html.replace('href="icon.svg"', 'href="/icon.svg"');
+      html = html.replace('src="progress-ui.js"', 'src="/progress-ui.js"');
       html = html.replace('href="studio.css"', 'href="/studio.css"');
       html = html.replace('<script src="audio.js"></script>', '<script src="/studio-client.js"></script><script src="/audio.js"></script>');
       html = html.replace('<script src="recorder.js"></script>', '<script src="/recorder.js"></script>');
@@ -37114,7 +37176,7 @@ data: ${JSON.stringify(pendingAuth)}
       }
       if (req.method === "GET" || req.method === "HEAD") {
         const name = p === "/" ? "index.html" : p.slice(1);
-        const isSpaRoute = /^\/(?:practice|cases|episodes(?:\/(?:workbench|library|batch|play\/[a-zA-Z0-9_-]+))?|history|review\/[a-zA-Z0-9-]+|add-case|settings)\/?$/.test(p);
+        const isSpaRoute = /^\/(?:practice|cases|episodes(?:\/(?:workbench|library|batch|play\/[a-zA-Z0-9_-]+))?|history|progress|review\/[a-zA-Z0-9-]+|add-case|settings)\/?$/.test(p);
         const asset = staticCache.get(name) || (isSpaRoute ? staticCache.get("index.html") : null);
         if (!asset) {
           res.writeHead(404).end("Not found");
