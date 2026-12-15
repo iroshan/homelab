@@ -1,4 +1,5 @@
 // Classic script like ui.js. Rendering holds no cache outside the active view.
+let progressWindow=8;
 function renderProgress(){
   const host=$('progressContent');
   host.replaceChildren();
@@ -23,18 +24,18 @@ function renderProgress(){
     return new Date(stamp).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',
       ...(time?{hour:'2-digit',minute:'2-digit'}:{})});
   };
-  const range=ids=>ids.length?date(ids[0])+' – '+date(ids.at(-1)):'No attempts yet';
+  const range=ids=>{
+    if(!ids.length)return 'No attempts yet';
+    const a=date(ids[0]), b=date(ids.at(-1));
+    return a===b?a:a+' – '+b;
+  };
   const label=h=>stationLabel(byFile.get(h.file)||h);
   const locked=['live','paused'].includes(state.current?.stage);
   const review=(id,caption)=>{
     const h=byId.get(id);
     if(!h)return node('span','Attempt unavailable');
     const btn=learningButton(caption||label(h)+' · '+date(id,true),async()=>{
-      if(plan.resume&&!confirm('Leave your open briefing to review this attempt?'))return;
-      const next=await call('review',{id});
-      if(next.current?.id!==id)throw Error('This attempt is unavailable.');
-      render(next);showTab('practice');setMobileLiveTab('call');setWorkspaceTab('debrief');
-      $('finishedTitle').tabIndex=-1;$('finishedTitle').focus();
+      await openAttemptReview(id,'insights');
     });
     btn.disabled=locked;
     return btn;
@@ -67,8 +68,10 @@ function renderProgress(){
   if(week.length)notes.append(evidence(week.length+(week.length===1?' consultation':' consultations')+' in the last 7 days',week));
   else notes.append(node('p','No consultations in the last 7 days.'));
   const safety=plan.repeats.filter(c=>byId.get(c.assessmentId)?.safety);
+  const outsideSafetyIds=data.crossSession?.safetyScope?.outsidePlanIds||[];
   const count=r=>r.passed.length+' of '+r.ids.length;
-  if(safety.length)notes.append(evidence('Safety first · '+safety.length+' unresolved',safety.map(c=>c.assessmentId)));
+  if(safety.length)notes.append(evidence('Safety first · '+safety.length+' unresolved in this plan',safety.map(c=>c.assessmentId)));
+  if(outsideSafetyIds.length)notes.append(evidence('Earlier cases outside this plan · '+outsideSafetyIds.length,outsideSafetyIds));
   if(coach.ids.length<coach.minimum){
     notes.append(node('p',coach.ids.length+' of '+coach.minimum+' comparable assessments. Complete three graded domains per attempt to unlock a coaching summary.'));
   }else{
@@ -117,6 +120,88 @@ function renderProgress(){
   if(!picks.querySelector('button'))picks.append(learningButton('View practice options',openPlanHome));
   picks.append(node('small','Opens a briefing. Your plan stays unchanged.'));
   hero.append(notes,picks);host.append(hero);
+  const perfGrid=element('div','progress-grid');host.append(perfGrid);
+  const domain=card('Domain performance');
+  const trend=card('Recent attempts');
+  perfGrid.append(domain,trend);
+  const allMarked=Array.isArray(data.allMarked)?data.allMarked:[];
+  const domainBody=element('div',''),trendBody=element('div','');
+  if(allMarked.length>8){
+    const winBar=element('div','cs-filter-row');
+    winBar.setAttribute('aria-label','Progress window');
+    const opts=[[8,'Last 8'],...(allMarked.length>8?[[20,'Last 20']]:[]),[0,`All (${allMarked.length})`]];
+    for(const [val,lbl] of opts){
+      const b=element('button','cs-filter-btn'+(progressWindow===val?' selected':''),lbl);
+      b.type='button';
+      b.onclick=()=>{progressWindow=val;renderProgress();};
+      winBar.append(b);
+    }
+    domain.append(winBar);
+  }
+  domain.append(domainBody);
+  trend.append(trendBody);
+  const sliceRows=allMarked.length
+    ?(progressWindow>0?allMarked.slice(-progressWindow):allMarked)
+    :null;
+  const viewIds=sliceRows?sliceRows.map(r=>r.id):recent;
+  const viewRates=sliceRows
+    ?[['d1','Data gathering'],['d2','Clinical management'],['d3','Relating to others']].map(([key,name])=>{
+        const valid=sliceRows.filter(r=>r[key]==='pass'||r[key]==='fail');
+        return {key,name,ids:valid.map(r=>r.id),passed:valid.filter(r=>r[key]==='pass').map(r=>r.id)};
+      })
+    :rates;
+  domainBody.append(meta((progressWindow>0&&allMarked.length>progressWindow?'Last '+viewIds.length:'All '+viewIds.length)+' marked attempts · '+range(viewIds)));
+  for(const r of viewRates){
+    const row=element('div','domain-frequency');
+    const title=r.name+' · '+(r.ids.length?count(r)+' passed':'No grades');
+    if(!r.ids.length){row.append(node('strong',title));domainBody.append(row);continue;}
+    row.append(fold(title,d=>{
+      for(const id of [...r.ids].reverse()){
+        const h=byId.get(id);
+        if(h)d.append(review(id,label(h)+' · '+date(id,true)+' · '+h.bands[r.key].replaceAll('_',' ')));
+      }
+    }));
+    const bar=node('progress','');bar.max=r.ids.length;bar.value=r.passed.length;
+    bar.setAttribute('aria-label',title);row.append(bar);domainBody.append(row);
+  }
+  if(data.longitudinal){
+    const lg=data.longitudinal;
+    const parts=[];
+    if(lg.earlierDomainPct!==null&&lg.recentDomainPct!==null)parts.push(`Domain pass rate: ${lg.earlierDomainPct}% → ${lg.recentDomainPct}%`);
+    if(lg.earlierSafetyPct!==null&&lg.recentSafetyPct!==null)parts.push(`Safety flags: ${lg.earlierSafetyPct}% → ${lg.recentSafetyPct}%`);
+    if(lg.earlierPacingPct!==null&&lg.recentPacingPct!==null)parts.push(`Late management (≥60%): ${lg.earlierPacingPct}% → ${lg.recentPacingPct}%`);
+    if(parts.length){
+      const strip=element('p','meta longitudinal-strip',`Trajectory (first ${lg.earlierCount} vs latest ${lg.recentCount} marked): `+parts.join(' · '));
+      domainBody.append(strip);
+    }
+  }
+  domainBody.append(meta('Only recognised grades count. AI practice ratings only — not an exam score prediction.'));
+  if(viewIds.length){
+    trendBody.append(meta('Domains passed per attempt · oldest to newest'));
+    const chart=element('div','attempt-chart');chart.setAttribute('aria-hidden','true');
+    const table=node('table',''),header=node('tr','');
+    for(const name of ['Attempt','Date','Passed / graded'])header.append(node('th',name));
+    table.append(header);
+    const chartIds=viewIds.slice(-16);
+    for(const [i,id] of chartIds.entries()){
+      const n=viewRates.filter(r=>r.ids.includes(id)).length;
+      const passed=viewRates.filter(r=>r.passed.includes(id)).length;
+      const value=n?passed+'/'+n:'—';
+      const col=element('div','attempt-column');
+      col.append(node('b',value));
+      for(let j=3;j>=1;j--)col.append(element('span',j>n?'ungraded':j<=passed?'passed':'graded'));
+      col.append(node('small',String(viewIds.length-chartIds.length+i+1)));chart.append(col);
+    }
+    for(const [i,id] of viewIds.entries()){
+      const n=viewRates.filter(r=>r.ids.includes(id)).length;
+      const passed=viewRates.filter(r=>r.passed.includes(id)).length;
+      const value=n?passed+'/'+n:'—';
+      const row=node('tr',''),cell=node('td','');
+      cell.append(review(id,String(i+1)+' · '+label(byId.get(id))));
+      row.append(cell,node('td',date(id)),node('td',value));table.append(row);
+    }
+    trendBody.append(chart,fold('Attempt table and debriefs',d=>d.append(table)));
+  }else trendBody.append(meta('Your first marked consultation will appear here.'));
   if(data.crossSession){
     const cs=data.crossSession;
     const csCard=card('Cross-session coaching','cross-session-card');
@@ -157,8 +242,16 @@ function renderProgress(){
       csCard.append(filters,listHost);
       drawFindings();
     }
+    if(outsideSafetyIds.length){
+      const earlier=fold(`Earlier cases outside this plan · ${outsideSafetyIds.length} (archived)`,d=>{
+        d.append(meta('Completed on older stations outside the current training library. Open any attempt to review the evidence.'));
+        for(const id of [...outsideSafetyIds].reverse())d.append(review(id));
+      });
+      earlier.className='earlier-safety-fold';
+      csCard.append(earlier);
+    }
     if(cs.analysedCount>0){
-      const jump=learningButton('Start AI Weakness Drill ↓',()=>{
+      const jump=learningButton('Open Practice coach ↓',()=>{
         const panel=document.getElementById('crossCoachPanel');
         if(panel){panel.scrollIntoView({behavior:'smooth',block:'start'});document.getElementById('crossCoachHeading')?.focus({preventScroll:true});}
       });
@@ -169,44 +262,6 @@ function renderProgress(){
     host.append(csCard);
   }
   const grid=element('div','progress-grid');host.append(grid);
-  const domain=card('Domain performance');
-  const trend=card('Recent attempts');
-  grid.append(domain,trend);
-  domain.append(meta('Last '+recent.length+' marked attempts · '+range(recent)));
-  for(const r of rates){
-    const row=element('div','domain-frequency');
-    const title=r.name+' · '+(r.ids.length?count(r)+' passed':'No grades');
-    if(!r.ids.length){row.append(node('strong',title));domain.append(row);continue;}
-    row.append(fold(title,d=>{
-      for(const id of [...r.ids].reverse()){
-        const h=byId.get(id);
-        if(h)d.append(review(id,label(h)+' · '+date(id,true)+' · '+h.bands[r.key].replaceAll('_',' ')));
-      }
-    }));
-    const bar=node('progress','');bar.max=r.ids.length;bar.value=r.passed.length;
-    bar.setAttribute('aria-label',title);row.append(bar);domain.append(row);
-  }
-  domain.append(meta('Only recognised grades count. Expand a domain for original grades and feedback.'));
-  if(recent.length){
-    trend.append(meta('Domains passed per attempt · oldest to newest'));
-    const chart=element('div','attempt-chart');chart.setAttribute('aria-hidden','true');
-    const table=node('table',''),header=node('tr','');
-    for(const name of ['Attempt','Date','Passed / graded'])header.append(node('th',name));
-    table.append(header);
-    for(const [i,id] of recent.entries()){
-      const n=rates.filter(r=>r.ids.includes(id)).length;
-      const passed=rates.filter(r=>r.passed.includes(id)).length;
-      const value=n?passed+'/'+n:'—';
-      const col=element('div','attempt-column');
-      col.append(node('b',value));
-      for(let j=3;j>=1;j--)col.append(element('span',j>n?'ungraded':j<=passed?'passed':'graded'));
-      col.append(node('small',String(i+1)));chart.append(col);
-      const row=node('tr',''),cell=node('td','');
-      cell.append(review(id,String(i+1)+' · '+label(byId.get(id))));
-      row.append(cell,node('td',date(id)),node('td',value));table.append(row);
-    }
-    trend.append(chart,fold('Attempt table and debriefs',d=>d.append(table)));
-  }else trend.append(meta('Your first marked consultation will appear here.'));
   const flags=card('Repeat queue'),patterns=card('Recurring feedback');
   grid.append(flags,patterns);
   flags.append(meta('Latest assessed result per practice station · mocks separate'));
@@ -238,7 +293,7 @@ function renderProgress(){
   const topics=card('Clinical experience groups','topic-coverage');
   grid.append(topics);
   const scope=node('select','');scope.setAttribute('aria-label','Topic coverage scope');
-  scope.append(new Option('Best 100 training','plan'),new Option('All practice stations','all'));
+  scope.append(new Option('Training library','plan'),new Option('All practice stations','all'));
   const list=element('div','topic-list');
   topics.append(scope,meta('Grouped by RCGP Clinical Experience Group. Reserved mocks are excluded.'),list);
   function drawTopics(){

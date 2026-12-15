@@ -76,6 +76,16 @@
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   }
 
+  function fmtBrowseDuration(ms) {
+    const sec = Math.max(0, Math.round((Number(ms) || 0) / 1000));
+    if (sec >= 3600) {
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      return m > 0 ? `${h}h ${m}m` : `${h}h`;
+    }
+    return fmtDuration(ms);
+  }
+
   function fmtSize(bytes) {
     const b = Number(bytes) || 0;
     if (b >= 1048576) return (b / 1048576).toFixed(1) + ' MB';
@@ -274,7 +284,7 @@
 
     const t = autopsy.telemetry || {};
     const verdictBox = el('div', '', 'autopsy-verdict');
-    verdictBox.append(el('div', 'FORENSIC AUTOPSY VERDICT', 'eyebrow'), el('p', autopsy.headlineVerdict || ''));
+    verdictBox.append(el('div', 'Detailed review summary', 'eyebrow'), el('p', autopsy.headlineVerdict || ''));
     const telBar = el('div', '', 'tags');
     if (t.durationLabel && t.durationLabel !== 'Unknown') telBar.append(el('span', `Duration: ${t.durationLabel}`, 'pill'));
     if (Number.isFinite(t.doctorTalkPct)) telBar.append(el('span', `GP Talk: ${t.doctorTalkPct}% (${t.doctorWords}w vs ${t.patientWords}w pt)`, 'pill ' + (t.doctorTalkPct > 65 ? 'warn-pill' : '')));
@@ -342,7 +352,7 @@
     }
 
     if (Array.isArray(autopsy.microMoments) && autopsy.microMoments.length) {
-      container.append(el('h4', `Chronological Microscopic Surgery (${autopsy.microMoments.length} Key Moments)`, 'autopsy-h4'));
+      container.append(el('h4', `Key consultation moments (${autopsy.microMoments.length})`, 'autopsy-h4'));
       for (const m of autopsy.microMoments) {
         const sev = m.severity === 'critical' ? 'critical' : m.severity === 'high' ? 'high' : 'polish';
         const card = el('div', '', `micro-card sev-${sev}`);
@@ -386,7 +396,7 @@
     }
 
     if (Array.isArray(autopsy.ukEnglishSurgery) && autopsy.ukEnglishSurgery.length) {
-      container.append(el('h4', 'UK English & Natural GP Phrasing Surgery', 'autopsy-h4'));
+      container.append(el('h4', 'UK GP phrasing suggestions', 'autopsy-h4'));
       for (const u of autopsy.ukEnglishSurgery) {
         const card = el('div', '', 'micro-card sev-polish');
         const saidBox = el('div', '', 'micro-quote said');
@@ -546,7 +556,7 @@
       const count = pl.items?.length || 0;
       btn.append(
         el('span', pl.title, 'ep-pl-tab-title'),
-        el('span', count ? `${count} · ${fmtDuration(pl.totalDurationMs)}` : '0', 'ep-pl-tab-meta')
+        el('span', count ? `${count} · ${fmtBrowseDuration(pl.totalDurationMs)}` : '0', 'ep-pl-tab-meta')
       );
       btn.onclick = () => {
         selectedPlaylistId = pl.id;
@@ -657,7 +667,10 @@
     });
     if (summary) {
       const readyCount = episodes.filter(e => e.files?.m4b || e.files?.mp3).length;
-      summary.textContent = `${items.length} of ${episodes.length} episodes shown · ${readyCount} ready to play`;
+      const scriptOnlyCount = Math.max(0, episodes.length - readyCount);
+      summary.textContent = scriptOnlyCount > 0
+        ? `${items.length} of ${episodes.length} episodes (${readyCount} ready to play · ${scriptOnlyCount} ${scriptOnlyCount === 1 ? 'script' : 'scripts'} only)`
+        : `${items.length} of ${episodes.length} episodes ready to play`;
     }
     list.replaceChildren();
     if (!items.length) {
@@ -669,8 +682,8 @@
       const left = el('div', '', 'ep-lib-info');
       const titleWrap = el('div', '', 'ep-lib-title-row');
       titleWrap.append(el('strong', ep.title || ep.id));
-      if (ep.isPersonalUpgrade) titleWrap.append(el('span', 'My Upgrade', 'pill upgrade'));
-      else if (ep.hasAutopsy || ep.mode === 'upgrade_forensic') titleWrap.append(el('span', 'Autopsy', 'pill video'));
+      if (ep.isPersonalUpgrade) titleWrap.append(el('span', 'Personalised', 'pill upgrade'));
+      else if (ep.hasAutopsy || ep.mode === 'upgrade_forensic') titleWrap.append(el('span', 'Detailed review', 'pill video'));
       left.append(titleWrap);
       const metaParts = [
         ep.durationMs ? fmtDuration(ep.durationMs) : (ep.stats?.estTotalMin ? `~${ep.stats.estTotalMin}m est.` : ''),
@@ -868,7 +881,7 @@
           renderAutopsyReport(playAutopsy, detail.autopsy);
           playAutopsy.hidden = false;
           toggleBtn.hidden = false;
-          toggleBtn.textContent = 'Hide Forensic Autopsy';
+          toggleBtn.textContent = 'Hide detailed review';
         } else {
           playAutopsy.hidden = true;
           playAutopsy.replaceChildren();
@@ -919,12 +932,42 @@
     } catch {}
   }
 
+  let miniTypingFocused = false;
+  let miniFocusOutTimer = null;
+  function syncMiniTypingState() {
+    const bar = $('miniPlayer'), audio = $('epPlayer');
+    if (!bar || !audio) return;
+    const compact = !bar.hidden && !!audio.paused && miniTypingFocused && window.innerWidth <= 820;
+    bar.classList.toggle('compact-typing', compact);
+    document.body.classList.toggle('mini-player-compact', compact);
+  }
+  document.addEventListener('focusin', e => {
+    if (e.target && e.target.matches && e.target.matches('input, textarea')) {
+      if (miniFocusOutTimer) { clearTimeout(miniFocusOutTimer); miniFocusOutTimer = null; }
+      miniTypingFocused = true;
+      syncMiniTypingState();
+    }
+  });
+  document.addEventListener('focusout', e => {
+    if (e.target && e.target.matches && e.target.matches('input, textarea')) {
+      if (miniFocusOutTimer) clearTimeout(miniFocusOutTimer);
+      miniFocusOutTimer = setTimeout(() => {
+        miniTypingFocused = Boolean(document.activeElement?.matches?.('input, textarea'));
+        syncMiniTypingState();
+      }, 90);
+    }
+  });
+  window.addEventListener('resize', syncMiniTypingState);
+
   function syncMiniPlayer() {
     const bar = $('miniPlayer'), audio = $('epPlayer');
     if (!bar || !audio) return;
     const onEpLib = !$('episodes')?.hidden && !$('epPaneLibrary')?.hidden && !$('epPlayerCard')?.hidden;
     const hasSrc = !!playingEpisode && !!audio.getAttribute('src');
     bar.hidden = !hasSrc || onEpLib;
+    document.body.classList.toggle('has-mini-player', !bar.hidden);
+    bar.classList.toggle('is-paused', !!audio.paused);
+    syncMiniTypingState();
     if (!hasSrc) return;
     const blind = !$('library').hidden || (!$('practice').hidden &&
       (!$('welcome').hidden || $('station').dataset.stage !== 'ended'));
@@ -1113,7 +1156,7 @@
     const p = $('epPlayAutopsy');
     if (!p) return;
     p.hidden = !p.hidden;
-    $('epToggleAutopsyBtn').textContent = p.hidden ? 'Show Forensic Autopsy' : 'Hide Forensic Autopsy';
+    $('epToggleAutopsyBtn').textContent = p.hidden ? 'Show detailed review' : 'Hide detailed review';
   };
   if ($('epLibSearch')) $('epLibSearch').oninput = renderLibraryList;
   if ($('epLibFilter')) $('epLibFilter').onchange = renderLibraryList;
@@ -1152,7 +1195,7 @@
     btn.disabled = true;
     setStatus(sourceMode === 'attempt'
       ? ($('epUpgradeLength')?.value === 'forensic'
-          ? 'Stage 1/2: Running Microscopic Forensic Autopsy on every turn… (may take 60–150s)'
+          ? 'Stage 1/2: Running detailed turn-by-turn review… (may take 60–150s)'
           : 'Analysing your consultation + Debrief and crafting your upgraded script… (may take 45–120s)')
       : 'Producing Parts A–D script & checking UK clinical guidance… (may take 30–90s)');
     try {

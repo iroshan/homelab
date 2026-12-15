@@ -1,29 +1,29 @@
 /* Google Pixel / Material 3 Expressive — Pixel Day (Light Default) & Pixel Night (Dark) */
 :root,
 [data-theme="light"] {
-  --surface: #F6FAF8;
-  --surface-low: #EFF5F2;
+  --surface: #F4F8F6;
+  --surface-low: #EDF3F0;
   --surface-container: #FFFFFF;
-  --surface-high: #E6EFEA;
+  --surface-high: #E5EFEA;
   --surface-highest: #DCE7E1;
-  --outline-variant: rgba(20, 38, 34, 0.10);
-  --outline-strong: rgba(20, 38, 34, 0.22);
-  --text: #14221F;
-  --text-muted: #4C635D;
+  --outline-variant: #DBE5E0;
+  --outline-strong: #C2D3CC;
+  --text: #172521;
+  --text-muted: #50645F;
   --primary: #006B58;
-  --primary-hover: #005546;
+  --primary-hover: #005445;
   --on-primary: #FFFFFF;
-  --primary-container: #C2F2E2;
-  --on-primary-container: #002019;
+  --primary-container: #D1F4E8;
+  --on-primary-container: #0E3A2F;
   --tertiary: #00658E;
   --tertiary-container: #D3EEFF;
   --warn: #9A5B00;
   --warn-container: #FFE8C2;
-  --danger: #BA1A1A;
-  --danger-container: #FFDAD6;
-  --radius-xl: 28px;
-  --radius-lg: 20px;
-  --radius-md: 16px;
+  --danger: #A6361E;
+  --danger-container: #FFF1E8;
+  --radius-xl: 24px;
+  --radius-lg: 22px;
+  --radius-md: 14px;
   --radius-pill: 999px;
   --ease-m3: cubic-bezier(0.2, 0, 0, 1);
 
@@ -50,26 +50,26 @@
 }
 
 [data-theme="dark"] {
-  --surface: #0F1413;
-  --surface-low: #161C1A;
-  --surface-container: #1B2320;
-  --surface-high: #242E2A;
-  --surface-highest: #2E3A35;
-  --outline-variant: rgba(200, 232, 222, 0.10);
-  --outline-strong: rgba(200, 232, 222, 0.22);
-  --text: #E6F0EC;
-  --text-muted: #9CB3AC;
-  --primary: #74DBBE;
-  --primary-hover: #5CC8AA;
-  --on-primary: #00382C;
-  --primary-container: #005142;
-  --on-primary-container: #A7F3DC;
+  --surface: #101916;
+  --surface-low: #14201C;
+  --surface-container: #192522;
+  --surface-high: #21302C;
+  --surface-highest: #2A3B36;
+  --outline-variant: #354740;
+  --outline-strong: #4A6158;
+  --text: #EDF5F2;
+  --text-muted: #B7CBC4;
+  --primary: #86E0C7;
+  --primary-hover: #A1EBD6;
+  --on-primary: #10392F;
+  --primary-container: #204E40;
+  --on-primary-container: #D7F7EC;
   --tertiary: #7CD0FF;
   --tertiary-container: #16374A;
   --warn: #FFB951;
   --warn-container: #4A3000;
-  --danger: #FFB4AB;
-  --danger-container: #531C1E;
+  --danger: #FFB399;
+  --danger-container: #412920;
 
   --bg: var(--surface);
   --bg-elev: var(--surface-container);
@@ -2483,4 +2483,667 @@ html { scroll-padding-top: 80px; }
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Reassessment refinements: strict reading veil, return bar, unobtrusive restart, earlier safety fold, longitudinal strip */
+.station-return-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.return-brief-btn{background:var(--accent-soft,rgba(20,115,80,.1));color:var(--accent,#147350);border-color:var(--accent,#147350)}
+.brief-veil{padding:18px 14px;border:1px dashed var(--line);border-radius:12px;background:var(--surface-2,rgba(0,0,0,.02));text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px}
+.brief-veil p{margin:0}
+.live-foot-actions{display:flex;justify-content:flex-end;margin-top:8px}
+.restart-subtle-btn{font-size:12px;padding:4px 10px;opacity:.72}
+.restart-subtle-btn:hover,.restart-subtle-btn:focus-visible{opacity:1}
+.earlier-safety-fold{margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
+.longitudinal-strip{margin-top:10px;padding:8px 10px;border-radius:8px;background:var(--surface-2,rgba(0,0,0,.03));font-weight:500}
+
+/* ---------- AI Coaching Tools (Structure Radar, 3-Min Rx Drill, 45s Micro-Drill, Pre-Case Cue, AI Finder) ---------- */
+.radar-strip {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--surface-low);
+  border: 1px solid var(--outline-variant);
+}
+.radar-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.radar-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid var(--outline-variant);
+  transition: background 180ms var(--ease-m3), color 180ms var(--ease-m3), border-color 180ms var(--ease-m3);
+}
+.radar-pill.pending {
+  background: var(--surface-high);
+  color: var(--text-muted);
+}
+.radar-pill.partial {
+  background: var(--warn-container);
+  color: var(--warn);
+  border-color: transparent;
+}
+.radar-pill.covered {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  border-color: transparent;
+}
+.radar-hinge-banner {
+  margin: 8px 0 0;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--warn-container);
+  color: var(--warn);
+  font-size: 13px;
+  font-weight: 600;
+}
+.coach-radar-box {
+  margin: 8px 0 10px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--surface-low);
+  border: 1px solid var(--outline-variant);
+}
+
+.precue-card {
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface-low);
+  border: 1px solid var(--outline-variant);
+  border-left: 3px solid var(--primary);
+}
+.precue-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.precue-actions {
+  display: flex;
+  gap: 6px;
+}
+.precue-actions button {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+.precue-card strong {
+  display: block;
+  font-size: 14.5px;
+  margin-bottom: 2px;
+}
+.precue-card p {
+  margin: 0 0 4px;
+}
+
+.rx-drill-card {
+  margin-bottom: 16px;
+}
+.rx-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.rx-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.rx-controls select {
+  flex: 1 1 220px;
+}
+.rx-stage {
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface-low);
+  border: 1px solid var(--outline-variant);
+}
+.rx-meta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.rx-stem {
+  margin: 0 0 6px;
+  font-size: 14.5px;
+}
+.rx-question {
+  margin: 0 0 10px;
+  font-weight: 600;
+}
+.rx-stage textarea {
+  width: 100%;
+  margin-bottom: 8px;
+}
+.rx-check-result,
+.rx-reveal-box {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface-container);
+  border: 1px solid var(--outline-variant);
+}
+.rx-reveal-box p {
+  margin: 0 0 8px;
+}
+.rx-trap {
+  color: var(--warn);
+}
+.rx-phrase {
+  color: var(--primary);
+}
+.rx-rate-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--outline-variant);
+}
+.rx-summary {
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+.micro-drill-box {
+  margin: 12px 0;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface-low);
+  border: 1px solid var(--outline-strong);
+}
+.micro-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.micro-head-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.micro-timer {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  font-size: 13px;
+}
+.micro-timer.warn {
+  background: var(--warn-container);
+  color: var(--warn);
+}
+.micro-cue {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--primary);
+  background: var(--surface-container);
+  border-radius: 0 10px 10px 0;
+  font-style: italic;
+}
+.micro-musthit {
+  margin: 6px 0 10px;
+  padding-left: 18px;
+  font-size: 13.5px;
+}
+.micro-result {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface-container);
+  border: 1px solid var(--outline-variant);
+}
+.micro-checklist {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+}
+.micro-checklist li {
+  padding: 3px 0;
+  font-size: 13.5px;
+}
+.micro-checklist li.hit {
+  color: var(--primary);
+  font-weight: 600;
+}
+.micro-checklist li.miss {
+  color: var(--warn);
+}
+.micro-model {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-low);
+  font-size: 13.5px;
+}
+
+.ai-find-btn {
+  flex: 0 0 auto;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--outline-strong);
+  background: var(--surface-container);
+  color: var(--primary);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ai-find-btn:hover:not(:disabled) {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+.ai-match-panel {
+  margin: 10px 0;
+  border-left: 3px solid var(--primary);
+}
+.ai-match-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.ai-match-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--outline-variant);
+}
+.ai-match-row p {
+  margin: 2px 0 0;
+}
+
+@media (max-width: 820px) {
+  .ai-match-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .ai-match-row button {
+    width: 100%;
+  }
+  .rx-controls button,
+  .rx-rate-row button {
+    flex: 1 1 auto;
+  }
+  .precue-head {
+    flex-wrap: wrap;
+  }
+}
+
+/* ---------- Signed-In QA Polish: Archived Repeats, Verified Coach Citations, Mobile Mini-Player Clearance ---------- */
+.archived-repeats-section {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--outline-strong);
+}
+.archived-repeats-section h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+.archived-repeat-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  margin-top: 8px;
+}
+.archived-repeat-info {
+  flex: 1;
+  min-width: 0;
+}
+.coach-ref-pill {
+  display: inline-flex;
+  align-items: center;
+  margin: 0 3px;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--outline-strong);
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  vertical-align: baseline;
+}
+.coach-ref-pill:hover:not(:disabled) {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.coach-ref-missing {
+  display: inline-block;
+  margin: 0 3px;
+  font-size: 12px;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+@media (max-width: 820px) {
+  .archived-repeat-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  body.has-mini-player:not(.account-page) main {
+    padding-bottom: calc(196px + var(--safe-b, 0px));
+  }
+  body.has-mini-player.mini-player-compact:not(.account-page) main {
+    padding-bottom: calc(120px + var(--safe-b, 0px));
+  }
+  body.has-mini-player .tutor-card,
+  body.has-mini-player .cross-coach-card,
+  body.has-mini-player input,
+  body.has-mini-player textarea {
+    scroll-margin-bottom: 184px;
+  }
+  .mini-player.compact-typing {
+    left: auto;
+    right: 10px;
+    width: auto;
+    max-width: calc(100vw - 20px);
+    padding: 6px 10px;
+    bottom: calc(70px + var(--safe-b, 0px));
+    border-radius: var(--radius-pill);
+  }
+  .mini-player.compact-typing .mini-player-ch,
+  .mini-player.compact-typing #miniBack15,
+  .mini-player.compact-typing #miniFwd15,
+  .mini-player.compact-typing #miniSpeed,
+  .mini-player.compact-typing #miniExpand {
+    display: none;
+  }
+  .mini-player.compact-typing .mini-player-title {
+    max-width: 140px;
+    font-size: 12px;
+  }
+}
+
+/* ---------- Pixel Medical Design Pass: Unified Shell, Restraint, Flat Lists & Mobile Topbar ---------- */
+html { scroll-padding-top: 84px; }
+main { max-width: 1380px; padding: 20px 24px 96px; }
+#practiceHead, #welcome, #library, #history, #episodes, #insights, #setup, #ingest {
+  max-width: 1160px;
+  margin-inline: auto;
+}
+#station {
+  max-width: 1340px;
+  margin-inline: auto;
+}
+.card, .panel {
+  box-shadow: none !important;
+  border-radius: var(--radius-lg) !important;
+  border: 1px solid var(--outline-variant);
+  background: var(--surface-container);
+}
+h1, #practiceHead h1 {
+  font-size: 32px;
+  line-height: 1.2;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+}
+h2 {
+  font-size: 22px;
+  line-height: 1.25;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+.next-case h2 {
+  font-size: clamp(26px, 3vw, 34px);
+  font-weight: 650;
+}
+#timer, .progress-number, .facts strong, .ep-ch-time, .micro-timer {
+  font-variant-numeric: tabular-nums;
+}
+.safety-banner, .domain-card, .crit-row, .rewrite, .moment-box,
+#report h3, #report h4, #crossCoachPanel, #rxDrillCard {
+  scroll-margin-top: 96px;
+}
+
+/* Mobile-only Top Bar (5-tab bottom nav + topbar Search, Theme, Settings) */
+.mobile-topbar {
+  display: none;
+}
+.mobile-brand-btn {
+  border: none;
+  background: transparent;
+  padding: 4px 6px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.mobile-brand-btn:hover { background: transparent; border-color: transparent; }
+.mobile-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mobile-topbar .rail-icon-btn {
+  width: 44px;
+  height: 44px;
+}
+.mobile-topbar .rail-icon-btn.selected {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+/* Practice flat-row panels */
+#dailyPractice button, #mockHome button {
+  border-radius: 12px;
+  border: 1px solid var(--outline-variant);
+  background: var(--surface-low);
+}
+#dailyPractice button:hover:not(:disabled), #mockHome button:hover:not(:disabled) {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  border-color: transparent;
+}
+
+/* Cases compact toolbar & unified flat-row list surface */
+.cases-toolbar-card { padding: 14px 16px; }
+.cases-toolbar-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cases-toolbar-top .m3-search-pill {
+  flex: 1 1 280px;
+}
+.cases-toolbar-btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+#showTopics { margin-bottom: 0; min-height: 44px; }
+#liblist {
+  display: block;
+  background: var(--surface-container);
+  border: 1px solid var(--outline-variant);
+  border-radius: 20px;
+  overflow: visible;
+}
+#liblist:empty { display: none; }
+#liblist > .case-card,
+.list-surface > .case-card {
+  border: none;
+  border-radius: 0;
+  border-top: 1px solid var(--outline-variant);
+  padding: 12px 16px;
+  background: transparent;
+  margin-bottom: 0;
+}
+#liblist > .case-card:first-child,
+.list-surface > .case-card:first-child {
+  border-top: none;
+  border-radius: 20px 20px 0 0;
+}
+#liblist > .case-card:last-child,
+.list-surface > .case-card:last-child {
+  border-radius: 0 0 20px 20px;
+}
+#liblist > .case-card:only-child,
+.list-surface > .case-card:only-child {
+  border-radius: 20px;
+}
+#liblist > .case-card:hover,
+.list-surface > .case-card:hover {
+  background: var(--surface-low);
+}
+.list-surface {
+  background: var(--surface-container);
+  border: 1px solid var(--outline-variant);
+  border-radius: 20px;
+  overflow: visible;
+  margin-bottom: 14px;
+}
+
+/* History compact toolbar & summary strip */
+.history-toolbar-card { padding: 14px 16px; }
+.history-summary-host { margin-top: 10px; }
+.history-summary-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.hist-strip-pill {
+  font-size: 12.5px;
+  padding: 5px 12px;
+  min-height: 36px;
+  border-radius: var(--radius-pill);
+}
+.history-spend-disclosure {
+  margin-top: 8px;
+  border-top: 1px solid var(--outline-variant);
+  padding-top: 6px;
+}
+.history-spend-disclosure summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.hist-audio-btn {
+  font-size: 13px;
+  padding: 6px 12px;
+  min-height: 38px;
+  color: var(--primary);
+  border-color: var(--outline-strong);
+}
+.hist-del-item { color: var(--danger) !important; }
+
+/* Debrief structured jump bar, restrained bands & collapsible met criteria */
+.report-jump-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 14px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: var(--surface-low);
+  border: 1px solid var(--outline-variant);
+}
+.report-jump-bar button {
+  min-height: 36px;
+  padding: 5px 12px;
+  font-size: 12.5px;
+}
+.band {
+  background: var(--surface-container);
+  border: 1px solid var(--outline-variant);
+  border-radius: 14px;
+}
+.band.clear_pass { border-left: 3px solid var(--primary); }
+.band.borderline_pass { border-left: 3px solid var(--primary); }
+.band.borderline_fail { border-left: 3px solid var(--warn); background: var(--surface-container); }
+.band.clear_fail { border-left: 3px solid var(--danger); background: var(--surface-container); }
+#report p, .rewrite p, .crit-text { max-width: 68ch; }
+.met-criteria-fold {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--surface-container);
+  border: 1px solid var(--outline-variant);
+}
+.met-criteria-fold summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--primary);
+}
+.tutor-voice-disclosure {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--surface-low);
+  border: 1px solid var(--outline-variant);
+}
+.tutor-voice-disclosure summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.tutor-voice-disclosure[open] .tutor-voice-opts { margin-top: 10px; }
+
+/* Audio restrained rows */
+.ep-pl-row, .ep-lib-row {
+  background: var(--surface-container);
+  border-color: var(--outline-variant);
+}
+.ep-pl-row:hover, .ep-lib-row:hover {
+  background: var(--surface-low);
+}
+
+/* Desktop Consultation Focus Mode */
+@media (min-width: 821px) {
+  body.focus-mode aside { display: none; }
+  body.focus-mode .command-bar { top: 12px; }
+}
+@media (max-width: 820px) {
+  .focus-toggle-btn { display: none !important; }
+  .mobile-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--outline-variant);
+  }
+  body.is-live-call .mobile-topbar { display: none; }
+  aside nav button[data-nav="setup"] { display: none; }
+  h1, #practiceHead h1 { font-size: 26px; }
+  body:not(.account-page) main {
+    padding-left: calc(16px + var(--safe-l, 0px));
+    padding-right: calc(16px + var(--safe-r, 0px));
+  }
+  .safety-banner, .domain-card, .crit-row, .rewrite, .moment-box,
+  #report h3, #report h4, #crossCoachPanel, #rxDrillCard {
+    scroll-margin-top: 76px;
+  }
+  .cases-toolbar-btns { width: 100%; }
+  .cases-toolbar-btns button { flex: 1; }
 }

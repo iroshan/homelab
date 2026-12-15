@@ -8,19 +8,27 @@ let prepDeadline=0, twoMinChimedStation=null, activeWorkspaceTab='transcript', l
 const exportingAudio=new Set();
 function initTheme(){
   const saved=localStorage.getItem('sca-theme-v2')||'light';
+  const sunSvg='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>';
+  const moonSvg='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
   const apply=t=>{
     document.documentElement.dataset.theme=t;
     const meta=$('themeColorMeta');
-    if(meta)meta.content=t==='dark'?'#0F1413':'#F6FAF8';
-    $('mobileTheme').textContent=t==='dark'?'Use light theme':'Use dark theme';
-    const btn=$('themeToggle');
-    if(btn){
-      btn.textContent=t==='dark'?'☀️':'🌙';
-      btn.title=t==='dark'?'Switch to Pixel Day (Light)':'Switch to Pixel Night (Dark)';
+    if(meta)meta.content=t==='dark'?'#101916':'#F4F8F6';
+    if($('mobileTheme'))$('mobileTheme').textContent=t==='dark'?'Use light theme':'Use dark theme';
+    const iconHtml=t==='dark'?sunSvg:moonSvg;
+    const label=t==='dark'?'Switch to light theme':'Switch to dark theme';
+    for(const id of ['themeToggle','mobileThemeIconBtn']){
+      const b=$(id);
+      if(b){
+        b.innerHTML=iconHtml;
+        b.title=label;
+        b.setAttribute('aria-label',label);
+      }
     }
   };
   apply(saved);
-  $('mobileTheme').onclick=()=>$('themeToggle').click();
+  if($('mobileTheme'))$('mobileTheme').onclick=()=>$('themeToggle')?.click();
+  if($('mobileThemeIconBtn'))$('mobileThemeIconBtn').onclick=()=>$('themeToggle')?.click();
   const btn=$('themeToggle');
   if(btn){
     btn.onclick=()=>{
@@ -113,12 +121,43 @@ function renderCrossCoach(){
     return;
   }
   const modeLabel={drill:'Weakness Drill',prescribing:'Prescribing & NICE',pacing:'6-Min Hinge',coach:'Pattern Q&A'};
+  const historyById=new Map((state?.history||[]).map(h=>[h.id,h]));
+  const locked=['live','paused'].includes(state?.current?.stage);
+  const renderVerifiedCoachText=(container,rawText)=>{
+    const re=/\[\[attempt:([a-zA-Z0-9_-]+)\]\]/g;
+    let lastIdx=0, match;
+    while((match=re.exec(String(rawText||'')))!==null){
+      if(match.index>lastIdx)container.append(document.createTextNode(rawText.slice(lastIdx,match.index)));
+      const refId=match[1];
+      const h=historyById.get(refId);
+      if(h){
+        const dt=Number.isFinite(h.created)?new Date(h.created).toLocaleDateString('en-GB',{day:'numeric',month:'short'}):'';
+        const num=Number.isFinite(Number(h.number))&&Number(h.number)>0?`Station ${String(h.number).padStart(3,'0')}`:'Attempt';
+        const btn=node('button',dt?`${num} · ${dt}`:num);
+        btn.type='button';
+        btn.className='coach-ref-pill';
+        btn.title='Open verified historical report';
+        btn.disabled=locked;
+        btn.onclick=()=>openAttemptReview(h.id,'insights');
+        container.append(btn);
+      }else{
+        const miss=node('span','(reference unavailable)');
+        miss.className='coach-ref-missing';
+        container.append(miss);
+      }
+      lastIdx=match.index+match[0].length;
+    }
+    if(lastIdx<String(rawText||'').length)container.append(document.createTextNode(String(rawText||'').slice(lastIdx)));
+  };
   for(const m of msgs){
     const div=node('div','');
     div.className='turn '+(m.role==='user'?'gp':'pt');
     const lbl=modeLabel[m.mode]||'Coach';
     const tag=m.role==='user'?`You · ${lbl}`:`SCA Coach · ${lbl}`;
-    div.append(node('b',tag),node('span',m.text));
+    const body=node('span','');
+    if(m.role==='assistant')renderVerifiedCoachText(body,m.text);
+    else body.textContent=m.text;
+    div.append(node('b',tag),body);
     log.append(div);
   }
   log.scrollTop=log.scrollHeight;
@@ -402,6 +441,7 @@ let suppressRoutePush=false;
 let practiceOverview=true;
 let overviewBriefId=null;
 let reviewRouteMessage='';
+let reviewReturnContext=null;
 let realtimeMicReady=false;
 function updatePracticeView(){
   const stage=state?.current?.stage;
@@ -415,13 +455,47 @@ function updatePracticeView(){
   $('welcome').hidden=!home||unavailable;
   $('station').hidden=home||unavailable;
   $('practiceHead').hidden=!home||unavailable;
-  $('backToPlan').hidden=stage!=='ended'&&stage!=='brief';
+  const backBtn=$('backToPlan');
+  backBtn.hidden=stage!=='ended'&&stage!=='brief';
+  if(stage==='ended'&&reviewReturnContext?.fromTab==='insights'){
+    backBtn.textContent='← Back to Progress';
+  }else if(stage==='ended'&&reviewReturnContext?.fromTab==='history'){
+    backBtn.textContent='← Back to History';
+  }else{
+    backBtn.textContent='← Today’s practice';
+  }
+  const retBrief=$('returnPausedBrief');
+  if(retBrief){
+    const pb=stage==='ended'?state?.pausedBrief:null;
+    retBrief.hidden=!pb;
+    if(pb){
+      const lbl=pb.number?'Station '+String(pb.number).padStart(3,'0'):'open briefing';
+      retBrief.textContent='Return to open briefing · '+lbl;
+    }
+  }
   $('station').dataset.stage=stage||'';
 }
 $('reviewBackToHistory').onclick=()=>showTab('history');
 function openPlanHome(){
+  reviewReturnContext=null;
   showTab('practice',{overview:true,includeBrief:true});
   if(!$('welcome').hidden){renderSprintHome(practicePlan(state));$('heading').focus();}
+}
+async function openAttemptReview(id,fromTab='practice'){
+  const cur=state?.current;
+  const target=state?.history?.find(h=>h.id===id);
+  if(cur?.stage==='brief'){
+    if(target?.file&&target.file===cur.file){
+      if(!confirm('This past attempt is for the same station as your open briefing and shows the marking scheme. Open anyway?'))return;
+    }else if(prepDeadline>Date.now()){
+      if(!confirm('Your 3-minute reading timer is currently running. Leave the briefing to review this attempt? Your briefing and notes will be saved.'))return;
+    }
+  }
+  const next=await call('review',{id});
+  if(next.current?.id!==id)throw Error('This attempt is unavailable.');
+  reviewReturnContext={fromTab};
+  render(next);showTab('practice');setMobileLiveTab('call');setWorkspaceTab('debrief');
+  $('finishedTitle').tabIndex=-1;$('finishedTitle').focus();
 }
 function syncUrl(urlPath,replace=false){
   if(suppressRoutePush||!window.history?.pushState)return;
@@ -477,7 +551,7 @@ function showTab(name,opts={}){
     if($('stationModes').open)$('stationModes').close();
   }
   if(name!=='setup'){stopTest();sampleVersion++;stopPreview();}
-  if(name!=='practice'){stopTutorVoice();}
+  if(name!=='practice'){stopTutorVoice();document.body.classList.remove('focus-mode');if($('focusModeBtn')){$('focusModeBtn').setAttribute('aria-pressed','false');$('focusModeBtn').textContent='Focus';}}
   if(name!=='insights'){stopCrossCoachVoice();}
   if(name!=='practice'&&tab==='practice'&&state?.current?.stage==='live'){stopMic();micStoppedByTab=true;}
   reviewRouteMessage=opts.reviewMessage||'';
@@ -527,7 +601,7 @@ async function applyRouteFromLocation(){
     if(p==='/cases'){
       const pl=params.get('plan');
       {
-        const chipVal=/^(?:w[1-7]|mock)$/.test(pl)?'plan_'+pl:(pl||'top100');
+        const chipVal=pl==='training'?'top100':/^(?:w[1-7]|mock|core|ext|ext3)$/.test(pl)?'plan_'+pl:(pl||'top100');
         libPlanChip=chipVal;
         document.querySelectorAll('[data-plan-chip]').forEach(x=>x.classList.toggle('active',x.dataset.planChip===chipVal));
       }
@@ -767,8 +841,11 @@ function record(text){
 }
 let showTopics=false;
 function stationLabel(c){
-  if(c.plan?.mock)return 'Reserved mock · Slot '+c.plan.mockOrder;
-  return 'Station '+String(c.number).padStart(3,'0')+(c.plan?' · Best 100 #'+c.plan.rank:'');
+  if(c?.plan?.mock)return 'Reserved mock · Slot '+c.plan.mockOrder;
+  const num=Number.isFinite(Number(c?.number))&&Number(c.number)>0
+    ?'Station '+String(c.number).padStart(3,'0')
+    :String(c?.file||'Station').replace(/\.md$/i,'').replace(/_/g,' ');
+  return num+(c?.plan?' · Rank #'+c.plan.rank:'');
 }
 function setTopics(reveal){
   showTopics=reveal;
@@ -825,30 +902,45 @@ function best100NextArgs(){
   const pick=best100Next();
   return pick?{file:pick.file}:undefined;
 }
+function syncPickLoadButton(){
+  const sel=$('stationpick'),btn=$('pickload');
+  if(!sel||!btn)return;
+  const locked=['live','paused'].includes(state?.current?.stage);
+  btn.disabled=locked||!sel.value||sel.value===state?.current?.file;
+}
 function renderCatalog(){
   const sel=$('stationpick');
   const pool=state?.catalog||(state?.stationMode==='telephone'?(state?.allCatalog||[]).filter(c=>c.modality==='telephone'):(state?.allCatalog||[]));
   if(!sel)return;
   const scope=$('stationPlanScope')?.value||'all';
   const q=($('stationfilter')?.value||'').trim().toLowerCase();
-  const prev=sel.value;
+  const curId=state?.current?.id||'';
+  const curFile=state?.current?.stage==='brief'?state.current.file:'';
+  const stationChanged=sel.dataset.syncedStation!==curId;
+  const prev=stationChanged?'':sel.value;
   sel.replaceChildren();
   let items=pool.filter(c=>{
     if(c.plan?.mock&&scope!=='plan_mock')return false;
-    if(scope==='top100'&&!c.plan)return false;
-    if(scope==='top100_active'&&(!c.plan||c.plan.mock))return false;
+    if((scope==='top100'||scope==='top100_active')&&(!c.plan||c.plan.mock))return false;
+    if(scope==='plan_core'&&c.plan?.tier!=='core')return false;
+    if(scope==='plan_ext'&&!['extended','updates'].includes(c.plan?.tier))return false;
     if(scope==='plan_mock'&&!c.plan?.mock)return false;
     return matchesStationQuery(c,q);
   });
-  if(scope==='top100'||scope==='top100_active')items.sort((a,b)=>a.plan.practiceOrder-b.plan.practiceOrder);
+  if(scope==='top100'||scope==='top100_active'||scope==='plan_core'||scope==='plan_ext')items.sort((a,b)=>(a.plan?.practiceOrder||9999)-(b.plan?.practiceOrder||9999));
   else if(scope==='plan_mock')items=[...items].sort((a,b)=>(a.plan?.mockOrder||99)-(b.plan?.mockOrder||99));
-  if(!items.length){sel.append(new Option('No matching stations',''));$('pickload').disabled=true;return;}
+  if(!items.length){sel.append(new Option('No matching stations',''));syncPickLoadButton();return;}
+  const hasCur=Boolean(curFile&&items.some(c=>c.file===curFile));
+  if(!hasCur)sel.append(new Option('Select a station to switch…',''));
   for(const c of items){
     const tag=c.modality==='video'?'Video':'Tel';
     sel.append(new Option(stationLabel(c)+' · '+tag+(c.done?' · Done':''),c.file));
   }
-  if(items.some(c=>c.file===prev))sel.value=prev;
-  $('pickload').disabled=false;
+  if(prev&&items.some(c=>c.file===prev))sel.value=prev;
+  else if(hasCur)sel.value=curFile;
+  else sel.value='';
+  sel.dataset.syncedStation=curId;
+  syncPickLoadButton();
 }
 // Next station follows the case-list filter currently selected (e.g. Week 1), not Best 100.
 function nextInListArgs(){
@@ -866,13 +958,93 @@ let libPlanChip='top100', libFacets=new Set(), libRenderLimit=40, libFilteredCac
 let histFilter='all', mockBreakTimer=null;
 let activeInspectorTab='notes', activeMobileLiveTab='call';
 
+function strictReadingPref(){
+  try{return localStorage.getItem('sca_strict_reading')!=='0';}catch{return true;}
+}
+function setStrictReadingPref(on){
+  try{localStorage.setItem('sca_strict_reading',on?'1':'0');}catch{}
+}
+function isReadingRevealed(id){
+  if(!id)return false;
+  try{
+    const list=JSON.parse(sessionStorage.getItem('sca_reading_revealed')||'[]');
+    return Array.isArray(list)&&list.includes(id);
+  }catch{return false;}
+}
+function markReadingRevealed(id){
+  if(!id)return;
+  try{
+    const list=JSON.parse(sessionStorage.getItem('sca_reading_revealed')||'[]');
+    const next=Array.isArray(list)?list.filter(x=>x!==id):[];
+    next.push(id);
+    sessionStorage.setItem('sca_reading_revealed',JSON.stringify(next.slice(-30)));
+  }catch{}
+}
+function clearReadingRevealed(id){
+  if(!id)return;
+  try{
+    const list=JSON.parse(sessionStorage.getItem('sca_reading_revealed')||'[]');
+    if(Array.isArray(list))sessionStorage.setItem('sca_reading_revealed',JSON.stringify(list.filter(x=>x!==id)));
+  }catch{}
+}
+function isStrictReading(s){
+  if(!s)return true;
+  if(s.mockSlot)return true;
+  if($('guided')?.checked)return false;
+  return strictReadingPref();
+}
+function isReadingLocked(s){
+  if(!s||s.stage!=='brief')return false;
+  return isStrictReading(s)&&!prepDeadline&&!isReadingRevealed(s.id);
+}
+function syncBriefVisibility(s){
+  if(!s)return;
+  const locked=isReadingLocked(s);
+  const briefEl=$('brief'),veil=$('briefVeil');
+  if(locked){
+    if(briefEl){briefEl.replaceChildren();briefEl.hidden=true;briefEl.dataset.renderedStation='';}
+    if(veil)veil.hidden=false;
+    if($('patientMeta'))$('patientMeta').textContent='Hidden until reading starts';
+    if($('startTitle'))$('startTitle').textContent='Candidate brief ready';
+    if($('startAvatar')){$('startAvatar').textContent='PT';$('startAvatar').dataset.tone='0';}
+    if($('mobilePhotosTab'))$('mobilePhotosTab').hidden=true;
+    if($('begin'))$('begin').textContent='Skip reading & begin';
+  }else{
+    if(veil)veil.hidden=true;
+    if(briefEl){
+      briefEl.hidden=false;
+      if(briefEl.dataset.renderedStation!==s.id){
+        record(s.brief);
+        briefEl.dataset.renderedStation=s.id;
+      }
+    }
+    const pt=parsePatientInfo(s.brief);
+    const tone=String((pt.initials||'PT').split('').reduce((a,ch)=>a+ch.charCodeAt(0),0)%4);
+    if($('patientMeta'))$('patientMeta').textContent=pt.name?(pt.age?`${pt.name}, ${pt.age}`:pt.name):'';
+    if($('startAvatar')){$('startAvatar').textContent=pt.initials;$('startAvatar').dataset.tone=tone;}
+    if($('startTitle'))$('startTitle').textContent=s.stage==='paused'?'Consultation paused':(pt.name?`${pt.name} is waiting`:'Your patient is waiting');
+    const photoCount=briefEl?.querySelectorAll('.case-photo').length||0;
+    if($('mobilePhotosTab'))$('mobilePhotosTab').hidden=photoCount===0;
+    if($('mobilePhotosBadge'))$('mobilePhotosBadge').textContent=photoCount?String(photoCount):'';
+    if($('begin'))$('begin').textContent=s.stage==='paused'?'Resume consultation':'Begin consultation';
+  }
+}
+
 function applyGuidance(s){
   const mock=s.mockSlot||state.allCatalog.some(c=>c.file===s.file&&c.plan?.mock);
   const guided=!mock&&$('guided').checked;
+  if($('strictOption'))$('strictOption').hidden=s.stage!=='brief'||!!mock;
+  if($('strictReading')){
+    $('strictReading').checked=!guided&&strictReadingPref();
+    $('strictReading').disabled=guided;
+  }
   $('roomCheck').hidden=s.stage!=='brief';
   $('beginNotice').textContent=(s.mockSlot?'Mock reading runs automatically. ':'Start reading gives you 3 minutes. ')+
-    'Begin starts the '+(s.mockSlot?'12':$('minutes').value)+'-minute call, requests the microphone and may incur usage charges.';
+    'Begin starts the '+(s.mockSlot?'12':$('minutes').value)+'-minute call, requests the microphone and may use AI credits (exact spend depends on provider and length; view Usage in Settings). '+
+    'If Save MP3 is on in Options, audio is saved with this session under Attempt details → Consultation MP3.';
   $('paceOption').hidden=s.stage!=='brief'||!guided;
+  if($('radarOption'))$('radarOption').hidden=s.stage!=='brief'||!guided||!!mock;
+  if($('radarEnabled'))$('radarEnabled').checked=state?.coachEnabled===true;
   const canCoach=guided&&window.studio?.isWeb&&['live','paused'].includes(s.stage);
   document.querySelector('[data-mltab="guide"]').hidden=!guided;
   document.querySelector('[data-mltab="coach"]').hidden=!canCoach;
@@ -883,8 +1055,11 @@ function applyGuidance(s){
   document.querySelector('[data-itab="handbook"]').hidden=!guided&&s.stage!=='ended';
   $('itabCoach').hidden=!guided||!window.studio?.isWeb||!['live','paused'].includes(s.stage);
   if((activeInspectorTab==='coach'&&$('itabCoach').hidden)||(activeInspectorTab==='handbook'&&!guided&&s.stage!=='ended'))setInspectorTab('notes');
+  syncBriefVisibility(s);
+  window.coachUI?.syncRadarVisibility?.(s,guided,!!mock);
 }
 $('paceEnabled').onchange=$('guided').onchange=()=>applyGuidance(state.current);
+if($('strictReading'))$('strictReading').onchange=()=>{setStrictReadingPref($('strictReading').checked);if(state?.current)applyGuidance(state.current);};
 function setInspectorTab(name){
   activeInspectorTab=name;
   document.querySelectorAll('#inspectorTabs button').forEach(b=>{b.classList.toggle('selected',b.dataset.itab===name);b.setAttribute('aria-pressed',String(b.dataset.itab===name));});
@@ -1176,9 +1351,13 @@ function renderExamDate(selection){
   const pace=$('studyPace');
   const tips=[];
   if(days>0 && left){
-    const rate=left/days;
-    const target=rate>=1 ? (Math.ceil(rate*10)/10).toFixed(1)+' per day' : Math.min(left,Math.ceil(rate*7))+' this week';
-    tips.push(left+' training '+(left===1?'station':'stations')+' left · Aim for '+target);
+    const perWeek=Math.min(left,Math.max(1,Math.ceil((left/days)*7)));
+    let paceText=`About ${perWeek} per week`;
+    if(perWeek>=7){
+      const lo=Math.floor(perWeek/7), hi=Math.ceil(perWeek/7);
+      paceText+=lo===hi?` (${lo}/day)`:` (${lo}–${hi}/day)`;
+    }
+    tips.push(left+' training '+(left===1?'station':'stations')+' left · '+paceText);
   }
   if(days>0 && days<=56 && mocks.length && !mocks.some(c=>c.done))tips.push('Set aside time for your first mock.');
   if(!tips.length&&left)tips.push(left+' training '+(left===1?'station':'stations')+' left');
@@ -1243,8 +1422,9 @@ function renderLearning(plan=practicePlan(state)){
   }
   const score=g=>g.n?g.passes+' of '+g.n:'—';
   const sample=data.analysed;
-  $('readinessTitle').textContent='Readiness · '+(sample?sample+' recent assessments':'Awaiting feedback');
-  progress.append(node('p',sample?'Overall passes: '+score(data.overall)+' · '+data.stations+' distinct stations · '+data.safety+' safety flags':'Generate feedback after a consultation to see your domain trends.'));
+  $('readinessTitle').textContent='Readiness · '+(sample?'Last '+sample+' assessments':'Awaiting feedback');
+  const activeSafetyNote=data.unresolvedActiveSafety?` · ${data.unresolvedActiveSafety} unresolved in plan`:'';
+  progress.append(node('p',sample?'Overall passes: '+score(data.overall)+' · '+data.stations+' distinct stations · '+data.safety+' safety '+(data.safety===1?'flag':'flags')+' in sample'+activeSafetyNote:'Generate feedback after a consultation to see your domain trends.'));
   if(sample){
     for(const t of data.trends){
       const row=node('div','');row.className='learning-trend';
@@ -1343,23 +1523,25 @@ function renderSprintHome(plan){
   const complete=training.length>0&&done===training.length;
   $('assessedProgress').max=training.length||1;
   $('assessedProgress').value=done;
-  $('sprintProgressCount').textContent=training.length?done+' / '+training.length+' · '+Math.round(done*100/training.length)+'%':'No training stations';
-  $('sprintPacingLine').textContent=mocks.filter(c=>c.done).length+' of '+mocks.length+' reserved mock stations attempted';
+  const pct=training.length?Math.round(done*100/training.length):0;
+  $('sprintProgressCount').textContent=training.length?done+' of '+training.length+' assessed':'No training stations';
+  $('sprintPacingLine').textContent=(training.length?pct+'% complete · ':'')+mocks.filter(c=>c.done).length+' of '+mocks.length+' reserved mocks attempted (kept separate)';
   const safety=previous?.safety;
   const mock=complete&&mocks.length===12;
-  const title=resume?'Continue your briefing':!pick?(complete?'Training complete':'Choose your next station'):
-    safety?'Repeat a safety-flagged consultation':pick.needsRepeat?'Revisit a consultation':
-    !state.history.length?'Try your first station':pick.done?'Practise for assessment':'Continue your training';
+  const pickLbl=pick?stationLabel(pick):'';
+  const title=resume?(pickLbl?`Resume ${pickLbl}`:'Continue your briefing'):!pick?(complete?'Training complete':'Choose your next station'):
+    safety||pick.needsRepeat?`Repeat ${pickLbl}`:
+    !state.history.length?`Start ${pickLbl}`:pick.done?`Practise ${pickLbl}`:`Continue with ${pickLbl}`;
   const reason=resume?'Return to the open station without starting a new attempt.':
     !pick?(mock?'Review the mock format and timings before you start.':'No further training station is due. Browse the bank or review an earlier attempt.'):
     safety?'Your last assessment flagged a safety concern. Try again before reviewing the evidence.':
     pick.needsRepeat?'This station is due for another attempt. Try it before checking the feedback.':
     pick.done?'You have attempted this station but it still needs an assessment.':
     'The next station in your plan. Read the candidate notes, then begin when you’re ready.';
-  $('sprintWeekEyebrow').textContent=pick?stationLabel(pick)+(!pick.plan?' · Outside Best 100':'')+' · '+(pick.modality==='video'?'Video':'Telephone'):'Best 100';
+  $('sprintWeekEyebrow').textContent=pick?(safety?'Priority repeat':pick.needsRepeat?'Repeat due':!pick.plan?'Outside training library':'Recommended next'):'Training library';
   $('sprintNextTitle').textContent=title;
   $('sprintNextFocus').textContent=reason;
-  $('timeGuide').textContent=pick?'3 min reading  ·  '+(resume?$('minutes').value:'12')+' min consultation':'';
+  $('timeGuide').textContent=pick?(pick.modality==='video'?'Video':'Telephone')+' · 3 min reading · '+(resume?$('minutes').value:'12')+' min consultation':'';
   const btn=$('startNextPlanBtn');
   btn.textContent=resume?'Resume briefing':pick?'Open briefing':mock?'View timed mock':'Browse cases';
   btn.onclick=async()=>{
@@ -1638,7 +1820,14 @@ function renderLibraryChunk(reset=true){
   const isPlanView=libPlanChip==='top100'||libPlanChip.startsWith('plan_');
   const start=reset?0:list.children.length;
   const slice=libFilteredCache.slice(start,libRenderLimit);
-  if(!libFilteredCache.length){
+  const archivedList=(libPlanChip==='repeat'||libPlanChip==='repeat_outside')
+    ? (state?.archivedRepeats||[]).filter(a=>{
+        const q=($('libsearch')?.value||'').trim().toLowerCase();
+        if(!q)return true;
+        return String(a.number||'').includes(q)||(a.topic||'').toLowerCase().includes(q)||'archived'.includes(q);
+      })
+    : [];
+  if(!libFilteredCache.length&&!archivedList.length){
     list.append(node('p','No stations match those filters.'));
     if(moreBtn)moreBtn.hidden=true;
     return;
@@ -1734,6 +1923,37 @@ function renderLibraryChunk(reset=true){
     frag.append(card);
   }
   list.append(frag);
+  if(reset&&archivedList.length){
+    const sec=document.createElement('section');
+    sec.className='archived-repeats-section';
+    const heading=node('h3',`Archived due stations (${archivedList.length})`);
+    const note=node('p','These stations are outside the current 145-station training library, so they cannot be launched as active training cards. You can still review their historical reports.');
+    note.className='meta';
+    sec.append(heading,note);
+    for(const a of archivedList){
+      const card=document.createElement('div');
+      card.className='case-card archived-repeat-card';
+      const info=document.createElement('div');
+      info.className='archived-repeat-info';
+      const numTxt=Number.isFinite(Number(a.number))&&Number(a.number)>0?`Station ${String(a.number).padStart(3,'0')}`:'Archived station';
+      const titleTxt=showTopics&&a.topic?`${numTxt} · ${a.topic}`:`${numTxt} · Archived`;
+      const top=document.createElement('div');top.className='case-card-top';
+      top.append(Object.assign(node('span',titleTxt),{className:'case-card-title'}));
+      top.append(Object.assign(node('span','Archived'),{className:'pill'}));
+      if(a.safety)top.append(Object.assign(node('span','Safety'),{className:'pill safety'}));
+      const dt=a.created?new Date(a.created).toLocaleDateString('en-GB'):'';
+      const sub=node('span',`${dt?dt+' · ':''}${a.reason||'Outside current training library'}`);
+      sub.className='case-card-sub';
+      info.append(top,sub);
+      const repBtn=node('button','Open historical report');
+      repBtn.type='button';repBtn.className='quiet';
+      repBtn.disabled=blocked;
+      repBtn.onclick=()=>openAttemptReview(a.sessionId,'library');
+      card.append(info,repBtn);
+      sec.append(card);
+    }
+    list.append(sec);
+  }
   if(moreBtn){
     const rem=libFilteredCache.length-libRenderLimit;
     moreBtn.hidden=rem<=0;
@@ -1797,6 +2017,9 @@ function bankFilters(){
   }
   if($('libsearch').value.trim())chip('Search',()=>$('libsearch').value='');
   if(/^plan_w/.test(libPlanChip))chip('Week '+libPlanChip.slice(-1),()=>libPlanChip='top100');
+  else if(libPlanChip==='plan_core')chip('Core W1–7',()=>libPlanChip='top100');
+  else if(libPlanChip==='plan_ext')chip('Next Best (#101–145)',()=>libPlanChip='top100');
+  else if(libPlanChip==='plan_ext3')chip('2025–26 Updates',()=>libPlanChip='top100');
   for(const f of libFacets)chip(document.querySelector('[data-facet="'+f+'"]').textContent,()=>libFacets.delete(f));
   for(const id of ['libSort']){
     const el=$(id);
@@ -1816,16 +2039,40 @@ function clearCaseFilters(chip=libPlanChip){
   renderLibrary();
   if(tab==='library')syncUrl(buildCasesUrl(),true);
 }
-$('clearCaseFilters').onclick=()=>{clearCaseFilters(/^plan_w/.test(libPlanChip)?'top100':libPlanChip);$('libsearch').focus();};
+$('clearCaseFilters').onclick=()=>{clearCaseFilters(/^plan_(?:w|core|ext)/.test(libPlanChip)?'top100':libPlanChip);$('libsearch').focus();};
 $('browsePlan').onclick=()=>{clearCaseFilters('top100');showTab('library');$('libsearch').focus();};
-$('backToPlan').onclick=openPlanHome;
+$('backToPlan').onclick=()=>{
+  if(state?.current?.stage==='ended'&&reviewReturnContext?.fromTab==='insights'){
+    reviewReturnContext=null;showTab('insights');return;
+  }
+  if(state?.current?.stage==='ended'&&reviewReturnContext?.fromTab==='history'){
+    reviewReturnContext=null;showTab('history');return;
+  }
+  openPlanHome();
+};
+if($('returnPausedBrief'))action('returnPausedBrief',async()=>{
+  const pb=state?.pausedBrief;
+  if(!pb)return;
+  reviewReturnContext=null;
+  const next=await call('resumeBrief',{id:pb.id});
+  render(next);showTab('practice');setMobileLiveTab('call');
+});
 
 function renderLibrary(limit=40){
   const list=$('liblist'), count=$('libcount');
   if(!list||!state?.allCatalog)return;
   const total=state.allCatalog.length;
   const reserved=state.allCatalog.filter(c=>c.plan?.mock).length;
-  document.querySelector('[data-plan-chip="all"]').textContent='All '+(total-reserved);
+  const trainingCount=state.allCatalog.filter(c=>c.plan&&!c.plan.mock).length;
+  const outsideRepeatCount=state.allCatalog.filter(c=>c.needsRepeat&&!c.plan).length+(state.archivedRepeats||[]).length;
+  const topChip=document.querySelector('[data-plan-chip="top100"]');
+  if(topChip)topChip.textContent='Training library ('+trainingCount+')';
+  const outRepChip=document.querySelector('[data-plan-chip="repeat_outside"]');
+  if(outRepChip){
+    outRepChip.hidden=outsideRepeatCount===0&&libPlanChip!=='repeat_outside';
+    outRepChip.textContent=outsideRepeatCount?`Repeats outside plan (${outsideRepeatCount})`:'Repeats outside plan';
+  }
+  document.querySelector('[data-plan-chip="all"]').textContent='All practice ('+(total-reserved)+')';
   document.querySelector('[data-plan-chip="plan_mock"]').textContent='Mock ('+reserved+')';
   document.querySelector('[data-nav="library"]').title='Station list ('+total+' cases)';
   const q=($('libsearch')?.value||'').trim().toLowerCase();
@@ -1849,7 +2096,10 @@ function renderLibrary(limit=40){
     if(libPlanChip==='repeat'&&!c.needsRepeat)return false;
     if(libPlanChip==='repeat_outside'&&(!c.needsRepeat||c.plan))return false;
     if(libPlanChip==='starred'&&!c.bookmarked)return false;
-    if(libPlanChip.startsWith('plan_')){
+    if(libPlanChip==='plan_core'){if(c.plan?.tier!=='core')return false;}
+    else if(libPlanChip==='plan_ext'){if(c.plan?.tier!=='extended')return false;}
+    else if(libPlanChip==='plan_ext3'){if(c.plan?.tier!=='updates')return false;}
+    else if(libPlanChip.startsWith('plan_')){
       const wk=libPlanChip.slice(5);
       if(c.plan?.week!==wk)return false;
     }
@@ -1880,8 +2130,13 @@ function renderLibrary(limit=40){
   $('randomMatch').hidden=libPlanChip==='plan_mock';
   $('randomMatch').disabled=blocked||!items.length;
   const doneInView=items.filter(c=>c.done).length;
+  const archivedCount=(libPlanChip==='repeat'||libPlanChip==='repeat_outside')?(state.archivedRepeats||[]).length:0;
   if(count){
-    count.textContent=`Showing ${items.length} station${items.length===1?'':'s'} (${doneInView} completed)`+(blocked?' · End active call to switch stations':'');
+    if(archivedCount>0){
+      count.textContent=`Showing ${items.length} active station${items.length===1?'':'s'} due (+ ${archivedCount} archived below · ${items.length+archivedCount} total accounted for)`+(blocked?' · End active call to switch stations':'');
+    }else{
+      count.textContent=`Showing ${items.length} station${items.length===1?'':'s'} (${doneInView} completed)`+(blocked?' · End active call to switch stations':'');
+    }
   }
   renderLibraryChunk(true);
 }
@@ -1957,6 +2212,13 @@ function renderCmdList(qRaw){
   }
 }
 if($('openCmdBtn'))$('openCmdBtn').onclick=openCmdPalette;
+if($('mobileCmdBtn'))$('mobileCmdBtn').onclick=openCmdPalette;
+if($('mobileBrandBtn'))$('mobileBrandBtn').onclick=openPlanHome;
+if($('focusModeBtn'))$('focusModeBtn').onclick=()=>{
+  const active=document.body.classList.toggle('focus-mode');
+  $('focusModeBtn').setAttribute('aria-pressed',String(active));
+  $('focusModeBtn').textContent=active?'Exit focus':'Focus';
+};
 $('welcomeCmdBtn').onclick=()=>{clearCaseFilters('all');showTab('library');$('libsearch').focus();};
 if($('cmdCloseBtn'))$('cmdCloseBtn').onclick=()=>closeModalWithFocus('cmdModal');
 if($('cmdModal'))$('cmdModal').onclick=e=>{if(e.target===$('cmdModal'))closeModalWithFocus('cmdModal');};
@@ -2011,39 +2273,39 @@ function renderHistory(){
 
   if(prog){
     prog.replaceChildren();
-    const grid=node('div','');grid.className='rev-grid';
+    const strip=node('div','');strip.className='history-summary-strip';
+    const totalDue=(state.needsRepeatFiles||[]).length;
+    const activeDue=(state.activeRepeatFiles||state.allCatalog.filter(c=>c.needsRepeat&&!c.plan?.mock)).length;
+    const archivedDue=(state.archivedRepeats||[]).length;
+    const dueLabel=archivedDue>0
+      ? `${totalDue} due (${activeDue} active · ${archivedDue} archived)`
+      : `${totalDue} ${totalDue===1?'case':'cases'} due`;
+    const due=node('button',dueLabel);
+    due.type='button';due.className='quiet hist-strip-pill';
+    due.onclick=()=>{clearCaseFilters('repeat');showTab('library');};
+    strip.append(due);
     for(const [val,lbl,filterKey] of [
-      [String(revisitCount),'Previously flagged attempts','repeat'],
-      [String(pendingCount),'Feedback pending','pending'],
-      [String(audioCount),'Audio ready','audio'],
+      [String(pendingCount),'pending','pending'],
+      [String(audioCount),'audio ready','audio'],
+      [String(revisitCount),'flagged','repeat'],
     ]){
-      const btn=document.createElement('button');
-      btn.type='button';btn.className='rev-stat';
-      btn.append(node('strong',val),node('span',lbl));
+      const btn=node('button',`${val} ${lbl}`);
+      btn.type='button';btn.className='quiet hist-strip-pill';
       btn.onclick=()=>{
         histFilter=filterKey;
         document.querySelectorAll('#histChips button').forEach(x=>x.classList.toggle('active',x.dataset.hfilter===filterKey));
         renderHistory();
       };
-      grid.append(btn);
+      strip.append(btn);
     }
-    const due=node('button',`${(state.needsRepeatFiles||[]).length} cases currently due`);
-    due.type='button';due.className='quiet';
-    due.onclick=()=>{clearCaseFilters('repeat');showTab('library');};
-    prog.append(grid,due);
-    const marked=hist.filter(h=>h.bands).slice(0,8);
-    if(marked.length){
-      const rate=k=>{
-        const p=marked.filter(h=>h.bands[k]==='clear_pass'||h.bands[k]==='pass'||h.bands[k]==='borderline_pass').length;
-        return `${p}/${marked.length} pass`;
-      };
-      const trend=node('p',`Last ${marked.length} marked — D1 Gathering: ${rate('d1')} · D2 Management: ${rate('d2')} · D3 Relating: ${rate('d3')}`);
-      trend.className='meta';
-      prog.append(trend);
-    }
+    const progLink=node('button','Full analytics →');
+    progLink.type='button';progLink.className='quiet hist-strip-pill';
+    progLink.onclick=()=>showTab('insights');
+    strip.append(progLink);
+    prog.append(strip);
     const extra=document.createElement('details');
-    extra.className='practice-options';
-    extra.append(node('summary','Totals and estimated spend'));
+    extra.className='history-spend-disclosure';
+    extra.append(node('summary',`${hist.length} ${hist.length===1?'session':'sessions'} · Totals & estimated spend`));
     const expMeta=node('p',`${uniqueDone} of ${total} unique stations attempted · ${hist.length} total sessions · ~£${recentCost.toFixed(2)} across last 10 sessions (call estimate plus feedback allowance).`);
     expMeta.className='meta';
     extra.append(expMeta);
@@ -2076,10 +2338,11 @@ function renderHistory(){
   for(const [gTitle,gRows] of groups){
     if(!gRows.length)continue;
     past.append(Object.assign(node('div',gTitle),{className:'hist-group-head'}));
+    const groupSurface=document.createElement('div');
+    groupSurface.className='list-surface history-list-surface';
     for(const h of gRows){
       const card=document.createElement('div');
       card.className='case-card';
-      card.style.marginBottom='8px';
       const b=document.createElement('button');
       b.type='button';b.className='case-card-main';
       const top=document.createElement('div');top.className='case-card-top';
@@ -2105,35 +2368,54 @@ function renderHistory(){
         const cmpTxt=`Repeat #${sameFile.length - idxInFile} · Prev (${new Date(prevAttempt.created).toLocaleDateString('en-GB')}): ${prevBand} -> ${curBand}${prevAttempt.drill?` · Target was: ${prevAttempt.drill}`:''}`;
         b.append(Object.assign(node('span',cmpTxt),{className:'hist-compare'}));
       }
-      b.onclick=async()=>{try{render(await call('review',{id:h.id}));showTab('practice');}catch(e){warn(e.message);}};
+      b.onclick=async()=>{try{await openAttemptReview(h.id,'history');}catch(e){warn(e.message);}};
 
       const actions=document.createElement('div');actions.className='case-card-actions';
-      if(window.studio?.isWeb){
-        const epInfo=state.episodeBySession?.[h.id];
+      const epInfo=state.episodeBySession?.[h.id];
+      if(window.studio?.isWeb&&epInfo?.hasAudio){
         const upBtn=document.createElement('button');
         upBtn.type='button';
-        upBtn.className='quiet'+(epInfo?.hasAudio?' primary':'');
-        upBtn.textContent=epInfo?.hasAudio?'Play audio':'Audio';
-        upBtn.title=epInfo?.hasAudio?'Play personalised audio':'Open in Audio';
+        upBtn.className='quiet hist-audio-btn';
+        upBtn.textContent='Play audio';
+        upBtn.title='Play personalised audio';
         upBtn.onclick=()=>{warn('');window.studioEpisodes?.openForAttempt(h.id,epInfo);};
         actions.append(upBtn);
       }
-      const delBtn=document.createElement('button');
-      delBtn.type='button';
-      delBtn.className='quiet';
-      delBtn.textContent='Delete';
-      delBtn.title='Delete this consultation from history';
-      delBtn.onclick=async(ev)=>{
-        ev.stopPropagation();
+      const menu=document.createElement('details');
+      menu.className='case-menu';
+      const sum=document.createElement('summary');
+      sum.textContent='···';
+      sum.setAttribute('aria-label',`More actions for Station ${String(h.number).padStart(3,'0')}`);
+      const listBox=document.createElement('div');
+      listBox.className='case-menu-list';
+      const addHistMenuItem=(label,onClick,cls='')=>{
+        const btn=document.createElement('button');
+        btn.type='button';btn.textContent=label;
+        if(cls)btn.className=cls;
+        btn.onclick=ev=>{ev.stopPropagation();menu.open=false;onClick();};
+        listBox.append(btn);
+      };
+      addHistMenuItem('Open debrief',async()=>{try{await openAttemptReview(h.id,'history');}catch(e){warn(e.message);}});
+      if(window.studio?.isWeb){
+        addHistMenuItem(epInfo?.hasAudio?'Open in Audio':'Create audio',()=>{warn('');window.studioEpisodes?.openForAttempt(h.id,epInfo);});
+      }
+      addHistMenuItem('Delete attempt…',async()=>{
         const label=`${String(h.number).padStart(3,'0')} · ${h.topic} (${new Date(h.created).toLocaleDateString('en-GB')}, ${h.turnCount||0} turns)`;
         if(!window.confirm(`Delete "${label}" from your history?\n\nThis removes the transcript and debrief permanently.`))return;
         warn('');
         try{render(await call('deleteSession',{id:h.id}));}catch(e){warn(e.message);}
-      };
-      actions.append(delBtn);
+      },'hist-del-item');
+      menu.append(sum,listBox);
+      menu.addEventListener('toggle',()=>{
+        if(menu.open){
+          document.querySelectorAll('.case-menu[open]').forEach(other=>{if(other!==menu)other.open=false;});
+        }
+      });
+      actions.append(menu);
       card.append(b,actions);
-      past.append(card);
+      groupSurface.append(card);
     }
+    past.append(groupSurface);
   }
 }
 document.querySelectorAll('#histChips button').forEach(b=>{
@@ -2329,6 +2611,11 @@ function validTurn(s,n,role){
 }
 function focusReview(el){
   if(!el)return;
+  let cur=el;
+  while(cur){
+    if(cur.tagName==='DETAILS')cur.open=true;
+    cur=cur.parentElement;
+  }
   el.tabIndex=-1;
   el.focus({preventScroll:true});
   el.scrollIntoView({block:'center'});
@@ -2383,7 +2670,7 @@ function renderMoment(s){
   const before=node('div',''),after=node('div','');
   before.append(node('h4','Original response'),reviewedTurn(original));
   const tries=(s.tutor||[]).filter(t=>t.role==='user'&&t.retry?.turn===m.n&&t.retry.index===m.index&&t.retry.skill===m.skill);
-  after.append(node('h4',tries.length?'Latest retry · '+tries.length+' saved':'Your retry'),node('span',tries.at(-1)?.text||'Say or type how you would respond now.'));
+  after.append(node('h4',tries.length?'Saved retries · '+tries.length:'Your retry'),node('span',tries.length?`${tries.length} saved ${tries.length===1?'retry':'retries'} — compare in the coaching thread below.`:'Say or type how you would respond now.'));
   pair.append(before,after);
   box.append(pair,node('p','Tutor practice may use credits. Your assessment and safety flags stay unchanged.'),
     learningButton('Back to feedback',()=>backToFinding(m)),
@@ -2483,6 +2770,18 @@ function renderReport(s){
     return;
   }
   reviewNotice(panel,s);
+  const jumpBar=node('nav','');jumpBar.className='report-jump-bar';jumpBar.setAttribute('aria-label','Report sections');
+  const addJump=(lbl,targetId)=>{
+    const jb=node('button',lbl);jb.type='button';jb.className='quiet';
+    jb.onclick=()=>{const t=$(targetId);if(t)focusReview(t);};
+    jumpBar.append(jb);
+  };
+  addJump('Summary','reviewFocus');
+  if(r.rewrites?.length)addJump('Rewrites','reportRewrites');
+  addJump('Data Gathering','domain-d1');
+  addJump('Clinical Management','domain-d2');
+  addJump('Relating','domain-d3');
+  panel.append(jumpBar);
   if(r.version!==2&&r.version!==3&&r.version!==4){
     if(r.safetyCap){const alert=node('section',r.safetyCap);alert.className='safety-banner';panel.append(alert);}
     for(const [k,title] of Object.entries({gathering:'Data gathering',management:'Clinical management',relating:'Relating to others',quote:'Your words',strength:'What worked',opportunity:'Missed opportunity',drill:'Practise on replay'}))
@@ -2561,7 +2860,9 @@ function renderReport(s){
     if(value)panel.append(node('h4',title),node('p',value));
   }
   if(r.rewrites?.length){
-    panel.append(node('h3','Say this instead (targeted rewrites)'));
+    const rwHead=node('h3','Say this instead (targeted rewrites)');
+    rwHead.id='reportRewrites';
+    panel.append(rwHead);
     for(const rw of r.rewrites){
       const card=node('div','');card.className='rewrite';
       card.id='rewrite-'+r.rewrites.indexOf(rw);
@@ -2589,7 +2890,7 @@ function renderReport(s){
   for(const [key,num,title] of domains){
     const df=r.findings.filter(x=>x.domain===num);
     const dom=r.domains?.[key];
-    const card=node('section','');card.className='domain-card';
+    const card=node('section','');card.className='domain-card';card.id='domain-'+key;
     const head=node('div','');head.className='domain-card-head';
     head.append(node('h3',title));
     const stats=node('div','');stats.className='domain-stats';
@@ -2610,7 +2911,7 @@ function renderReport(s){
       for(const c of (dom.concerns||[])){const t=node('span',c);t.className='concern-tag';tags.append(t);}
       card.append(tags);
     }
-    for(const f of df){
+    const buildCritRow=f=>{
       const row=node('div','');row.className='crit-row';
       const ch=node('div','');ch.className='crit-head';
       const ic=node('span',icons[f.status]||'—');ic.className='crit-icon '+f.status;ic.title=labels[f.status];
@@ -2620,7 +2921,18 @@ function renderReport(s){
       const index=r.findings.indexOf(f);
       row.id='finding-'+index;
       addEvidence(row,s,f,index);
-      card.append(row);
+      return row;
+    };
+    const nonMet=df.filter(f=>f.status!=='met');
+    const metOnly=df.filter(f=>f.status==='met');
+    for(const f of nonMet)card.append(buildCritRow(f));
+    if(metOnly.length){
+      const metFold=document.createElement('details');
+      metFold.className='met-criteria-fold';
+      if(!nonMet.length)metFold.open=false;
+      metFold.append(node('summary',nonMet.length?`Show ${metOnly.length} met ${metOnly.length===1?'criterion':'criteria'}`:`All ${metOnly.length} criteria met · expand to inspect`));
+      for(const f of metOnly)metFold.append(buildCritRow(f));
+      card.append(metFold);
     }
     if(dom){
       for(const [heading,items,cls,prefix] of [
@@ -2706,12 +3018,15 @@ function render(next){
       pill.className='stage-pill '+(s.stage==='live'?'live':s.stage==='paused'?'paused':s.stage==='ended'?'ended':'ready');
       pill.textContent=s.stage==='live'?'LIVE':s.stage==='paused'?'PAUSED':s.stage==='ended'?'DEBRIEF':'READY';
     }
-    if($('enginePill')){
-      const eng=s.stage==='live'?(s.voiceEngine||state.voiceEngine):state.voiceEngine;
-      const localLabel=state.activeSpeechBackend==='google-tts'?'Google Cloud Speech + ChatGPT':state.activeSpeechBackend==='deepgram'?'Deepgram + ChatGPT':'Local speech';
-      const engMap={'openai-realtime':'OpenAI Realtime','vertex-live':'Vertex AI Live (GCP)','gemini-live':'Gemini Live','local':localLabel};
-      if(!managedMember&&eng&&engMap[eng]){$('enginePill').textContent=engMap[eng];$('enginePill').hidden=false;}
-      else $('enginePill').hidden=true;
+    if($('enginePill'))$('enginePill').hidden=true;
+    if($('focusModeBtn')){
+      const canFocus=s.stage==='brief'||s.stage==='live';
+      $('focusModeBtn').hidden=!canFocus;
+      if(!canFocus){
+        document.body.classList.remove('focus-mode');
+        $('focusModeBtn').setAttribute('aria-pressed','false');
+        $('focusModeBtn').textContent='Focus';
+      }
     }
     if($('quickPause')){
       $('quickPause').hidden=!['live','paused'].includes(s.stage);
@@ -2726,7 +3041,9 @@ function render(next){
       $('connectionNote').hidden=true;
       $('paceEnabled').checked=true;
       $('guided').checked=false;
-      record(s.brief);$('brief').dataset.station=s.id;$('notes').open=true;
+      $('brief').dataset.station=s.id;
+      $('brief').dataset.renderedStation='';
+      $('notes').open=true;
       let savedNote='';
       try{
         if(studioAccount)savedNote=s.prepNote||'';
@@ -2735,17 +3052,14 @@ function render(next){
       if($('jotting'))$('jotting').value=savedNote;
       if($('coachHint')){$('coachHint').textContent='';$('coachHint').hidden=true;}
       turnSeqStation=null;$('minutes').value='12';
-      if($('briefOptionsDetails'))$('briefOptionsDetails').open=!window.matchMedia('(max-width: 820px)').matches;
+      if($('briefOptionsDetails'))$('briefOptionsDetails').open=false;
       setInspectorTab('notes');
       setMobileLiveTab('call');
     }
-    const photoCount=$('brief')?.querySelectorAll('.case-photo').length||0;
-    if($('mobilePhotosTab'))$('mobilePhotosTab').hidden=photoCount===0;
-    if($('mobilePhotosBadge'))$('mobilePhotosBadge').textContent=photoCount?String(photoCount):'';
     document.body.classList.toggle('is-live-call',s.stage==='live'||s.stage==='paused');
     if(s.stage==='brief')document.body.classList.remove('mobile-view-inspector');
-    applyGuidance(s);
     prepDeadline=s.stage==='brief'?(s.mockSlot?(s.readingUntil>Date.now()?s.readingUntil:0):readPrepDeadline(s.id)):0;
+    applyGuidance(s);
     if($('scratchpad'))$('scratchpad').hidden=ended||activeInspectorTab!=='scratchpad';
     if($('coachCard')){
       $('coachCard').hidden=ended||s.stage==='brief'||!window.studio?.isWeb||activeInspectorTab!=='coach';
@@ -2758,7 +3072,17 @@ function render(next){
     const startHero=$('startbox')?.querySelector('.start-hero');
     if(startHero)startHero.classList.toggle('needs-setup',!readyToBegin);
     const engLabel=state.voiceEngine==='openai-realtime'?'OpenAI Realtime Voice (WebRTC)':state.voiceEngine==='vertex-live'?'Vertex AI Gemini Live (GCP Credits)':state.voiceEngine==='gemini-live'?'Google Gemini Live Voice':'Local speech';
-    $('ready').textContent=readyToBegin?`Engine: ${engLabel}.`:'Open Settings → Advanced settings to connect an AI provider before starting.';
+    if($('ready')){
+      $('ready').hidden=readyToBegin&&s.stage==='brief';
+      $('ready').textContent=readyToBegin?'':'Open Settings → Advanced settings to connect an AI provider before starting.';
+    }
+    if($('optionsEngineMeta')){
+      $('optionsEngineMeta').hidden=managedMember;
+      $('optionsEngineMeta').textContent=managedMember?'':`Voice engine: ${engLabel}`;
+    }
+    const canRestart=!s.mockSlot&&!state.allCatalog?.some(c=>c.file===s.file&&c.plan?.mock)&&['brief','live','paused'].includes(s.stage);
+    if($('restartBriefBtn'))$('restartBriefBtn').hidden=!canRestart||!['brief','paused'].includes(s.stage);
+    if($('restartLiveBtn'))$('restartLiveBtn').hidden=!canRestart||!['live','paused'].includes(s.stage);
     if($('briefOptionsDetails'))$('briefOptionsDetails').hidden=s.stage!=='brief';
     if($('briefOptionsSummary'))$('briefOptionsSummary').textContent=`Options · ${$('minutes').value} min · ${$('recordAudio').checked?'Save MP3':'No MP3'} · Switch station`;
     $('stationlength').hidden=s.stage!=='brief';
@@ -2766,7 +3090,6 @@ function render(next){
     if(s.mockSlot)$('minutes').value='12';
     if($('picker'))$('picker').hidden=s.stage!=='brief';
     $('begin').disabled=!readyToBegin||startingCall;
-    $('begin').textContent=s.stage==='paused'?'Resume consultation':'Begin consultation';
     $('begin').classList.toggle('primary',s.stage==='paused'||!!prepDeadline);
     $('random').hidden=s.stage!=='brief';
     if($('preptimer')){
@@ -2776,7 +3099,7 @@ function render(next){
     }
     $('endpaused').hidden=s.stage!=='paused';
     if(ended)updateAudioButton(s);
-    if(s.stage==='paused'){if(mic||window.studioRealtime?.isActive())stopMic();closeRecording();$('ready').textContent=s.waiting?'Your question is saved and the timer is paused. Resume when ready.':'Consultation paused. Resume whenever you are ready.';}
+    if(s.stage==='paused'){if(mic||window.studioRealtime?.isActive())stopMic();closeRecording();if($('ready')){$('ready').hidden=false;$('ready').textContent=s.waiting?'Your question is saved and the timer is paused. Resume when ready.':'Consultation paused. Resume whenever you are ready.';}}
     if($('turnBadge'))$('turnBadge').textContent=String(s.turns.length);
     $('turns').replaceChildren();
     for(const [idx,t] of s.turns.entries()){
@@ -2858,6 +3181,7 @@ function render(next){
   syncReviewContent();
   window.studioEpisodes?.syncMiniPlayer?.();
   if(tab==='episodes')window.studioEpisodes?.onStateChange(state);
+  window.coachUI?.onRender?.(state);
 }
 function updatePacing(s,sec){
   if(!$('dgBar')||!$('cmBar'))return;
@@ -2891,6 +3215,10 @@ function clock(){
   el.classList.toggle('timer-warn',s.stage==='live'&&sec<=180&&sec>60);
   el.classList.toggle('timer-danger',s.stage==='live'&&sec<=60);
   updatePacing(s,sec);
+  if(s.stage==='live'&&!s.mockSlot){
+    const totalSec=Number(s.minutes||$('minutes')?.value||12)*60;
+    window.coachUI?.onLiveTick?.(s,Math.max(0,totalSec-sec));
+  }
   if(s.stage==='live'&&sec<=120&&sec>115&&twoMinChimedStation!==s.id){
     twoMinChimedStation=s.id;
     if(mic||window.studioRealtime?.isActive())playTwoMinChime();
@@ -3294,6 +3622,20 @@ action('new',async()=>{prepDeadline=0;render(await call('sheet'));call('warm').c
 action('random',async()=>{prepDeadline=0;render(await call('sheet'));call('warm').catch(e=>warn(e.message));});
 action('pickload',async()=>{const file=$('stationpick')?.value;if(!file)return;prepDeadline=0;render(await call('sheet',{file}));call('warm').catch(e=>warn(e.message));});
 if($('stationPlanScope'))$('stationPlanScope').onchange=renderCatalog;
+if($('stationpick'))$('stationpick').onchange=syncPickLoadButton;
+async function restartCurrentStation(){
+  const s=state?.current;
+  if(!s||!['brief','live','paused'].includes(s.stage))return;
+  if(!confirm('Restart this station from the beginning? Your current timer, notes for this attempt, and any conversation turns will be discarded.'))return;
+  if(mic||window.studioRealtime?.isActive())stopMic();
+  await closeRecording();
+  savePrepDeadline(s.id,0);
+  clearReadingRevealed(s.id);
+  const next=await call('restart',{id:s.id});
+  render(next);showTab('practice');setMobileLiveTab('call');
+}
+if($('restartBriefBtn'))action('restartBriefBtn',restartCurrentStation);
+if($('restartLiveBtn'))action('restartLiveBtn',restartCurrentStation);
 let savedPrepId=null,savedPrepDeadline=0;
 function readPrepDeadline(id){
   if(savedPrepId===id)return savedPrepDeadline;
@@ -3306,19 +3648,24 @@ function savePrepDeadline(id,deadline){
     else sessionStorage.removeItem('sca_prep_deadline_'+id);
   }catch{}
 }
-action('preptimer',()=>{
+function togglePrepTimer(){
   const s=state?.current;
   if(s?.stage!=='brief')return;
-  savePrepDeadline(s.id,prepDeadline?0:Date.now()+180000);
+  const starting=!prepDeadline;
+  if(starting)markReadingRevealed(s.id);
+  savePrepDeadline(s.id,starting?Date.now()+180000:0);
   $('preptimer').textContent=prepDeadline?'Stop reading timer':'Start reading · 3 min';
   $('preptimer').classList.toggle('primary',!prepDeadline);
   $('begin').classList.toggle('primary',!!prepDeadline);
+  syncBriefVisibility(s);
   if(prepDeadline){
     setInspectorTab('notes');
     $('notes').open=true;$('brief').focus();
   }
   clock();
-});
+}
+action('preptimer',togglePrepTimer);
+if($('veilStartReading'))action('veilStartReading',togglePrepTimer);
 const syncBriefOptSummary=()=>{if($('briefOptionsSummary'))$('briefOptionsSummary').textContent=`Options · ${$('minutes').value} min · ${$('recordAudio').checked?'Save MP3':'No MP3'} · Switch station`;};
 
 if($('recordAudio'))$('recordAudio').onchange=syncBriefOptSummary;

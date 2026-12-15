@@ -28066,9 +28066,11 @@ function cegName(n) {
 }
 var STUDY_PLAN_ENTRIES = RAW_ENTRIES.map(([rank, week, ceg, matchFile, focus]) => {
   const wk = WEEK_BY_ID.get(week);
+  const tier = week === "mock" ? "mock" : week === "ext3" ? "updates" : week === "ext1" || week === "ext2" ? "extended" : "core";
   return {
     rank,
     week,
+    tier,
     weekShort: wk?.short || week.toUpperCase(),
     weekLabel: wk?.label || week,
     ceg,
@@ -29720,6 +29722,413 @@ function buildRevisionPlaylists({ episodes = [], catalog = [], sessions = [] } =
   ];
 }
 
+// studio/ai-coach.mjs
+var UK_2026_PRESCRIBING_TRAPS = [
+  "NICE NG28 (Feb 2026): T2DM default initial therapy = modified-release metformin + SGLT2 inhibitor (titrated sequentially); triple therapy (+ SC semaglutide <=1mg) if ASCVD; never co-prescribe GLP-1/tirzepatide with DPP-4i.",
+  "NICE/BTS/SIGN NG245 (Nov 2024): Asthma >=12y \u2014 NO SABA monotherapy; start ICS/formoterol AIR or MART alongside objective diagnostic confirmation.",
+  "MHRA (Jun 2025) & NHSE TA1026 Year 2 (2026): Tirzepatide reduces oral contraceptive absorption (barrier/non-oral for 4 wks on start + every dose increase; washout >=1m tirzepatide, >=2m semaglutide); NHS Cohort 2 requires BMI >=35 (>=32.5 ethnic-adjusted) + >=4 of 5 comorbidities + wraparound care; no automatic private script takeover.",
+  "CoSRH UKMEC 2025 & MHRA (7 Dec 2026): FSRH renamed CoSRH; no breastfeeding pause after single-dose UPA/LNG EC; very small meningioma risk extended to desogestrel & etonogestrel (contraindicated if current/past meningioma; advise not stopping abruptly without HCP review).",
+  "BMS 2024 / NICE NG23 (Apr 2026): Unscheduled bleeding on HRT \u2014 USCP if 1 major or >=3 minor risk factors; urgent TVUS <=6 wks if >6m post-start, >3m post-change, prolonged/heavy, or 2 minor factors; otherwise adjust progestogen for 6m.",
+  "UKHSA Immunisation (Jan 2026): MMRV replaces MMR at 12m + new 18m visit (DOB >=1 Jan 2025); Hib/MenC dropped (4th 6-in-1 at 18m); MenB 2nd dose moved to 12w; Shingrix extended to severely immunosuppressed >=18y; RSV in pregnancy >=28w & 75\u201379/at-risk; pneumococcal extended to homeless adults.",
+  "MHRA (May & Oct 2026): Antidepressants/SSRIs \u2014 counsel at initiation, dose change, and review on suicidality AND persistent post-SSRI sexual dysfunction (PSSD) + crisis contacts. Finasteride/dutasteride \u2014 counsel on suicidality/psychiatric & sexual side effects (1mg hair loss & 5mg BPH).",
+  "MHRA Isotretinoin (Jan 2026): Under-18 second independent prescriber requirement REMOVED; 2-page Acknowledgement of Risk Form + BAD video + mental health & sexual function monitoring.",
+  "MHRA High-Risk Alerts (2024\u20132026): Topiramate PPP (enzyme inducer, contraindicated in migraine pregnancy); Valproate <55 2-specialist rule + male contraception/no sperm donation during + 3m post-stop; Mesalazine IIH warning (Dec 2025); Benzos/Z-drugs/gabapentinoids dependence/tapering (Jan 2026).",
+  "Townsend v Epsom & St Helier (Mar 2026 Court of Appeal): DNACPR/withdrawal for adults lacking capacity is an MCA s.4 best-interests decision requiring family consultation; unresolved disputes after review, second opinion, and mediation must go to the Court of Protection.",
+  "Assisted Dying (Sept 2026): Remains illegal under s.2(1) Suicide Act 1961; RCGP adopted neutrality (Mar 2025); explore distress, mood, capacity, and palliative care empathetically.",
+  "Gender Dysphoria (2025\u20132026): Indefinite UK ban on under-18 puberty blockers; under-18 referrals go via local CAMHS/paediatrics (not direct tertiary); adult referrals enter a single national waiting list (Oct 2026).",
+  "Private ADHD Shared Care (2025\u20132026): Voluntary non-core GP work; practices may decline safely on capacity/governance grounds while offering local NHS or Right to Choose referral.",
+  "NICE NG73/NG112/NG209/NG248: Suspected endometriosis \u2014 offer GP TVUS even if exam normal (normal scan does not exclude); rUTI \u2014 consider vaginal oestrogen & methenamine hippurate before daily antibiotics; smoking \u2014 offer cytisine (25d) or varenicline; gambling \u2014 screen suicide risk & check aripiprazole.",
+  "CKD NG203 / Lipids NG238 / NOGG / B12 NG239: CKD SGLT2i down to eGFR >=20 (even non-diabetic), refer if 5-yr KFRE >5%, skip QRISK & offer atorvastatin 20mg; secondary prevention target LDL <=2.0 or non-HDL <=2.6; IV zoledronic acid 1st-line post-hip fracture; oral B12 option if no malabsorption (IM immediately if neurological symptoms).",
+  "Cancer Screening & NG12 (2025\u20132026): England cervical screening HPV-negative routine recall extended to 5 yrs (ages 25\u201364); bowel screening from age 50; symptomatic colorectal FIT >=10 ug/g triggers USCP; no population PSA screening."
+];
+function clipText(text, max = 160) {
+  const clean = String(text || "").replace(/\s+/g, " ").trim();
+  if (!clean) return "";
+  return clean.length > max ? clean.slice(0, max - 1).trimEnd() + "\u2026" : clean;
+}
+function extractLooseJson(raw) {
+  const s = String(raw || "").trim();
+  if (!s) throw Error("Empty AI response.");
+  const stripped = s.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+  try {
+    return JSON.parse(stripped);
+  } catch {
+  }
+  const firstObj = stripped.indexOf("{");
+  const lastObj = stripped.lastIndexOf("}");
+  if (firstObj !== -1 && lastObj > firstObj) {
+    try {
+      return JSON.parse(stripped.slice(firstObj, lastObj + 1));
+    } catch {
+    }
+  }
+  const firstArr = stripped.indexOf("[");
+  const lastArr = stripped.lastIndexOf("]");
+  if (firstArr !== -1 && lastArr > firstArr) {
+    return JSON.parse(stripped.slice(firstArr, lastArr + 1));
+  }
+  throw Error("Could not parse JSON from AI response.");
+}
+var RADAR_PILLARS = ["ice", "redflags", "impact", "plan", "safetynet"];
+function buildRadarPrompt({ brief, criteriaSummary, transcript, elapsedSec, remSec }) {
+  const mins = Math.floor(Math.max(0, Number(elapsedSec || 0)) / 60);
+  const secs2 = Math.max(0, Number(elapsedSec || 0)) % 60;
+  const rMins = Math.floor(Math.max(0, Number(remSec || 0)) / 60);
+  const rSecs = Math.max(0, Number(remSec || 0)) % 60;
+  return {
+    instructions: [
+      "You are a silent, non-spoiler MRCGP SCA clinical observer updating a 5-pillar consultation structure radar for a GP trainee in Learning mode.",
+      "Assess ONLY what the GP has already asked or explained in the transcript across these 5 pillars:",
+      "- ice: explored patient ideas, concerns, expectations, or reason for calling",
+      "- redflags: screened key safety or red-flag symptoms relevant to this presentation",
+      "- impact: asked how symptoms affect daily life, work, mood, or family",
+      "- plan: explained working impression and shared management options",
+      "- safetynet: gave specific worsening signs, timeframe, and clear follow-up/action",
+      'Each pillar MUST be one of: "pending", "partial", "covered".',
+      "STRICT ANTI-SPOILER RULES:",
+      "- NEVER reveal hidden patient secrets, undisclosed diagnoses, or unasked answers.",
+      "- nextFocus must be <= 18 words, plain text, non-spoiler, suggesting the single calmest next area.",
+      '- hingeAlert: ONLY populate if elapsed time >= 5m45s AND plan is still "pending" (<= 22 words calm reminder to summarise and shift into management). Otherwise return "".',
+      'Return ONLY valid JSON: {"pillars":{"ice":"pending|partial|covered","redflags":"...","impact":"...","plan":"...","safetynet":"..."},"nextFocus":"...","hingeAlert":"..."}'
+    ].join("\n"),
+    input: [
+      `Elapsed: ${mins}m ${secs2}s | Remaining: ${rMins}m ${rSecs}s`,
+      "",
+      "CANDIDATE BRIEF:",
+      clipText(brief, 1800),
+      "",
+      "MARKING AREAS (observer awareness only \u2014 NEVER spoil):",
+      clipText(criteriaSummary, 1600),
+      "",
+      "TRANSCRIPT SO FAR:",
+      transcript || "(No turns yet.)"
+    ].join("\n")
+  };
+}
+function parseRadarResponse(raw, elapsedSec = 0) {
+  const parsed = typeof raw === "string" ? extractLooseJson(raw) : raw || {};
+  const src = parsed.pillars && typeof parsed.pillars === "object" ? parsed.pillars : parsed;
+  const pillars = {};
+  for (const key of RADAR_PILLARS) {
+    const v = String(src[key] || "").trim().toLowerCase();
+    pillars[key] = v === "covered" || v === "partial" || v === "pending" ? v : "pending";
+  }
+  const sec = Math.max(0, Math.round(Number(elapsedSec || 0)));
+  let hingeAlert = "";
+  if (sec >= 345 && pillars.plan === "pending") {
+    hingeAlert = clipText(parsed.hingeAlert, 160) || "6:00 hinge \u2014 consider summarising and pivoting into your management plan.";
+  }
+  return {
+    pillars,
+    nextFocus: clipText(parsed.nextFocus, 140),
+    hingeAlert,
+    elapsedSec: sec,
+    updatedAt: Date.now()
+  };
+}
+function buildRxDrillPrompt({ digestText = "", focus = "mixed", dueCards = [], count = 5 } = {}) {
+  const reused = Array.isArray(dueCards) ? dueCards.slice(0, 2) : [];
+  const need = Math.max(1, Math.min(5, count - reused.length));
+  const focusRule = focus === "updates" ? "Focus ALL questions on the 2024\u20132026 UK NICE, MHRA, UKHSA, CoSRH, and medico-legal updates listed below." : focus === "history" ? "Focus primarily on the trainee\u2019s recent debrief gaps, missed Domain 2 prescribing/referral/safety points, and weak stations below (supplement with 2024\u20132026 UK updates only if history is sparse)." : "Blend BOTH: roughly half from the trainee\u2019s recent debrief gaps/stations below (if available) and half from the 2024\u20132026 UK NICE/MHRA traps below.";
+  const avoidList = reused.map((c) => `- ${clipText(c.question, 100)}`).join("\n");
+  return {
+    instructions: [
+      `You are a UK MRCGP SCA Examiner creating ${need} crisp, closed-book (no-BNF) active-recall flashcards for a GP registrar.`,
+      focusRule,
+      "Rules:",
+      "- Every card must test a concrete UK primary-care prescribing, dose, counselling, investigation, referral, or medico-legal decision.",
+      "- Keep stems concise (1\u20132 sentences), realistic, and UK NHS-authentic.",
+      "- If any edge-case dose or threshold is uncertain, append [Verify BNF/CKS] rather than guessing.",
+      '- sourceTag MUST be either "From your debriefs" or "2025\u201326 NICE/MHRA".',
+      avoidList ? "Do NOT duplicate these already-queued questions:\n" + avoidList : "",
+      'Return ONLY valid JSON: {"cards":[{"category":"short topic","sourceTag":"From your debriefs|2025\u201326 NICE/MHRA","stem":"1-2 sentence scenario","question":"exact closed-book prompt","modelAnswer":"concise UK standard answer","examTrap":"1-sentence common trap","patientPhrase":"1-sentence natural UK GP phrasing to say to a patient","guidelineRef":"e.g. NICE NG28 (Feb 2026)"}]}'
+    ].filter(Boolean).join("\n"),
+    input: [
+      "TRAINEE RECENT DEBRIEF DIGEST:",
+      clipText(digestText || "No debrief history yet.", 2400),
+      "",
+      "2024\u20132026 UK SCA PRESCRIBING & LEGAL REFERENCE PACK:",
+      UK_2026_PRESCRIBING_TRAPS.map((t, i) => `${i + 1}. ${t}`).join("\n")
+    ].join("\n")
+  };
+}
+function makeRxId(question, idx = 0) {
+  const base = String(question || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+  return `rx-${base || "card"}-${idx}`;
+}
+function parseRxDrillCards(raw, dueCards = [], count = 5) {
+  const parsed = typeof raw === "string" ? extractLooseJson(raw) : raw || {};
+  const arr = Array.isArray(parsed) ? parsed : Array.isArray(parsed.cards) ? parsed.cards : [];
+  const reused = (Array.isArray(dueCards) ? dueCards : []).slice(0, 2).map((c, i) => ({
+    id: String(c.id || makeRxId(c.question, i)),
+    category: clipText(c.category || "Prescribing", 48),
+    sourceTag: "Spaced recall \xB7 Due",
+    stem: clipText(c.stem, 320),
+    question: clipText(c.question, 220),
+    modelAnswer: clipText(c.modelAnswer, 520),
+    examTrap: clipText(c.examTrap, 240),
+    patientPhrase: clipText(c.patientPhrase, 240),
+    guidelineRef: clipText(c.guidelineRef, 80),
+    dueRepeat: true
+  })).filter((c) => c.stem && c.question && c.modelAnswer);
+  const seenQ = new Set(reused.map((c) => c.question.toLowerCase()));
+  const fresh = [];
+  for (let i = 0; i < arr.length; i++) {
+    const x = arr[i];
+    if (!x || typeof x !== "object") continue;
+    const stem = clipText(x.stem, 320);
+    const question = clipText(x.question, 220);
+    const modelAnswer = clipText(x.modelAnswer, 520);
+    if (!stem || !question || !modelAnswer) continue;
+    if (seenQ.has(question.toLowerCase())) continue;
+    seenQ.add(question.toLowerCase());
+    fresh.push({
+      id: makeRxId(question, i),
+      category: clipText(x.category || "Clinical management", 48),
+      sourceTag: x.sourceTag === "From your debriefs" ? "From your debriefs" : "2025\u201326 NICE/MHRA",
+      stem,
+      question,
+      modelAnswer,
+      examTrap: clipText(x.examTrap, 240),
+      patientPhrase: clipText(x.patientPhrase, 240),
+      guidelineRef: clipText(x.guidelineRef, 80),
+      dueRepeat: false
+    });
+  }
+  return [...reused, ...fresh].slice(0, Math.max(1, count));
+}
+function buildRxCheckPrompt({ card, answer }) {
+  return {
+    instructions: [
+      "You are a concise UK MRCGP SCA examiner grading a GP trainee\u2019s closed-book prescribing/management answer.",
+      "Grade strictly against UK NICE/MHRA standards and the model answer.",
+      'verdict MUST be "pass" (safe and hits key points), "partial" (right direction but misses a key detail/dose/safety point), or "miss" (unsafe, outdated, or wrong).',
+      'Return ONLY valid JSON: {"verdict":"pass|partial|miss","feedback":"1-2 crisp sentences","missingCritical":"single most important missing detail or empty string"}'
+    ].join("\n"),
+    input: [
+      `STEM: ${clipText(card?.stem, 320)}`,
+      `QUESTION: ${clipText(card?.question, 220)}`,
+      `MODEL UK STANDARD: ${clipText(card?.modelAnswer, 520)}`,
+      card?.examTrap ? `EXAM TRAP: ${clipText(card.examTrap, 240)}` : "",
+      "",
+      `TRAINEE ANSWER: ${clipText(answer, 600)}`
+    ].filter(Boolean).join("\n")
+  };
+}
+function parseRxCheckResponse(raw) {
+  const parsed = typeof raw === "string" ? extractLooseJson(raw) : raw || {};
+  const v = String(parsed.verdict || "").trim().toLowerCase();
+  return {
+    verdict: v === "pass" || v === "partial" || v === "miss" ? v : "partial",
+    feedback: clipText(parsed.feedback, 280) || "Compare your answer with the UK standard below.",
+    missingCritical: clipText(parsed.missingCritical, 180)
+  };
+}
+function mergeRxDeck(existingDeck, card, outcome, now = Date.now()) {
+  const list = Array.isArray(existingDeck) ? existingDeck.map((x) => ({ ...x })) : [];
+  if (!card || !card.question) return list;
+  const normQ = String(card.question).trim().toLowerCase();
+  const idx = list.findIndex((x) => card.id && x.id === card.id || String(x.question || "").trim().toLowerCase() === normQ);
+  const DAY = 24 * 3600 * 1e3;
+  if (outcome === "got") {
+    if (idx === -1) return list;
+    const prev2 = list[idx];
+    if ((prev2.streak || 0) >= 1) {
+      list.splice(idx, 1);
+    } else {
+      list[idx] = { ...prev2, streak: 1, lastReviewedAt: now, dueAt: now + 3 * DAY };
+    }
+    return list;
+  }
+  const prev = idx >= 0 ? list[idx] : null;
+  const entry = {
+    id: String(prev?.id || card.id || makeRxId(card.question, list.length)),
+    category: clipText(card.category || prev?.category || "Prescribing", 48),
+    stem: clipText(card.stem || prev?.stem, 320),
+    question: clipText(card.question || prev?.question, 220),
+    modelAnswer: clipText(card.modelAnswer || prev?.modelAnswer, 520),
+    examTrap: clipText(card.examTrap || prev?.examTrap, 240),
+    patientPhrase: clipText(card.patientPhrase || prev?.patientPhrase, 240),
+    guidelineRef: clipText(card.guidelineRef || prev?.guidelineRef, 80),
+    streak: 0,
+    misses: outcome === "missed" ? (prev?.misses || 0) + 1 : prev?.misses || 0,
+    lastReviewedAt: now,
+    dueAt: outcome === "missed" ? now : now + DAY
+  };
+  if (idx >= 0) list[idx] = entry;
+  else list.push(entry);
+  if (list.length > 40) {
+    list.sort((a, b) => (a.dueAt || 0) - (b.dueAt || 0));
+    return list.slice(0, 40);
+  }
+  return list;
+}
+function buildMicroDrillStartPrompt({ brief, actor, criteriaSummary, transcript, reportSummary }) {
+  return {
+    instructions: [
+      'You are an experienced UK MRCGP SCA examiner setting up a focused 45-second "Say It Better" micro-drill for a finished practice station.',
+      "Identify the SINGLE highest-mark 45-second moment the trainee missed, rushed, or phrased awkwardly (prioritise safety gaps, weighted Domain 2 prescribing/referral/safety-netting, the 6-minute transition, or high-friction communication).",
+      "Write a realistic 1\u20132 sentence in-character UK patient cue that puts the GP right back in that exact hot seat, plus 3 crisp must-hit items for their 45-second response.",
+      'Return ONLY valid JSON: {"momentTitle":"short title <=60 chars","domain":"Data Gathering|Clinical Management|Relating to Others","whyItMatters":"1 crisp sentence","whatYouSaid":"brief quote or Not covered in time","patientCue":"1-2 sentence in-character UK patient line","mustHit":["item 1","item 2","item 3"]}'
+    ].join("\n"),
+    input: [
+      "CANDIDATE BRIEF:",
+      clipText(brief, 1400),
+      "",
+      "ACTOR CONTEXT:",
+      clipText(actor, 1e3),
+      "",
+      "MARKING CRITERIA:",
+      clipText(criteriaSummary, 1400),
+      "",
+      "SAVED DEBRIEF SUMMARY:",
+      clipText(reportSummary, 1400),
+      "",
+      "TRANSCRIPT:",
+      clipText(transcript, 4500)
+    ].join("\n")
+  };
+}
+function parseMicroDrillStart(raw) {
+  const parsed = typeof raw === "string" ? extractLooseJson(raw) : raw || {};
+  const mustHit = Array.isArray(parsed.mustHit) ? parsed.mustHit.map((x) => clipText(x, 110)).filter(Boolean).slice(0, 4) : [];
+  if (!mustHit.length) {
+    mustHit.push("Acknowledge the patient\u2019s concern clearly", "State the safe UK clinical plan in plain English", "Give specific safety-netting and follow-up");
+  }
+  const dom = String(parsed.domain || "").trim();
+  const domain = ["Data Gathering", "Clinical Management", "Relating to Others"].includes(dom) ? dom : "Clinical Management";
+  return {
+    momentTitle: clipText(parsed.momentTitle, 80) || "Key 45-second phrasing moment",
+    domain,
+    whyItMatters: clipText(parsed.whyItMatters, 200) || "Closing this moment cleanly protects marks in the weighted management and communication domains.",
+    whatYouSaid: clipText(parsed.whatYouSaid, 180) || "Not covered in time",
+    patientCue: clipText(parsed.patientCue, 260) || "Doctor, I\u2019m still not really clear on what happens next or what I should look out for.",
+    mustHit
+  };
+}
+function buildMicroDrillGradePrompt({ drill, response, round = 1, criteriaSummary = "" }) {
+  return {
+    instructions: [
+      "You are a warm, sharp UK MRCGP SCA examiner grading a trainee\u2019s 45-second spoken/typed retry.",
+      "Assess their response against each mustHit item plus natural, empathetic UK GP phrasing.",
+      'verdict MUST be "nailed" (hits all key points naturally), "closer" (better, 1 gap left), or "retry" (misses core safety/clinical point).',
+      "modelWording must be 2\u20133 natural spoken British English sentences the trainee can literally say out loud in the exam.",
+      'followUpCue: if round === 1, provide a short realistic 1-sentence patient pushback/follow-up question for an optional Round 2; if round >= 2, return "".',
+      'Return ONLY valid JSON: {"verdict":"nailed|closer|retry","checklist":[{"item":"...","hit":true}],"coachNote":"2 crisp sentences (1 win + 1 exact tweak)","modelWording":"2-3 natural UK GP sentences","followUpCue":"1-sentence pushback or empty string"}'
+    ].join("\n"),
+    input: [
+      `MOMENT: ${clipText(drill?.momentTitle, 80)} (${drill?.domain || "Clinical Management"})`,
+      `PATIENT CUE: ${clipText(drill?.patientCue, 260)}`,
+      `MUST-HIT ITEMS:
+${(drill?.mustHit || []).map((x, i) => `${i + 1}. ${x}`).join("\n")}`,
+      `ROUND: ${round}`,
+      criteriaSummary ? `CASE CRITERIA CONTEXT:
+${clipText(criteriaSummary, 900)}` : "",
+      "",
+      `TRAINEE 45-SEC RESPONSE:
+${clipText(response, 1500)}`
+    ].filter(Boolean).join("\n")
+  };
+}
+function parseMicroDrillGrade(raw, drill = null) {
+  const parsed = typeof raw === "string" ? extractLooseJson(raw) : raw || {};
+  const v = String(parsed.verdict || "").trim().toLowerCase();
+  const rawList = Array.isArray(parsed.checklist) ? parsed.checklist : [];
+  const checklist = rawList.length ? rawList.map((x) => ({ item: clipText(x?.item, 120), hit: Boolean(x?.hit) })).filter((x) => x.item).slice(0, 5) : (drill?.mustHit || []).map((item) => ({ item: clipText(item, 120), hit: v === "nailed" }));
+  return {
+    verdict: v === "nailed" || v === "closer" || v === "retry" ? v : "closer",
+    checklist,
+    coachNote: clipText(parsed.coachNote, 320) || "Good effort \u2014 tighten the phrasing and compare with the model wording below.",
+    modelWording: clipText(parsed.modelWording, 420),
+    followUpCue: clipText(parsed.followUpCue, 200)
+  };
+}
+function preCaseCueFingerprint(sessions) {
+  const ended = (sessions || []).filter((s) => s?.stage === "ended" && s.id && s.file && s.report);
+  if (!ended.length) return "";
+  return ended.slice(-5).map((s) => [
+    s.id,
+    s.report?.version || 0,
+    s.report?.safetyId ?? "",
+    s.report?.globalJudgement || s.report?.overallBand || ""
+  ].join(":")).join("|");
+}
+function buildPreCaseCuePrompt(digestText) {
+  return {
+    instructions: [
+      "You are an MRCGP SCA coach giving a GP registrar ONE spoiler-free behavioural habit to focus on in their upcoming consultation, based ONLY on their last 5 debriefs.",
+      "Rules:",
+      "- You do NOT know what the next case is. Give a universal consultation habit targeting their biggest recurring mark-loser (e.g. 6-minute transition, specific safety-netting with timeframe, ICE before plan, closed-book prescribing clarity).",
+      "- headline: <= 8 words, punchy imperative.",
+      "- target: 1\u20132 crisp actionable sentences (<= 35 words).",
+      '- focusTag: one of "Pacing", "Prescribing", "Safety-netting", "Communication", "Data gathering".',
+      'Return ONLY valid JSON: {"headline":"...","target":"...","focusTag":"..."}'
+    ].join("\n"),
+    input: `RECENT 5-DEBRIEF EVIDENCE:
+${clipText(digestText, 2200)}`
+  };
+}
+function parsePreCaseCue(raw, analysedCount = 0, fingerprint = "") {
+  const parsed = typeof raw === "string" ? extractLooseJson(raw) : raw || {};
+  const allowedTags = ["Pacing", "Prescribing", "Safety-netting", "Communication", "Data gathering"];
+  const tag2 = allowedTags.includes(parsed.focusTag) ? parsed.focusTag : "Pacing";
+  return {
+    headline: clipText(parsed.headline, 72) || "Pivot to management by 6:00",
+    target: clipText(parsed.target, 220) || "Summarise by minute 5:30 and name two specific red flags with an exact review timeframe.",
+    focusTag: tag2,
+    analysedCount: Number(analysedCount || 0),
+    fingerprint: String(fingerprint || ""),
+    createdAt: Date.now()
+  };
+}
+function buildCaseFinderPrompt({ query, catalog }) {
+  const safeCatalog = (catalog || []).filter((c) => c && c.playable !== false && !c.plan?.mock);
+  const lines = safeCatalog.map((c) => {
+    const rank = c.plan?.rank ? `#${c.plan.rank}` : "-";
+    const mod = c.telephone ? "telephone" : "video";
+    const grp = c.group || "";
+    const ch = c.challenge || "";
+    const diff = c.difficulty || "";
+    const topic = c.topic || c.file.replace(/_/g, " ").replace(/\.md$/, "");
+    return `${c.file} | S${c.number || "?"} | ${rank} | ${mod} | ${grp} | ${ch} | ${diff} | ${topic}`;
+  });
+  return {
+    instructions: [
+      "You are a spoiler-free MRCGP SCA station matcher. The trainee will describe in plain English what kind of station they want to practise.",
+      "Select up to 5 best-matching stations from the PROVIDED LIST ONLY.",
+      "CRITICAL ANTI-SPOILER RULE:",
+      '- You may read the topic column to judge relevance, but NEVER reveal the diagnosis, condition name, or hidden secret in "reason"!',
+      '- Each "reason" must be <= 14 words describing ONLY modality, clinical experience group, communication challenge, or skill focus (e.g. "Telephone \xB7 High-friction prescribing & safety-netting").',
+      "- Return ONLY exact filenames from the list.",
+      'Return ONLY valid JSON: {"matches":[{"file":"exact_filename.md","reason":"spoiler-free reason <= 14 words"}]}'
+    ].join("\n"),
+    input: [
+      `TRAINEE REQUEST: ${clipText(query, 240)}`,
+      "",
+      "AVAILABLE NON-MOCK STATIONS (file | num | rank | modality | group | challenge | difficulty | topic):",
+      lines.join("\n")
+    ].join("\n")
+  };
+}
+function parseCaseFinderResponse(raw, allowedNonMockFiles) {
+  const parsed = typeof raw === "string" ? extractLooseJson(raw) : raw || {};
+  const arr = Array.isArray(parsed) ? parsed : Array.isArray(parsed.matches) ? parsed.matches : [];
+  const allowed = allowedNonMockFiles instanceof Set ? allowedNonMockFiles : new Set(allowedNonMockFiles || []);
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const item of arr) {
+    const file = String(item?.file || "").trim();
+    if (!file || !allowed.has(file) || seen.has(file)) continue;
+    seen.add(file);
+    out.push({
+      file,
+      reason: clipText(item?.reason, 120) || "Matches your requested consultation focus"
+    });
+    if (out.length >= 5) break;
+  }
+  return out;
+}
+
 // studio/operations.mjs
 var hour = 36e5;
 function providerName(input) {
@@ -29894,6 +30303,27 @@ var summary = (attempts, get) => {
   return { n: grades.length, passes: grades.filter(pass).length };
 };
 var verdict = (r) => r?.globalJudgement || r?.overallBand;
+var isAssessed = (s) => Boolean(s?.stage === "ended" && s.id && s.file && s.report && (safety(s) || graded(verdict(s.report)) || domains.some((d) => graded(s.report.bands?.[d]))));
+function unresolvedSafetyBreakdown(sessions, { activeFiles = null, mockFiles = null } = {}) {
+  const assessed = (sessions || []).filter(isAssessed);
+  const latestByFile = /* @__PURE__ */ new Map();
+  const hadSafetyPrior = /* @__PURE__ */ new Set();
+  for (const s of assessed) {
+    if (safety(s)) hadSafetyPrior.add(s.file);
+    latestByFile.set(s.file, s);
+  }
+  const inPlan = [], outsidePlan = [], mock = [], resolved = [];
+  for (const [file, latest] of latestByFile.entries()) {
+    if (safety(latest)) {
+      if (mockFiles?.has(file)) mock.push(latest.id);
+      else if (!activeFiles || activeFiles.has(file)) inPlan.push(latest.id);
+      else outsidePlan.push(latest.id);
+    } else if (hadSafetyPrior.has(file)) {
+      resolved.push(latest.id);
+    }
+  }
+  return { inPlan, outsidePlan, mock, resolved };
+}
 function learningPlan(catalog, sessions) {
   const history = sessions.filter((s) => s.stage === "ended" && s.report && domains.some((d) => graded(s.report.bands?.[d])));
   const recent = history.slice(-6), prior = history.slice(-12, -6);
@@ -29915,13 +30345,17 @@ function learningPlan(catalog, sessions) {
   options.sort((a, b) => b.score - a.score || a.created - b.created);
   const fresh = catalog.filter((c) => c.plan && !c.plan.mock && !c.done && !c.plan.assessed).sort((a, b) => a.plan.practiceOrder - b.plan.practiceOrder);
   const picks = options.slice(0, 2);
-  for (const c of fresh.slice(0, 3 - picks.length)) picks.push({ file: c.file, reason: "Fresh practice \xB7 Best 100 #" + c.plan.rank });
+  for (const c of fresh.slice(0, 3 - picks.length)) picks.push({ file: c.file, reason: "Fresh practice \xB7 Rank #" + c.plan.rank });
+  const activeFiles = new Set(catalog.filter((c) => !c.plan?.mock).map((c) => c.file));
+  const mockFiles = new Set(catalog.filter((c) => c.plan?.mock).map((c) => c.file));
+  const safetyScope = unresolvedSafetyBreakdown(sessions, { activeFiles, mockFiles });
   return {
     trends,
     picks,
     overall: summary(recent, verdict),
     stations: new Set(recent.map((s) => s.file)).size,
     safety: recent.filter(safety).length,
+    unresolvedActiveSafety: safetyScope.inPlan.length,
     analysed: recent.length,
     patterns: patterns.slice(0, 3)
   };
@@ -29961,7 +30395,7 @@ function mockStep(db3, files, action, id, now = Date.now()) {
   else if (run.waiting) throw Error("Wait for the break to finish or choose Skip break.");
   return { file: db3.sitting.files[run.next - 1], slot: run.next, sittingId: run.id };
 }
-function progressSnapshot(sessions, minimum = 5) {
+function progressSnapshot(sessions, minimum = 5, opts = {}) {
   const ended = sessions.filter((s) => s.stage === "ended" && s.id && s.file && s.report);
   const marked = ended.filter((s) => graded(verdict(s.report)) || domains.some((d) => graded(s.report.bands?.[d])));
   const ids = (rows) => rows.map((s) => s.id);
@@ -30005,13 +30439,54 @@ function progressSnapshot(sessions, minimum = 5) {
   const enough = cohort.length >= minimum;
   const strongest = coachRates[0];
   const weakest = coachRates.find((r) => r !== strongest && r.passed.length === coachRates.at(-1).passed.length);
+  const allMarked = marked.map((s) => {
+    const b = s.report?.bands || {};
+    const outcome = (d) => graded(b[d]) ? pass(b[d]) ? "pass" : "fail" : null;
+    const pa = s.report?.pacingAudit;
+    const squeezed = Boolean(pa && typeof pa === "object" && (pa.squeezedEnding === true || Number(pa.percentBeforeManagement) >= 60));
+    const hasPacing = Boolean(pa && typeof pa === "object" && (typeof pa.squeezedEnding === "boolean" || Number.isFinite(Number(pa.percentBeforeManagement))));
+    return { id: s.id, created: s.created || 0, d1: outcome("d1"), d2: outcome("d2"), d3: outcome("d3"), safety: safety(s), squeezed, hasPacing };
+  });
+  let longitudinal = null;
+  if (allMarked.length >= 6) {
+    const mid = Math.floor(allMarked.length / 2);
+    const earlier = allMarked.slice(0, mid);
+    const later = allMarked.slice(mid);
+    const domPct = (rows) => {
+      let g = 0, p = 0;
+      for (const r of rows) {
+        for (const d of domains) {
+          if (r[d]) {
+            g++;
+            if (r[d] === "pass") p++;
+          }
+        }
+      }
+      return g ? Math.round(p * 100 / g) : null;
+    };
+    const pct = (num, den) => den ? Math.round(num * 100 / den) : null;
+    const ePace = earlier.filter((r) => r.hasPacing), lPace = later.filter((r) => r.hasPacing);
+    longitudinal = {
+      count: allMarked.length,
+      earlierCount: earlier.length,
+      recentCount: later.length,
+      earlierDomainPct: domPct(earlier),
+      recentDomainPct: domPct(later),
+      earlierSafetyPct: pct(earlier.filter((r) => r.safety).length, earlier.length),
+      recentSafetyPct: pct(later.filter((r) => r.safety).length, later.length),
+      earlierPacingPct: pct(ePace.filter((r) => r.squeezed).length, ePace.length),
+      recentPacingPct: pct(lPace.filter((r) => r.squeezed).length, lPace.length)
+    };
+  }
   return {
     recent: ids(recent),
+    allMarked,
+    longitudinal,
     rates: rates(recent),
     debriefs: ids(debriefs),
     recurring,
     pairs,
-    crossSession: crossSessionSummary(sessions),
+    crossSession: crossSessionSummary(sessions, opts),
     coach: {
       ids: ids(cohort),
       minimum,
@@ -30020,40 +30495,32 @@ function progressSnapshot(sessions, minimum = 5) {
     }
   };
 }
-function crossSessionSummary(sessions) {
+function crossSessionSummary(sessions, { activeFiles = null, mockFiles = null } = {}) {
   const ended = (sessions || []).filter((s) => s?.stage === "ended" && s.id && s.file && s.report);
   const window12 = ended.slice(-12);
   const findings = [];
-  const latestByFile = /* @__PURE__ */ new Map();
-  for (const s of ended) latestByFile.set(s.file, s);
-  const activeSafety = [];
-  const resolvedSafety = [];
-  for (const [file, latest] of latestByFile.entries()) {
-    if (safety(latest)) {
-      activeSafety.push(latest.id);
-    } else {
-      const priorFlag = ended.find((s) => s.file === file && s.id !== latest.id && safety(s));
-      if (priorFlag) resolvedSafety.push(latest.id);
-    }
-  }
-  if (activeSafety.length) {
+  const safetyScope = unresolvedSafetyBreakdown(sessions, { activeFiles, mockFiles });
+  if (safetyScope.inPlan.length) {
+    const n = safetyScope.inPlan.length;
+    const outside = safetyScope.outsidePlan.length;
     findings.push({
       id: "safety-active",
       category: "safety",
       severity: "priority",
-      title: `${activeSafety.length} ${activeSafety.length === 1 ? "station has" : "stations have"} an unresolved safety flag`,
-      detail: "Revisit the flagged attempt and rehearse the safety-critical decision before moving on.",
-      ids: activeSafety
+      title: `${n} unresolved safety ${n === 1 ? "flag" : "flags"} in this plan`,
+      detail: outside ? `${n} due in this plan \xB7 ${outside} outside this plan (expand Earlier cases below). Revisit the flagged attempt and rehearse the safety-critical decision.` : "Revisit the flagged attempt and rehearse the safety-critical decision before moving on.",
+      ids: safetyScope.inPlan
     });
   }
-  if (resolvedSafety.length) {
+  if (safetyScope.resolved.length) {
+    const r = safetyScope.resolved.length;
     findings.push({
       id: "safety-resolved",
       category: "safety",
       severity: "positive",
-      title: `Cleared safety flag on repeat in ${resolvedSafety.length} ${resolvedSafety.length === 1 ? "station" : "stations"}`,
+      title: `Cleared safety flag on repeat in ${r} ${r === 1 ? "station" : "stations"}`,
       detail: "A later attempt on the same station completed without a safety cap.",
-      ids: resolvedSafety
+      ids: safetyScope.resolved
     });
   }
   const withPacing = window12.filter((s) => s.report?.pacingAudit && typeof s.report.pacingAudit === "object");
@@ -30123,18 +30590,29 @@ function crossSessionSummary(sessions) {
     externalCalls: 0,
     analysedCount: window12.length,
     totalDebriefs: ended.length,
+    safetyScope: {
+      inPlanIds: safetyScope.inPlan,
+      outsidePlanIds: safetyScope.outsidePlan,
+      mockIds: safetyScope.mock,
+      resolvedIds: safetyScope.resolved
+    },
     findings
   };
 }
-function crossSessionDigest(sessions, { window: window2 = 12, maxChars = 5400 } = {}) {
+function crossSessionDigest(sessions, { window: window2 = 12, maxChars = 5400, activeFiles = null, mockFiles = null, catalogNumbers = null } = {}) {
   const clip = (text, n = 150) => {
     const clean = String(text || "").replace(/\s+/g, " ").trim();
     return clean.length > n ? clean.slice(0, n - 1).trimEnd() + "\u2026" : clean;
   };
+  const resolveNum = (s) => {
+    const fromMap = catalogNumbers instanceof Map ? catalogNumbers.get(s.file) : catalogNumbers && typeof catalogNumbers === "object" ? catalogNumbers[s.file] : void 0;
+    const n = Number(fromMap ?? s.number);
+    return Number.isFinite(n) && n > 0 ? `Station ${String(Math.round(n)).padStart(3, "0")}` : "Station ID unavailable";
+  };
   const ended = (sessions || []).filter((s) => s?.stage === "ended" && s.id && s.file && s.report);
   const recent = ended.slice(-window2);
   if (!recent.length) {
-    return { analysedCount: 0, totalDebriefs: 0, text: "No debriefed consultations yet." };
+    return { analysedCount: 0, totalDebriefs: 0, attemptRefs: [], text: "No debriefed consultations yet." };
   }
   const lines = [];
   lines.push(`DEBRIEF WINDOW: Last ${recent.length} of ${ended.length} total debriefed stations (newest listed first below).`);
@@ -30144,20 +30622,26 @@ function crossSessionDigest(sessions, { window: window2 = 12, maxChars = 5400 } 
     return `${names[i]}${d === "d2" ? " [WEIGHTED 1.5x]" : ""}: ${passed.length}/${valid.length} passed`;
   });
   lines.push(`DOMAIN PASS RATES: ${dStats.join(" | ")}`);
-  const latestByFile = /* @__PURE__ */ new Map();
-  for (const s of ended) latestByFile.set(s.file, s);
-  const activeSafety = [];
-  for (const latest of latestByFile.values()) {
-    if (!safety(latest)) continue;
+  const byId = new Map(ended.map((s) => [s.id, s]));
+  const safetyScope = unresolvedSafetyBreakdown(sessions, { activeFiles, mockFiles });
+  const fmtSafety = (ids) => ids.slice(0, 6).map((id) => {
+    const latest = byId.get(id);
+    if (!latest) return null;
     const topic = latest.file.replace(/_/g, " ").replace(/\.md$/, "");
     const reason = clip(latest.report?.safetyCap || latest.report?.safetyId || "Safety cap triggered", 130);
-    activeSafety.push(`- ${topic}: ${reason}`);
-  }
-  if (activeSafety.length) {
-    lines.push(`UNRESOLVED SAFETY FLAGS (${activeSafety.length}):
-${activeSafety.slice(0, 6).join("\n")}`);
+    return `- [${resolveNum(latest)} | attempt:${latest.id}] ${topic}: ${reason}`;
+  }).filter(Boolean);
+  const activeLines = fmtSafety(safetyScope.inPlan);
+  const archivedLines = fmtSafety(safetyScope.outsidePlan);
+  if (activeLines.length) {
+    lines.push(`UNRESOLVED SAFETY FLAGS (IN ACTIVE PLAN, ${safetyScope.inPlan.length}):
+${activeLines.join("\n")}`);
   } else {
-    lines.push("UNRESOLVED SAFETY FLAGS: None.");
+    lines.push("UNRESOLVED SAFETY FLAGS (IN ACTIVE PLAN): None.");
+  }
+  if (archivedLines.length) {
+    lines.push(`EARLIER ARCHIVED SAFETY FLAGS (OUTSIDE ACTIVE PLAN, ${safetyScope.outsidePlan.length}):
+${archivedLines.join("\n")}`);
   }
   const withPacing = recent.filter((s) => s.report?.pacingAudit && typeof s.report.pacingAudit === "object");
   if (withPacing.length) {
@@ -30171,15 +30655,20 @@ ${activeSafety.slice(0, 6).join("\n")}`);
     lines.push("RECURRING RCGP FEEDBACK CODES: " + recurring.map((t) => `${t.source} ${t.code} ${t.label} (x${t.count})`).join("; "));
   }
   lines.push("\nRECENT STATION MICRO-EVIDENCE:");
+  const attemptRefs = [];
   for (const s of [...recent].reverse()) {
     const r = studyReport(s) || s.report || {};
     const topic = s.file.replace(/_/g, " ").replace(/\.md$/, "");
     const dt = s.created ? new Date(s.created).toISOString().slice(0, 10) : "";
+    const numLabel = resolveNum(s);
+    const isArchived = activeFiles instanceof Set && !activeFiles.has(s.file) && !(mockFiles instanceof Set && mockFiles.has(s.file));
+    const numVal = Number((catalogNumbers instanceof Map ? catalogNumbers.get(s.file) : catalogNumbers?.[s.file]) ?? s.number);
+    attemptRefs.push({ id: s.id, number: Number.isFinite(numVal) && numVal > 0 ? Math.round(numVal) : null, file: s.file, created: s.created || 0, archived: isArchived });
     const b = r.bands || {};
     const bandStr = `D1:${b.d1 || "?"} D2:${b.d2 || "?"} D3:${b.d3 || "?"} Global:${r.globalJudgement || r.overallBand || "?"}`;
     const paceStr = r.pacingAudit && Number.isFinite(Number(r.pacingAudit.percentBeforeManagement)) ? ` | Mgmt@${Math.round(Number(r.pacingAudit.percentBeforeManagement))}%${r.pacingAudit.squeezedEnding ? "(SQUEEZED)" : ""}` : "";
     const safetyStr = safety(s) ? ` | SAFETY:${clip(r.safetyCap || r.safetyId, 90)}` : "";
-    const parts = [`[${dt}] ${topic} (${s.modality || "remote"}) | ${bandStr}${paceStr}${safetyStr}`];
+    const parts = [`[${dt}] ${numLabel} | attempt:${s.id} | ${topic} (${s.modality || "remote"}${isArchived ? " \xB7 archived" : ""}) | ${bandStr}${paceStr}${safetyStr}`];
     if (r.opportunity) parts.push(`  Gap: ${clip(r.opportunity, 150)}`);
     if (r.drill) parts.push(`  Drill: ${clip(r.drill, 130)}`);
     if (Array.isArray(r.missedPreReadItems) && r.missedPreReadItems.length) {
@@ -30199,6 +30688,7 @@ ${activeSafety.slice(0, 6).join("\n")}`);
   return {
     analysedCount: recent.length,
     totalDebriefs: ended.length,
+    attemptRefs,
     text: lines.join("\n")
   };
 }
@@ -33095,6 +33585,11 @@ var activeCall = null;
 var coachCall = null;
 var tutorCall = null;
 var crossCoachCall = null;
+var radarCall = null;
+var rxDrillCall = null;
+var momentDrillCall = null;
+var caseFindCall = null;
+var preCueCall = null;
 var ingestCall = null;
 var episodeCall = null;
 var activeEpisodeAbort = null;
@@ -33106,6 +33601,7 @@ var saveTimer = null;
 var lastHeartbeat = 0;
 var startupNotice = "";
 var lastLocalSpeechAt = 0;
+var liveRadarCache = /* @__PURE__ */ new Map();
 var firstVoice = null;
 var pendingAuth = null;
 var sseClients = /* @__PURE__ */ new Set();
@@ -34181,9 +34677,12 @@ function state2() {
   startupNotice = "";
   const keys = getApiKeys();
   const doneFiles = new Set(db2.sessions.filter((x) => x.stage === "ended").map((x) => x.file));
-  const safetyFiles = new Set(db2.sessions.filter((x) => x.stage === "ended" && x.report?.safetyId).map((x) => x.file));
   const bookmarkSet = new Set(Array.isArray(db2.bookmarks) ? db2.bookmarks : []);
   const latestByFile = latestAssessedByFile(db2.sessions);
+  const safetyFiles = /* @__PURE__ */ new Set();
+  for (const [file, session] of latestByFile) {
+    if (session.report?.safetyId || session.report?.safetyCap) safetyFiles.add(file);
+  }
   const repeatSet = /* @__PURE__ */ new Set();
   for (const [file, session] of latestByFile) {
     if (repeatDecision(session.report)) repeatSet.add(file);
@@ -34206,11 +34705,32 @@ function state2() {
       bookmarked: bookmarkSet.has(c.file),
       needsRepeat: repeatSet.has(c.file),
       hasCrib: cribJsonSet.has(safeBase(c.file)),
-      plan: p ? { rank: p.rank, week: p.week, weekShort: p.weekShort, weekLabel: p.weekLabel, ceg: p.ceg, cegName: p.cegName, mock: p.mock, mockOrder: p.mockOrder, focus: p.focus } : null
+      plan: p ? { rank: p.rank, week: p.week, tier: p.tier, weekShort: p.weekShort, weekLabel: p.weekLabel, ceg: p.ceg, cegName: p.cegName, mock: p.mock, mockOrder: p.mockOrder, focus: p.focus } : null
     };
   };
   const allCatalog = bank.filter((c) => c.playable && (matchStudyPlan(c.file) || c.custom)).map(mapItem);
+  const activeCatalogFiles = new Set(allCatalog.map((c) => c.file));
+  const activeFiles = new Set(allCatalog.filter((c) => !c.plan?.mock).map((c) => c.file));
+  const mockFiles = new Set(allCatalog.filter((c) => c.plan?.mock).map((c) => c.file));
   const catalogNumbers = new Map(bank.map((c) => [c.file, c.number]));
+  const activeRepeatFiles = [...repeatSet].filter((f) => activeFiles.has(f));
+  const archivedRepeats = [...repeatSet].filter((f) => !activeCatalogFiles.has(f)).map((file) => {
+    const sRow = latestByFile.get(file);
+    if (!sRow) return null;
+    return {
+      file,
+      sessionId: sRow.id,
+      number: catalogNumbers.get(file) ?? sRow.number ?? null,
+      topic: file.replace(/_/g, " ").replace(/\.md$/, ""),
+      created: sRow.created || 0,
+      modality: sRow.modality || (lookup(sRow)?.telephone ? "telephone" : "video"),
+      safety: Boolean(sRow.report?.safetyId || sRow.report?.safetyCap),
+      drill: studyReport(sRow)?.drill || "",
+      reason: "Outside current active training library (archived)"
+    };
+  }).filter(Boolean).sort((a, b) => b.created - a.created);
+  const pausedBriefObj = db2.pausedBriefId && db2.pausedBriefId !== db2.current ? db2.sessions.find((x) => x.id === db2.pausedBriefId && x.stage === "brief") : null;
+  const pausedBrief = pausedBriefObj ? { id: pausedBriefObj.id, file: pausedBriefObj.file, number: catalogNumbers.get(pausedBriefObj.file) ?? pausedBriefObj.number, modality: pausedBriefObj.modality || (lookup(pausedBriefObj)?.telephone ? "telephone" : "video") } : null;
   arrangeBest100(allCatalog, db2.sessions, latestByFile);
   const episodeByFile = buildEpisodeByFileIndex();
   const episodeBySession = buildEpisodeBySessionIndex();
@@ -34233,6 +34753,8 @@ function state2() {
     studyPlanWeeks: STUDY_PLAN_WEEKS,
     bookmarks: [...bookmarkSet],
     needsRepeatFiles: [...repeatSet],
+    activeRepeatFiles,
+    archivedRepeats,
     episodeByFile,
     episodeBySession,
     attemptAudioJob: s?.stage === "ended" ? attemptAudioJob(s.id) : null,
@@ -34298,10 +34820,16 @@ function state2() {
     notice: notice || void 0,
     reportJob: reportJob && reportJob.sessionId === s?.id ? reportJob : null,
     current: visible(s, episodeBySession),
+    pausedBrief,
     learning: learningPlan(allCatalog, db2.sessions),
-    progress: progressSnapshot(db2.sessions),
+    progress: progressSnapshot(db2.sessions, 5, { activeFiles, mockFiles }),
     sitting: sitting(db2),
     crossCoach: Array.isArray(db2.crossCoach) ? db2.crossCoach : [],
+    liveRadar: s && ["live", "paused"].includes(s.stage) && !s.mockSlot ? liveRadarCache.get(s.id) || null : null,
+    preCaseCue: db2.preCaseCue || null,
+    preCaseCueStale: Boolean(preCaseCueFingerprint(db2.sessions) && db2.preCaseCue?.fingerprint !== preCaseCueFingerprint(db2.sessions)),
+    rxDeckCount: Array.isArray(db2.rxDeck) ? db2.rxDeck.length : 0,
+    rxDueCount: (Array.isArray(db2.rxDeck) ? db2.rxDeck : []).filter((x) => (x.dueAt || 0) <= Date.now()).length,
     recurringStatements: topRecurringStatements(db2.sessions, { limit: 3, window: 12 }),
     history: db2.sessions.filter((x) => x.stage === "ended").slice().reverse().map((x) => {
       return { id: x.id, number: catalogNumbers.get(x.file) ?? x.number, originalNumber: x.number, file: x.file, modality: x.modality || (lookup(x)?.telephone ? "telephone" : "video"), created: x.created, drill: studyReport(x)?.drill, safety: !!(x.report?.safetyId || x.report?.safetyCap), repeat: repeatDecision(x.report) === true, bands: x.report?.bands || null, overallBand: x.report?.overallBand || null, globalJudgement: x.report?.globalJudgement || null, hasDebrief: x.report?.version === 4, hasDoctorTurns: Array.isArray(x.turns) && x.turns.some((t) => t.role === "doctor"), turnCount: (x.turns || []).length, estCostGbp: estimateAttemptGbp(x).gbp, topic: x.file.replace(/_/g, " ").replace(/\.md$/, "") };
@@ -34955,7 +35483,10 @@ ${reportSummary}`
 }
 async function generateCrossCoachReply(userText, mode) {
   const keys = getApiKeys();
-  const digest = crossSessionDigest(db2.sessions, { window: 12, maxChars: 5400 });
+  const activeFiles = new Set(bank.filter((c) => c.playable && (matchStudyPlan(c.file) && !matchStudyPlan(c.file)?.mock || c.custom)).map((c) => c.file));
+  const mockFiles = new Set(bank.filter((c) => c.playable && matchStudyPlan(c.file)?.mock).map((c) => c.file));
+  const catalogNumbers = new Map(bank.map((c) => [c.file, c.number]));
+  const digest = crossSessionDigest(db2.sessions, { window: 12, maxChars: 5400, activeFiles, mockFiles, catalogNumbers });
   if (!digest.analysedCount) {
     throw Error("Complete and debrief at least one station before starting the AI Weakness Coach.");
   }
@@ -34990,6 +35521,7 @@ async function generateCrossCoachReply(userText, mode) {
     `You are a sharp, warm UK MRCGP SCA Examiner & Clinical Coach working 1-on-1 with ${traineeName} across their recent practice portfolio.`,
     "Your job is maximum exam marks per minute: zero fluff, active spoken recall, strict alignment with RCGP SCA marking (DG&D, weighted CM&C, RTO) and current UK NICE/CKS/MHRA primary care standards.",
     "Do not use markdown formatting, asterisks, numbered lists, or tutor jargon labels in spoken examples.",
+    'EVIDENCE CITATION RULE: Whenever you reference a previous consultation, copy its exact Station number AND citation token [[attempt:<id>]] verbatim from the digest (for example: Station 327 [[attempt:abc123]]). Never invent or guess station numbers or attempt IDs. If an attempt shows "Station ID unavailable", say that explicitly.',
     modeRules,
     "",
     "TRAINEE CROSS-SESSION EVIDENCE DIGEST:",
@@ -35027,6 +35559,40 @@ async function generateCrossCoachReply(userText, mode) {
   } finally {
     if (crossCoachCall === ctrl) crossCoachCall = null;
   }
+}
+async function runFastCoachAI(prompt, signal, { tier = "lite", maxOutputTokens = 512, json = false, timeoutMs = 3e4 } = {}) {
+  const keys = getApiKeys();
+  if (keys.hasVertex) {
+    const models2 = tier === "lite" ? ["gemini-3.5-flash-lite", "gemini-3.8-flash"] : ["gemini-3.8-flash"];
+    let lastErr = null;
+    for (const m of models2) {
+      try {
+        const text = await vertexGenerateText(m, prompt, signal, { maxOutputTokens, thinkingBudget: 0, json, timeoutMs });
+        return { text: text.trim(), provider: "vertex", model: m };
+      } catch (e) {
+        lastErr = e;
+        if ((e?.status === 404 || e?.status === 400) && m !== models2[models2.length - 1]) continue;
+        throw e;
+      }
+    }
+    throw lastErr || Error("Vertex AI request failed.");
+  }
+  if (keys.gemini) {
+    const m = (geminiModels.find((x) => /flash/i.test(x.slug)) || geminiModels[0])?.slug || "gemini-2.5-flash";
+    const text = await geminiGenerateText(keys.gemini, m, prompt, signal, { maxOutputTokens, json });
+    return { text: text.trim(), provider: "gemini", model: m };
+  }
+  if (keys.openai) {
+    const m = (openaiModels.find((x) => /mini/i.test(x.slug)) || openaiModels[0])?.slug || "gpt-5.4-mini";
+    const r = await streamResponse(keys.openai, { ...prompt, model: m }, signal);
+    return { text: r.text.trim(), provider: "openai", model: m };
+  }
+  if (account?.sharing && db2.creditCheck && modelList.length) {
+    const m = chatGPTModel();
+    const r = await planResponse({ ...prompt, model: m, signal }, "quick");
+    return { text: r.text.trim(), provider: "chatgpt", model: m };
+  }
+  throw Error("Connect Vertex AI (GCP credits), Gemini, OpenAI, or ChatGPT in Settings to use AI coaching tools.");
 }
 async function generateCoachHint(s) {
   const keys = getApiKeys();
@@ -35506,6 +36072,8 @@ async function handle(op, a = {}) {
         const station = newStation(bank, [], null, null, { mode: "remote", pickFile: step.file });
         Object.assign(station, { sittingId: step.sittingId, mockSlot: step.slot, readingUntil: Date.now() + 18e4 });
         if (old?.stage === "brief") db2.sessions = db2.sessions.filter((x) => x.id !== old.id);
+        if (db2.pausedBriefId) db2.sessions = db2.sessions.filter((x) => !(x.id === db2.pausedBriefId && x.stage === "brief"));
+        db2.pausedBriefId = null;
         db2.sessions.push(station);
         db2.current = station.id;
         save(true);
@@ -35535,17 +36103,64 @@ async function handle(op, a = {}) {
         } else throw e;
       }
       if (old?.stage === "brief") db2.sessions = db2.sessions.filter((row) => row !== old);
+      if (db2.pausedBriefId && db2.pausedBriefId !== old?.id) db2.sessions = db2.sessions.filter((row) => !(row.id === db2.pausedBriefId && row.stage === "brief"));
+      db2.pausedBriefId = null;
       if (bank.some((c) => c.file === s.file)) delete s.locked;
       db2.sessions.push(s);
       db2.current = s.id;
       save(true);
       return state2();
     }
+    case "restart": {
+      const old = current();
+      check(old);
+      if (!old || a.id && old.id !== a.id || !["brief", "live", "paused"].includes(old.stage)) {
+        throw Error("Open or active station required to restart.");
+      }
+      if (old.sittingId || old.mockSlot || matchStudyPlan(old.file)?.mock) {
+        throw Error("Timed mock stations cannot be restarted mid-attempt.");
+      }
+      firstVoice = null;
+      activeCall?.abort();
+      closeLiveGemini();
+      speech.speak.cancelQueued("reply");
+      liveRadarCache.delete(old.id);
+      let s;
+      try {
+        s = newStation(bank, db2.sessions.filter((x) => x !== old && x.started), null, null, { mode: db2.stationMode === "telephone" ? "telephone" : "remote", pickFile: old.file });
+      } catch (e) {
+        if (old.locked) {
+          s = { id: import_node_crypto9.default.randomUUID(), file: old.file, number: old.number, created: Date.now(), stage: "brief", deadline: 0, turns: [], latencies: [], turnTimings: [], report: null, pending: null, locked: old.locked };
+        } else throw e;
+      }
+      db2.sessions = db2.sessions.filter((row) => row !== old);
+      if (db2.pausedBriefId === old.id) db2.pausedBriefId = null;
+      db2.sessions.push(s);
+      db2.current = s.id;
+      save(true);
+      return state2();
+    }
     case "review": {
-      if (["live", "paused"].includes(current()?.stage)) throw Error("Finish your current station before opening another.");
+      const cur = current();
+      if (["live", "paused"].includes(cur?.stage)) throw Error("Finish your current station before opening another.");
       const s = db2.sessions.find((x) => x.id === a.id && x.stage === "ended");
       if (!s) throw Error("Station unavailable.");
+      if (cur?.stage === "brief") db2.pausedBriefId = cur.id;
       db2.current = s.id;
+      save(true);
+      return state2();
+    }
+    case "resumeBrief": {
+      if (["live", "paused"].includes(current()?.stage)) throw Error("Finish your current station first.");
+      const targetId = a.id || db2.pausedBriefId;
+      const brief = db2.sessions.find((x) => x.id === targetId && x.stage === "brief");
+      if (!brief) {
+        db2.pausedBriefId = null;
+        save(true);
+        throw Error("No open briefing to resume.");
+      }
+      db2.current = brief.id;
+      db2.pausedBriefId = null;
       save(true);
       return state2();
     }
@@ -35602,6 +36217,7 @@ async function handle(op, a = {}) {
       activeCall?.abort();
       closeLiveGemini();
       speech.speak.cancelQueued("reply");
+      liveRadarCache.delete(s.id);
       finish(s);
       maybeArmMockBreak(s);
       save(true);
@@ -35676,6 +36292,162 @@ async function handle(op, a = {}) {
       if (!s || s.id !== a.id || !["live", "paused"].includes(s.stage)) throw Error("Start a consultation before asking Coach for a nudge.");
       const hint = await generateCoachHint(s);
       return { hint };
+    }
+    case "coachRadar": {
+      const s = current();
+      if (!s || s.id !== a.id || !["live", "paused"].includes(s.stage)) throw Error("Start a consultation before running the structure radar.");
+      if (s.mockSlot || s.sittingId || matchStudyPlan(s.file)?.mock) throw Error("Structure radar is disabled during timed mocks.");
+      const c = lookup(s);
+      const elapsedSec = sessionElapsedSec(s);
+      const remSec = Math.max(0, Math.round((s.stage === "paused" ? s.remaining : Math.max(0, s.deadline - Date.now())) / 1e3));
+      const transcript = s.turns.length ? s.turns.map((t, i) => `${i + 1}. ${t.role === "doctor" ? "GP" : "Patient"}: ${assessmentText(t)}`).join("\n") : "(Consultation just started \u2014 no turns yet.)";
+      let criteriaSummary = "";
+      try {
+        const sched = markingSchedule(c);
+        criteriaSummary = (sched.criteria || []).map((k) => `[D${k.domain}] ${k.text}`).join("\n");
+      } catch {
+      }
+      const prompt = buildRadarPrompt({ brief: c.brief, criteriaSummary, transcript, elapsedSec, remSec });
+      const ctrl = new AbortController();
+      radarCall?.abort();
+      radarCall = ctrl;
+      try {
+        const res = await runFastCoachAI(prompt, ctrl.signal, { tier: "lite", maxOutputTokens: 280, json: true, timeoutMs: 25e3 });
+        const radar = { ...parseRadarResponse(res.text, elapsedSec), model: res.model };
+        liveRadarCache.set(s.id, radar);
+        return { radar };
+      } finally {
+        if (radarCall === ctrl) radarCall = null;
+      }
+    }
+    case "rxDrillGenerate": {
+      const focus = ["mixed", "updates", "history"].includes(a.focus) ? a.focus : "mixed";
+      const activeFiles = new Set(bank.filter((c) => c.playable && (matchStudyPlan(c.file) && !matchStudyPlan(c.file)?.mock || c.custom)).map((c) => c.file));
+      const mockFiles = new Set(bank.filter((c) => c.playable && matchStudyPlan(c.file)?.mock).map((c) => c.file));
+      const catalogNumbers = new Map(bank.map((c) => [c.file, c.number]));
+      const digest = crossSessionDigest(db2.sessions, { window: 12, maxChars: 2400, activeFiles, mockFiles, catalogNumbers });
+      const now = Date.now();
+      const dueCards = (Array.isArray(db2.rxDeck) ? db2.rxDeck : []).filter((x) => (x.dueAt || 0) <= now).sort((x, y) => (x.dueAt || 0) - (y.dueAt || 0)).slice(0, 2);
+      const prompt = buildRxDrillPrompt({ digestText: digest.text, focus, dueCards, count: 5 });
+      const ctrl = new AbortController();
+      rxDrillCall?.abort();
+      rxDrillCall = ctrl;
+      try {
+        const res = await runFastCoachAI(prompt, ctrl.signal, { tier: "flash", maxOutputTokens: 1600, json: true, timeoutMs: 35e3 });
+        const cards = parseRxDrillCards(res.text, dueCards, 5);
+        return { cards, dueReused: dueCards.length, model: res.model };
+      } finally {
+        if (rxDrillCall === ctrl) rxDrillCall = null;
+      }
+    }
+    case "rxDrillCheck": {
+      if (!a.card || !String(a.answer || "").trim()) throw Error("Enter your closed-book answer first.");
+      const prompt = buildRxCheckPrompt({ card: a.card, answer: a.answer });
+      const ctrl = new AbortController();
+      rxDrillCall?.abort();
+      rxDrillCall = ctrl;
+      try {
+        const res = await runFastCoachAI(prompt, ctrl.signal, { tier: "lite", maxOutputTokens: 320, json: true, timeoutMs: 25e3 });
+        return { ...parseRxCheckResponse(res.text), model: res.model };
+      } finally {
+        if (rxDrillCall === ctrl) rxDrillCall = null;
+      }
+    }
+    case "rxDrillRecord": {
+      const outcome = ["got", "shaky", "missed"].includes(a.outcome) ? a.outcome : "shaky";
+      db2.rxDeck = mergeRxDeck(db2.rxDeck, a.card, outcome, Date.now());
+      save(false);
+      return { rxDeckCount: db2.rxDeck.length, rxDueCount: db2.rxDeck.filter((x) => (x.dueAt || 0) <= Date.now()).length };
+    }
+    case "microDrillStart": {
+      const s = db2.sessions.find((x) => x.id === a.id && x.stage === "ended");
+      if (!s || !s.turns?.some((t) => t.role === "doctor")) throw Error("Finish a consultation with at least one turn before starting a 45-second drill.");
+      const c = lookup(s);
+      const transcript = s.turns.map((t, i) => `${i + 1}. ${t.role === "doctor" ? "GP" : "Patient"}: ${assessmentText(t)}`).join("\n");
+      let criteriaSummary = "";
+      try {
+        const sched = markingSchedule(c);
+        criteriaSummary = (sched.criteria || []).map((k) => `[D${k.domain}] ${k.text}`).join("\n");
+      } catch {
+      }
+      const rep = studyReport(s);
+      const reportSummary = rep ? JSON.stringify({ overallBand: rep.overallBand || null, bands: rep.bands || null, safetyCap: rep.safetyCap || null, opportunity: rep.opportunity, drill: rep.drill, domains: coachingDomains(rep) }) : "Debrief not generated yet.";
+      const prompt = buildMicroDrillStartPrompt({ brief: c.brief, actor: c.actor, criteriaSummary, transcript, reportSummary });
+      const ctrl = new AbortController();
+      momentDrillCall?.abort();
+      momentDrillCall = ctrl;
+      try {
+        const res = await runFastCoachAI(prompt, ctrl.signal, { tier: "flash", maxOutputTokens: 700, json: true, timeoutMs: 3e4 });
+        return { drill: parseMicroDrillStart(res.text), model: res.model };
+      } finally {
+        if (momentDrillCall === ctrl) momentDrillCall = null;
+      }
+    }
+    case "microDrillGrade": {
+      const s = db2.sessions.find((x) => x.id === a.id && x.stage === "ended");
+      if (!s) throw Error("Finished station not found.");
+      const response = String(a.response || "").trim();
+      if (!response) throw Error("Speak or type your 45-second response first.");
+      const c = lookup(s);
+      let criteriaSummary = "";
+      try {
+        const sched = markingSchedule(c);
+        criteriaSummary = (sched.criteria || []).map((k) => `[D${k.domain}] ${k.text}`).join("\n");
+      } catch {
+      }
+      const round = Number(a.round || 1);
+      const prompt = buildMicroDrillGradePrompt({ drill: a.drill, response, round, criteriaSummary });
+      const ctrl = new AbortController();
+      momentDrillCall?.abort();
+      momentDrillCall = ctrl;
+      try {
+        const res = await runFastCoachAI(prompt, ctrl.signal, { tier: "flash", maxOutputTokens: 600, json: true, timeoutMs: 3e4 });
+        return { result: parseMicroDrillGrade(res.text, a.drill), model: res.model };
+      } finally {
+        if (momentDrillCall === ctrl) momentDrillCall = null;
+      }
+    }
+    case "preCaseCue": {
+      const fp = preCaseCueFingerprint(db2.sessions);
+      if (!fp) return { cue: null, cached: true };
+      if (!a.force && db2.preCaseCue?.fingerprint === fp) return { cue: db2.preCaseCue, cached: true };
+      const activeFiles = new Set(bank.filter((c) => c.playable && (matchStudyPlan(c.file) && !matchStudyPlan(c.file)?.mock || c.custom)).map((c) => c.file));
+      const mockFiles = new Set(bank.filter((c) => c.playable && matchStudyPlan(c.file)?.mock).map((c) => c.file));
+      const catalogNumbers = new Map(bank.map((c) => [c.file, c.number]));
+      const digest = crossSessionDigest(db2.sessions, { window: 5, maxChars: 2200, activeFiles, mockFiles, catalogNumbers });
+      if (!digest.analysedCount) return { cue: null, cached: true };
+      const prompt = buildPreCaseCuePrompt(digest.text);
+      const ctrl = new AbortController();
+      preCueCall?.abort();
+      preCueCall = ctrl;
+      try {
+        const res = await runFastCoachAI(prompt, ctrl.signal, { tier: "lite", maxOutputTokens: 240, json: true, timeoutMs: 25e3 });
+        db2.preCaseCue = parsePreCaseCue(res.text, digest.analysedCount, fp);
+        save(false);
+        return { cue: db2.preCaseCue, cached: false, model: res.model };
+      } finally {
+        if (preCueCall === ctrl) preCueCall = null;
+      }
+    }
+    case "aiFindCases": {
+      const query = String(a.query || "").trim();
+      if (query.length < 3) throw Error("Describe what you want to practise (at least 3 characters).");
+      const nonMockCatalog = bank.filter((c) => c.playable && (matchStudyPlan(c.file) && !matchStudyPlan(c.file)?.mock || c.custom)).map((c) => {
+        const p = matchStudyPlan(c.file);
+        return { file: c.file, number: c.number, playable: true, telephone: !!c.telephone, group: c.group || "", challenge: c.challenge || "", difficulty: c.difficulty || "", topic: c.topic || "", plan: p ? { rank: p.rank, mock: !!p.mock } : null };
+      });
+      const allowed = new Set(nonMockCatalog.map((c) => c.file));
+      const prompt = buildCaseFinderPrompt({ query, catalog: nonMockCatalog });
+      const ctrl = new AbortController();
+      caseFindCall?.abort();
+      caseFindCall = ctrl;
+      try {
+        const res = await runFastCoachAI(prompt, ctrl.signal, { tier: "lite", maxOutputTokens: 450, json: true, timeoutMs: 25e3 });
+        const matches = parseCaseFinderResponse(res.text, allowed);
+        return { matches, model: res.model };
+      } finally {
+        if (caseFindCall === ctrl) caseFindCall = null;
+      }
     }
     case "realtimeSession": {
       const s = live(a.id);
@@ -35896,8 +36668,9 @@ async function handle(op, a = {}) {
       s.tutor.push({ retry, role: "assistant", text: res.text, mode, provider: res.provider, at: Date.now() });
       if (s.tutor.length > 60) s.tutor = s.tutor.slice(-60);
       save(true);
-      const wholeReply = tutorVoices.includes(voice) && res.text.length <= 3e3;
-      const chunks = a.speak ? wholeReply ? [res.text] : splitSpeechChunks(res.text) : [];
+      const spokenText = res.text.replace(/\s*\[\[attempt:[^\]]+\]\]/g, "").trim();
+      const wholeReply = tutorVoices.includes(voice) && spokenText.length <= 3e3;
+      const chunks = a.speak ? wholeReply ? [spokenText] : splitSpeechChunks(spokenText) : [];
       let firstWav = "", voiceError = "";
       if (chunks.length) {
         try {
@@ -35926,8 +36699,9 @@ async function handle(op, a = {}) {
       db2.crossCoach.push({ role: "assistant", text: res.text, mode, provider: res.provider, at: Date.now() });
       if (db2.crossCoach.length > 24) db2.crossCoach = db2.crossCoach.slice(-24);
       save(true);
-      const wholeReply = tutorVoices.includes(voice) && res.text.length <= 3e3;
-      const chunks = a.speak ? wholeReply ? [res.text] : splitSpeechChunks(res.text) : [];
+      const spokenText = res.text.replace(/\s*\[\[attempt:[^\]]+\]\]/g, "").trim();
+      const wholeReply = tutorVoices.includes(voice) && spokenText.length <= 3e3;
+      const chunks = a.speak ? wholeReply ? [spokenText] : splitSpeechChunks(spokenText) : [];
       let firstWav = "", voiceError = "";
       if (chunks.length) {
         try {
@@ -36209,7 +36983,7 @@ var MIME = {
   ".mp3": "audio/mpeg",
   ".m4b": "audio/mp4"
 };
-var STATIC_ASSETS = /* @__PURE__ */ new Set(["pwa.js", "sw.js", "icon-192.png", "icon-512.png", "maskable-512.png", "apple-touch-icon.png", "index.html", "studio.css", "audio.js", "ui.js", "progress-ui.js", "episodes-ui.js", "capture.js", "recorder.js", "studio-client.js", "realtime-client.js", "manifest.json", "icon.svg"]);
+var STATIC_ASSETS = /* @__PURE__ */ new Set(["pwa.js", "sw.js", "icon-192.png", "icon-512.png", "maskable-512.png", "apple-touch-icon.png", "index.html", "studio.css", "audio.js", "ui.js", "progress-ui.js", "coach-ui.js", "episodes-ui.js", "capture.js", "recorder.js", "studio-client.js", "realtime-client.js", "manifest.json", "icon.svg"]);
 function validEpisodeId(id) {
   const clean = String(id || "").trim();
   if (!/^[a-zA-Z0-9_-]{3,80}$/.test(clean)) throw Error("Invalid episode ID.");
@@ -37598,6 +38372,7 @@ async function start() {
       html = html.replace('href="manifest.json"', 'href="/manifest.json"');
       html = html.replace('href="icon.svg"', 'href="/icon.svg"');
       html = html.replace('src="progress-ui.js"', 'src="/progress-ui.js"');
+      html = html.replace('src="coach-ui.js"', 'src="/coach-ui.js"');
       html = html.replace('href="studio.css"', 'href="/studio.css"');
       html = html.replace('<script src="audio.js"></script>', '<script src="/studio-client.js"></script><script src="/audio.js"></script>');
       html = html.replace('<script src="recorder.js"></script>', '<script src="/recorder.js"></script>');
@@ -37799,6 +38574,11 @@ data: ${JSON.stringify(pendingAuth)}
     coachCall?.abort();
     tutorCall?.abort();
     crossCoachCall?.abort();
+    radarCall?.abort();
+    rxDrillCall?.abort();
+    momentDrillCall?.abort();
+    caseFindCall?.abort();
+    preCueCall?.abort();
     ingestCall?.abort();
     episodeCall?.abort();
     activeEpisodeAbort?.abort();
