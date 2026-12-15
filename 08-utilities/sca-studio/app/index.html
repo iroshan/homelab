@@ -125,6 +125,10 @@
             <strong>Latest feedback</strong>
             <span id="resumeLastMeta">Open your latest debrief &amp; AI tutor</span>
           </button>
+          <button type="button" class="sprint-mini-card" id="openCrossCoachBtn" hidden>
+            <strong>AI Weakness Coach</strong>
+            <span id="openCrossCoachMeta">Drill your recurring gaps across recent stations</span>
+          </button>
         </div>
         <section class="learning-grid">
           <div id="dailyPractice" class="panel learning-card"></div>
@@ -968,6 +972,52 @@
         <button id="insightsHistory">Open History</button>
       </header>
       <div id="progressContent"></div>
+      <div id="crossCoachPanel" class="card tutor-card cross-coach-card">
+        <div class="tutor-head">
+          <div>
+            <div class="eyebrow">Cross-session AI coaching</div>
+            <h2 id="crossCoachHeading" tabindex="-1">AI Weakness Coach &amp; Drill</h2>
+            <p class="meta" id="crossCoachSubtitle">Active spoken &amp; text drilling across your last 12 debriefs. Uses a compact evidence digest (~0.05p/turn on Vertex, £0 on ChatGPT; text-only by default).</p>
+          </div>
+          <div class="actions" style="margin:0">
+            <button type="button" id="crossCoachClear" class="quiet">Clear chat</button>
+          </div>
+        </div>
+
+        <div class="tutor-controls">
+          <div class="tutor-mode-group" role="group" aria-label="Coaching drill mode">
+            <button type="button" id="ccModeDrill" class="selected" data-ccmode="drill">Weakness drill</button>
+            <button type="button" id="ccModePrescribing" data-ccmode="prescribing">Prescribing &amp; NICE</button>
+            <button type="button" id="ccModePacing" data-ccmode="pacing">6-min hinge</button>
+            <button type="button" id="ccModeCoach" data-ccmode="coach">Pattern Q&amp;A</button>
+          </div>
+          <div class="tutor-voice-opts">
+            <label class="check" style="margin:0"><input type="checkbox" id="crossCoachSpeak"> Speak replies (uses Tutor voice)</label>
+          </div>
+        </div>
+
+        <div class="tutor-chips">
+          <button type="button" class="chip" data-ccprompt="Start a rapid spoken weakness drill on my #1 unresolved safety flag or top recurring gap across my recent stations. Set a 1-sentence patient cue and ask me to respond now." data-ccmode="drill">Drill my #1 weakness</button>
+          <button type="button" class="chip" data-ccprompt="Start a rapid-fire closed-book UK prescribing and NICE/CKS recall drill based on my recent stations and Domain 2 gaps. Fire question 1 now." data-ccmode="prescribing">Rapid-fire NICE prescribing</button>
+          <button type="button" class="chip" data-ccprompt="Run a 6-minute hinge drill using one of my recent squeezed or late-transition stations. Put me at minute 5:45 and make me deliver a crisp working judgement and transition into options." data-ccmode="pacing">Practise a 6-min hinge</button>
+          <button type="button" class="chip" data-ccprompt="Across my last 12 debriefs, what are the top 2 patterns costing me Domain 2 or overall pass marks, and what exact 15-minute drill should I run today?" data-ccmode="coach">Why am I losing marks?</button>
+        </div>
+
+        <div id="crossCoachLog" class="chat-log tutor-log"></div>
+
+        <div class="tutor-voice-bar">
+          <button type="button" id="crossCoachMicBtn" class="primary">Speak to Coach</button>
+          <button type="button" id="crossCoachStopAudio" class="quiet" hidden>Stop speaking</button>
+          <span id="crossCoachStatus" class="meta" style="margin:0" aria-live="polite">Ready · pick a quick drill above, speak, or type below</span>
+        </div>
+
+        <form id="crossCoachForm" class="type-form">
+          <div class="row">
+            <input id="crossCoachInput" autocomplete="off" maxlength="4000" placeholder="Speak or type your practice response, or ask about your recurring patterns…">
+            <button class="primary" id="crossCoachSend">Send</button>
+          </div>
+        </form>
+      </div>
       <p class="meta">AI feedback is educational and can be wrong. Station difficulty and repeat attempts affect these results. They cannot predict your exam result.</p>
     </section>
 

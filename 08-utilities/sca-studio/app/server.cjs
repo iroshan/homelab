@@ -30126,6 +30126,82 @@ function crossSessionSummary(sessions) {
     findings
   };
 }
+function crossSessionDigest(sessions, { window: window2 = 12, maxChars = 5400 } = {}) {
+  const clip = (text, n = 150) => {
+    const clean = String(text || "").replace(/\s+/g, " ").trim();
+    return clean.length > n ? clean.slice(0, n - 1).trimEnd() + "\u2026" : clean;
+  };
+  const ended = (sessions || []).filter((s) => s?.stage === "ended" && s.id && s.file && s.report);
+  const recent = ended.slice(-window2);
+  if (!recent.length) {
+    return { analysedCount: 0, totalDebriefs: 0, text: "No debriefed consultations yet." };
+  }
+  const lines = [];
+  lines.push(`DEBRIEF WINDOW: Last ${recent.length} of ${ended.length} total debriefed stations (newest listed first below).`);
+  const dStats = domains.map((d, i) => {
+    const valid = recent.filter((s) => graded(s.report?.bands?.[d]));
+    const passed = valid.filter((s) => pass(s.report.bands[d]));
+    return `${names[i]}${d === "d2" ? " [WEIGHTED 1.5x]" : ""}: ${passed.length}/${valid.length} passed`;
+  });
+  lines.push(`DOMAIN PASS RATES: ${dStats.join(" | ")}`);
+  const latestByFile = /* @__PURE__ */ new Map();
+  for (const s of ended) latestByFile.set(s.file, s);
+  const activeSafety = [];
+  for (const latest of latestByFile.values()) {
+    if (!safety(latest)) continue;
+    const topic = latest.file.replace(/_/g, " ").replace(/\.md$/, "");
+    const reason = clip(latest.report?.safetyCap || latest.report?.safetyId || "Safety cap triggered", 130);
+    activeSafety.push(`- ${topic}: ${reason}`);
+  }
+  if (activeSafety.length) {
+    lines.push(`UNRESOLVED SAFETY FLAGS (${activeSafety.length}):
+${activeSafety.slice(0, 6).join("\n")}`);
+  } else {
+    lines.push("UNRESOLVED SAFETY FLAGS: None.");
+  }
+  const withPacing = recent.filter((s) => s.report?.pacingAudit && typeof s.report.pacingAudit === "object");
+  if (withPacing.length) {
+    const squeezed = withPacing.filter((s) => s.report.pacingAudit.squeezedEnding === true || Number(s.report.pacingAudit.percentBeforeManagement) >= 60);
+    const pcts = withPacing.map((s) => Number(s.report.pacingAudit.percentBeforeManagement)).filter((n) => Number.isFinite(n));
+    const avg = pcts.length ? Math.round(pcts.reduce((a, b) => a + b, 0) / pcts.length) : null;
+    lines.push(`PACING AUDIT: ${squeezed.length}/${withPacing.length} stations crossed >=60% before management${avg !== null ? ` (mean ${avg}% elapsed before first management)` : ""}.`);
+  }
+  const recurring = topRecurringStatements(recent, { limit: 6, window: window2 }).statements;
+  if (recurring.length) {
+    lines.push("RECURRING RCGP FEEDBACK CODES: " + recurring.map((t) => `${t.source} ${t.code} ${t.label} (x${t.count})`).join("; "));
+  }
+  lines.push("\nRECENT STATION MICRO-EVIDENCE:");
+  for (const s of [...recent].reverse()) {
+    const r = studyReport(s) || s.report || {};
+    const topic = s.file.replace(/_/g, " ").replace(/\.md$/, "");
+    const dt = s.created ? new Date(s.created).toISOString().slice(0, 10) : "";
+    const b = r.bands || {};
+    const bandStr = `D1:${b.d1 || "?"} D2:${b.d2 || "?"} D3:${b.d3 || "?"} Global:${r.globalJudgement || r.overallBand || "?"}`;
+    const paceStr = r.pacingAudit && Number.isFinite(Number(r.pacingAudit.percentBeforeManagement)) ? ` | Mgmt@${Math.round(Number(r.pacingAudit.percentBeforeManagement))}%${r.pacingAudit.squeezedEnding ? "(SQUEEZED)" : ""}` : "";
+    const safetyStr = safety(s) ? ` | SAFETY:${clip(r.safetyCap || r.safetyId, 90)}` : "";
+    const parts = [`[${dt}] ${topic} (${s.modality || "remote"}) | ${bandStr}${paceStr}${safetyStr}`];
+    if (r.opportunity) parts.push(`  Gap: ${clip(r.opportunity, 150)}`);
+    if (r.drill) parts.push(`  Drill: ${clip(r.drill, 130)}`);
+    if (Array.isArray(r.missedPreReadItems) && r.missedPreReadItems.length) {
+      parts.push(`  Missed pre-read: ${clip(r.missedPreReadItems.slice(0, 2).join("; "), 110)}`);
+    }
+    const gaps = [];
+    for (const d of domains) {
+      const dom = r.domains?.[d];
+      const item = dom?.missing?.[0] || dom?.improve?.[0] || dom?.concerns?.[0];
+      if (item) gaps.push(`${d.toUpperCase()}: ${clip(item, 110)}`);
+    }
+    if (gaps.length) parts.push(`  Domain notes: ${gaps.slice(0, 2).join(" | ")}`);
+    const block = parts.join("\n");
+    if (lines.join("\n").length + block.length + 2 > maxChars) break;
+    lines.push(block);
+  }
+  return {
+    analysedCount: recent.length,
+    totalDebriefs: ended.length,
+    text: lines.join("\n")
+  };
+}
 
 // studio/clinical-index.json
 var clinical_index_default = {
@@ -33018,6 +33094,7 @@ var geminiLiveModels = [];
 var activeCall = null;
 var coachCall = null;
 var tutorCall = null;
+var crossCoachCall = null;
 var ingestCall = null;
 var episodeCall = null;
 var activeEpisodeAbort = null;
@@ -34224,6 +34301,7 @@ function state2() {
     learning: learningPlan(allCatalog, db2.sessions),
     progress: progressSnapshot(db2.sessions),
     sitting: sitting(db2),
+    crossCoach: Array.isArray(db2.crossCoach) ? db2.crossCoach : [],
     recurringStatements: topRecurringStatements(db2.sessions, { limit: 3, window: 12 }),
     history: db2.sessions.filter((x) => x.stage === "ended").slice().reverse().map((x) => {
       return { id: x.id, number: catalogNumbers.get(x.file) ?? x.number, originalNumber: x.number, file: x.file, modality: x.modality || (lookup(x)?.telephone ? "telephone" : "video"), created: x.created, drill: studyReport(x)?.drill, safety: !!(x.report?.safetyId || x.report?.safetyCap), repeat: repeatDecision(x.report) === true, bands: x.report?.bands || null, overallBand: x.report?.overallBand || null, globalJudgement: x.report?.globalJudgement || null, hasDebrief: x.report?.version === 4, hasDoctorTurns: Array.isArray(x.turns) && x.turns.some((t) => t.role === "doctor"), turnCount: (x.turns || []).length, estCostGbp: estimateAttemptGbp(x).gbp, topic: x.file.replace(/_/g, " ").replace(/\.md$/, "") };
@@ -34873,6 +34951,81 @@ ${reportSummary}`
     throw Error("Connect your ChatGPT account (or add an API key) in Connection & audio to use the AI Tutor.");
   } finally {
     if (tutorCall === ctrl) tutorCall = null;
+  }
+}
+async function generateCrossCoachReply(userText, mode) {
+  const keys = getApiKeys();
+  const digest = crossSessionDigest(db2.sessions, { window: 12, maxChars: 5400 });
+  if (!digest.analysedCount) {
+    throw Error("Complete and debrief at least one station before starting the AI Weakness Coach.");
+  }
+  const traineeName = db2.feedbackName && String(db2.feedbackName).trim() ? String(db2.feedbackName).trim() : "Doctor";
+  const modeRules = mode === "prescribing" ? [
+    "MODE: CLOSED-BOOK PRESCRIBING & NICE/CKS RECALL DRILL (Domain 2.2 / 2.5 \u2014 42.9% weighted domain).",
+    "- Rapid-fire UK primary care prescribing, investigation, referral, and 2025\u20132026 NICE/CKS/MHRA recall tied directly to the trainee\u2019s recent stations and weak topics.",
+    "- If starting or moving to a new rep: pose ONE crisp clinical prescribing/management stem (1\u20132 sentences) drawn from or adjacent to their recent stations, and ask for their exact drug/dose/counselling/monitoring/red-flag plan closed-book.",
+    "- If the trainee just answered: mark it sharply \u2014 1 thing right, 1 exact gap/trap (e.g. missed 2025/2026 NICE/MHRA rule, dose, monitoring, or interaction), 1 crisp 1-sentence UK GP explanation they can say to a patient, then immediately fire the next rapid question.",
+    "- If an edge-case dose or threshold is uncertain, append [Verify BNF/CKS] rather than guessing.",
+    "- Keep every reply tight, punchy, and voice-friendly (3\u20135 short sentences max, plain spoken British English, NO markdown bullets or asterisks)."
+  ].join("\n") : mode === "pacing" ? [
+    "MODE: 6-MINUTE HINGE & PACING DRILL (Protecting weighted Domain 2 from late transitions).",
+    "- Train the exact moment at minute 5:30\u20136:00 where a strong GP summarises, delivers a plain-English working judgement, and pivots smoothly into shared management and proportionate safety-netting.",
+    '- If starting or moving to a new rep: pick one of the trainee\u2019s recent squeezed/late-transition stations (or their most recent Domain 2 gap), give a 1-sentence cue ("You are at 5:45 with [patient/scenario] \u2014 give your working judgement and transition into options in 3 sentences"), and wait for their spoken/typed attempt.',
+    "- If the trainee just responded: score it crisply \u2014 1 specific strength, 1 pacing/clarity leak (e.g. rambling, jargon, or forgetting to check the patient\u2019s view before lecturing), 1 razor-sharp 2-sentence UK GP upgrade, then cue the next rep.",
+    "- Keep every reply tight and natural for spoken voice playback (3\u20135 short sentences max, plain spoken British English, NO markdown bullets or asterisks)."
+  ].join("\n") : mode === "coach" ? [
+    "MODE: CROSS-SESSION PATTERN COACHING Q&A.",
+    "- Answer the trainee\u2019s question using concrete evidence across their last 12 debriefs: cite exact station names, RCGP feedback statement codes (e.g. 2.2, 2.8, 3.4), domain pass rates, and pacing %.",
+    "- Give high-yield, exam-focused advice for passing the UK MRCGP SCA first time \u2014 prioritising repeating patterns and weighted Domain 2 over one-off slips.",
+    "- End with ONE concrete, 2-minute action or offer to drill the #1 gap right now.",
+    "- Keep responses concise, structured in plain spoken British English (4\u20136 sentences max unless they explicitly ask for a fuller plan, NO markdown bullets or asterisks)."
+  ].join("\n") : [
+    "MODE: TARGETED SPOKEN WEAKNESS DRILL (Highest-yield active recall).",
+    "- Priority order: (1) any unresolved safety flag, (2) weighted Domain 2 recurring gaps (prescribing, risk, safety-netting, late transition), (3) recurring RCGP feedback codes across multiple stations.",
+    "- If starting a drill: name the #1 recurring pattern in 1 sentence (citing the exact station(s) or RCGP code), set a 1-sentence patient cue right at the hinge/weak moment, and ask the trainee to say what they would tell the patient right now in 2\u20134 sentences.",
+    "- If the trainee just gave an attempt: give 1 sentence of specific examiner praise, 1 sentence naming the exact remaining gap (or confirming it passes), 1 crisp upgraded UK GP spoken phrasing if needed, and immediately launch Rep 2 (either a tighter retry or the next weakness).",
+    "- Never lecture. Keep every reply crisp, warm, and natural for spoken voice playback (3\u20135 short sentences max, plain spoken British English, NO markdown bullets or asterisks)."
+  ].join("\n");
+  const instructions = [
+    `You are a sharp, warm UK MRCGP SCA Examiner & Clinical Coach working 1-on-1 with ${traineeName} across their recent practice portfolio.`,
+    "Your job is maximum exam marks per minute: zero fluff, active spoken recall, strict alignment with RCGP SCA marking (DG&D, weighted CM&C, RTO) and current UK NICE/CKS/MHRA primary care standards.",
+    "Do not use markdown formatting, asterisks, numbered lists, or tutor jargon labels in spoken examples.",
+    modeRules,
+    "",
+    "TRAINEE CROSS-SESSION EVIDENCE DIGEST:",
+    digest.text
+  ].join("\n");
+  const history = (Array.isArray(db2.crossCoach) ? db2.crossCoach : []).slice(-8).map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.text }));
+  const input = [...history, { role: "user", content: userText }];
+  const prompt = { instructions, input };
+  const ctrl = new AbortController();
+  crossCoachCall?.abort();
+  crossCoachCall = ctrl;
+  try {
+    if (useDS("tutor")) return dsText("tutor", prompt, ctrl.signal);
+    if (account?.sharing && db2.creditCheck && modelList.length) {
+      const m = chatGPTModel();
+      const r = await planResponse({ ...prompt, model: m, signal: ctrl.signal }, "quick");
+      return { text: r.text.trim(), provider: "chatgpt", model: m, analysedCount: digest.analysedCount };
+    }
+    if (keys.hasVertex) {
+      const m = "gemini-3.8-flash";
+      const t = await vertexGenerateText(m, prompt, ctrl.signal, { maxOutputTokens: 550, thinkingBudget: 0 });
+      return { text: t.trim(), provider: "vertex", model: m, analysedCount: digest.analysedCount };
+    }
+    if (keys.openai) {
+      const m = (openaiModels.find((x) => /mini/i.test(x.slug)) || openaiModels[0])?.slug || "gpt-5.4-mini";
+      const r = await streamResponse(keys.openai, { ...prompt, model: m }, ctrl.signal);
+      return { text: r.text.trim(), provider: "openai", model: m, analysedCount: digest.analysedCount };
+    }
+    if (keys.gemini) {
+      const m = (geminiModels.find((x) => /flash/i.test(x.slug)) || geminiModels[0])?.slug || "gemini-2.5-flash";
+      const t = await geminiGenerateText(keys.gemini, m, prompt, ctrl.signal);
+      return { text: t.trim(), provider: "gemini", model: m, analysedCount: digest.analysedCount };
+    }
+    throw Error("Connect your ChatGPT account (or add an API key) in Settings to use the AI Weakness Coach.");
+  } finally {
+    if (crossCoachCall === ctrl) crossCoachCall = null;
   }
 }
 async function generateCoachHint(s) {
@@ -35759,6 +35912,34 @@ async function handle(op, a = {}) {
       const s = db2.sessions.find((x) => x.id === a.id && x.stage === "ended");
       if (!s) return state2();
       s.tutor = [];
+      save(true);
+      return state2();
+    }
+    case "crossCoachTurn": {
+      const text = String(a.text || "").trim();
+      if (!text || text.length > 4e3) throw Error("Please enter a shorter question or practice response.");
+      const mode = ["drill", "prescribing", "pacing", "coach"].includes(a.mode) ? a.mode : "drill";
+      const voice = ALL_TUTOR_VOICES.includes(a.voice) ? a.voice : ALL_TUTOR_VOICES.includes(db2.tutorVoice) ? db2.tutorVoice : "bf_emma";
+      const res = await generateCrossCoachReply(text, mode);
+      db2.crossCoach = Array.isArray(db2.crossCoach) ? db2.crossCoach : [];
+      db2.crossCoach.push({ role: "user", text, mode, at: Date.now() });
+      db2.crossCoach.push({ role: "assistant", text: res.text, mode, provider: res.provider, at: Date.now() });
+      if (db2.crossCoach.length > 24) db2.crossCoach = db2.crossCoach.slice(-24);
+      save(true);
+      const wholeReply = tutorVoices.includes(voice) && res.text.length <= 3e3;
+      const chunks = a.speak ? wholeReply ? [res.text] : splitSpeechChunks(res.text) : [];
+      let firstWav = "", voiceError = "";
+      if (chunks.length) {
+        try {
+          firstWav = await synthesizeSpeech(chunks[0], voice, "tutor");
+        } catch (e) {
+          voiceError = e.message || "Voice playback failed.";
+        }
+      }
+      return { reply: res.text, provider: res.provider, model: res.model, voice, chunks, firstWav, voiceError: voiceError || void 0, crossCoach: db2.crossCoach };
+    }
+    case "crossCoachClear": {
+      db2.crossCoach = [];
       save(true);
       return state2();
     }
@@ -37358,7 +37539,7 @@ async function start() {
   if (userId) process.on("message", (message2) => {
     if (message2.reloadCases) bank = studioBank();
     if (message2.preflight) {
-      const busy = Boolean(activeCall || coachCall || tutorCall || ingestCall || episodeCall || activeEpisodeAbort || comparing || reportJob?.status === "running" || [...assetJobs.values()].some((j) => j.status === "running") || db2.sessions.some((x) => x.stage !== "ended") || episodeQueue.items.some((j) => ["running", "queued"].includes(j.status)));
+      const busy = Boolean(activeCall || coachCall || tutorCall || crossCoachCall || ingestCall || episodeCall || activeEpisodeAbort || comparing || reportJob?.status === "running" || [...assetJobs.values()].some((j) => j.status === "running") || db2.sessions.some((x) => x.stage !== "ended") || episodeQueue.items.some((j) => ["running", "queued"].includes(j.status)));
       process.send({ preflight: message2.preflight, busy });
     }
   });
@@ -37617,6 +37798,7 @@ data: ${JSON.stringify(pendingAuth)}
     activeCall?.abort();
     coachCall?.abort();
     tutorCall?.abort();
+    crossCoachCall?.abort();
     ingestCall?.abort();
     episodeCall?.abort();
     activeEpisodeAbort?.abort();

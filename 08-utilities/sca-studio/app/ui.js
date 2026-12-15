@@ -63,6 +63,138 @@ for(const [k,id] of [['transcript','wtabTranscript'],['debrief','wtabDebrief'],[
   if($(id))$(id).onclick=()=>{if(!$(id).disabled)setWorkspaceTab(k);};
 }
 let tutorMode='discuss', tutorMic=null, tutorAudio=null, tutorPlayToken=0, tutorBusy=false;
+let crossCoachMode='drill', crossCoachMic=null, crossCoachAudio=null, crossCoachPlayToken=0, crossCoachBusy=false;
+function stopCrossCoachAudio(){
+  crossCoachPlayToken++;
+  if(crossCoachAudio){crossCoachAudio.pause();crossCoachAudio=null;}
+  if($('crossCoachStopAudio'))$('crossCoachStopAudio').hidden=true;
+}
+function stopCrossCoachVoice(){
+  stopCrossCoachAudio();
+  if(crossCoachMic){crossCoachMic.close();crossCoachMic=null;}
+  if($('crossCoachMicBtn'))$('crossCoachMicBtn').textContent='Speak to Coach';
+}
+function setCrossCoachMode(m){
+  crossCoachMode=['drill','prescribing','pacing','coach'].includes(m)?m:'drill';
+  document.querySelectorAll('#crossCoachPanel .tutor-mode-group [data-ccmode]').forEach(b=>{
+    b.classList.toggle('selected',b.dataset.ccmode===crossCoachMode);
+  });
+  const placeholders={
+    drill:'Speak or type your 2–4 sentence GP response to the patient cue…',
+    prescribing:'Give your closed-book drug, dose, counselling & monitoring plan…',
+    pacing:'Deliver your 6-minute working judgement and transition into options…',
+    coach:'Ask about your recurring patterns, Domain 2 gaps, or exam strategy…',
+  };
+  if($('crossCoachInput'))$('crossCoachInput').placeholder=placeholders[crossCoachMode]||placeholders.drill;
+}
+function renderCrossCoach(){
+  const panel=$('crossCoachPanel');if(!panel)return;
+  const cs=state?.progress?.crossSession;
+  const count=cs?.analysedCount||0;
+  const sub=$('crossCoachSubtitle');
+  if(sub){
+    sub.textContent=count
+      ? `Active spoken & text drilling across your last ${count} ${count===1?'debrief':'debriefs'}. Compact evidence digest (~0.05p/turn on Vertex, £0 on ChatGPT; text-only by default).`
+      : 'Complete and debrief at least one station to unlock cross-session weakness drilling.';
+  }
+  const disabled=!count;
+  if($('crossCoachSend'))$('crossCoachSend').disabled=disabled||crossCoachBusy;
+  if($('crossCoachMicBtn'))$('crossCoachMicBtn').disabled=disabled;
+  document.querySelectorAll('[data-ccprompt]').forEach(b=>{b.disabled=disabled||crossCoachBusy;});
+  const log=$('crossCoachLog');if(!log)return;
+  log.replaceChildren();
+  const msgs=Array.isArray(state?.crossCoach)?state.crossCoach:[];
+  if(!msgs.length){
+    const empty=node('p',count
+      ?'Pick a quick drill above, click Speak to Coach, or ask a question about your recurring patterns.'
+      :'Finish and debrief your first station, then return here for targeted cross-session drills.');
+    empty.className='meta';empty.style.margin='8px 4px';
+    log.append(empty);
+    return;
+  }
+  const modeLabel={drill:'Weakness Drill',prescribing:'Prescribing & NICE',pacing:'6-Min Hinge',coach:'Pattern Q&A'};
+  for(const m of msgs){
+    const div=node('div','');
+    div.className='turn '+(m.role==='user'?'gp':'pt');
+    const lbl=modeLabel[m.mode]||'Coach';
+    const tag=m.role==='user'?`You · ${lbl}`:`SCA Coach · ${lbl}`;
+    div.append(node('b',tag),node('span',m.text));
+    log.append(div);
+  }
+  log.scrollTop=log.scrollHeight;
+}
+async function playCrossCoachChunks(chunks,firstWav,voice){
+  if(!chunks?.length)return;
+  stopCrossCoachAudio();
+  const stamp=++crossCoachPlayToken;
+  if($('crossCoachStopAudio'))$('crossCoachStopAudio').hidden=false;
+  const setStatus=t=>{if($('crossCoachStatus'))$('crossCoachStatus').textContent=t;};
+  try{
+    let nextP=chunks.length>1?call('speak',{text:chunks[1],voice,preview:true}).catch(()=>''):null;
+    for(let i=0;i<chunks.length;i++){
+      if(stamp!==crossCoachPlayToken)return;
+      const wav=i===0?(firstWav||await call('speak',{text:chunks[0],voice,preview:true})):await nextP;
+      if(stamp!==crossCoachPlayToken)return;
+      if(i+1<chunks.length&&i>0)nextP=call('speak',{text:chunks[i+1],voice,preview:true}).catch(()=>'');
+      if(!wav)continue;
+      setStatus(`Coach speaking (${i+1}/${chunks.length})…`);
+      const audio=new Audio('data:audio/wav;base64,'+wav);
+      crossCoachAudio=audio;
+      await new Promise(resolve=>{
+        audio.onended=resolve;audio.onpause=resolve;
+        audio.onerror=()=>{warn('Coach audio could not be played.');resolve();};
+        audio.play().catch(()=>{warn('Tap Send or Speak again to allow playback.');resolve();});
+      });
+      if(crossCoachAudio===audio)crossCoachAudio=null;
+    }
+  }finally{
+    if(stamp===crossCoachPlayToken){
+      if($('crossCoachStopAudio'))$('crossCoachStopAudio').hidden=true;
+      setStatus(crossCoachMic?'Listening — speak your next response…':'Ready · pick a quick drill above, speak, or type below');
+    }
+  }
+}
+async function sendCrossCoachMessage(text,overrideMode){
+  if(crossCoachBusy)return;
+  const clean=String(text||'').trim();if(!clean)return;
+  if(overrideMode)setCrossCoachMode(overrideMode);
+  stopCrossCoachAudio();
+  crossCoachBusy=true;
+  if($('crossCoachSend'))$('crossCoachSend').disabled=true;
+  document.querySelectorAll('[data-ccprompt]').forEach(b=>{b.disabled=true;});
+  if($('crossCoachStatus'))$('crossCoachStatus').textContent='Coach is preparing your drill…';
+  try{
+    const speak=!!$('crossCoachSpeak')?.checked;
+    const voice=$('tutorVoice')?.value||state?.tutorVoice||'bf_emma';
+    const res=await call('crossCoachTurn',{text:clean,mode:crossCoachMode,speak,voice});
+    if(state){
+      state.crossCoach=res.crossCoach||[];
+      renderCrossCoach();
+    }
+    if(tab!=='insights')return;
+    if(speak&&res.voiceError){
+      warn(res.voiceError);
+      if($('crossCoachStatus'))$('crossCoachStatus').textContent=res.voiceError;
+    }else if(speak&&res.chunks?.length){
+      playCrossCoachChunks(res.chunks,res.firstWav,res.voice||voice).catch(()=>{});
+    }else if($('crossCoachStatus')){
+      $('crossCoachStatus').textContent=crossCoachMic?'Listening — speak your next response…':'Ready · speak or type your response below';
+    }
+  }catch(e){
+    warn(e.message);
+    if($('crossCoachStatus'))$('crossCoachStatus').textContent='Error: '+e.message;
+  }finally{
+    crossCoachBusy=false;
+    renderCrossCoach();
+  }
+}
+function openCrossCoach(){
+  showTab('insights');
+  requestAnimationFrame(()=>{
+    const panel=$('crossCoachPanel');
+    if(panel){panel.scrollIntoView({behavior:'smooth',block:'start'});$('crossCoachHeading')?.focus({preventScroll:true});}
+  });
+}
 function stopTutorAudio(){
   tutorPlayToken++;
   if(tutorAudio){tutorAudio.pause();tutorAudio=null;}
@@ -346,6 +478,7 @@ function showTab(name,opts={}){
   }
   if(name!=='setup'){stopTest();sampleVersion++;stopPreview();}
   if(name!=='practice'){stopTutorVoice();}
+  if(name!=='insights'){stopCrossCoachVoice();}
   if(name!=='practice'&&tab==='practice'&&state?.current?.stage==='live'){stopMic();micStoppedByTab=true;}
   reviewRouteMessage=opts.reviewMessage||'';
   if(name==='practice'){
@@ -361,6 +494,7 @@ function showTab(name,opts={}){
   if(name!=='library'&&showTopics)setTopics(false);
   if(name==='insights'){
     renderProgress();
+    renderCrossCoach();
     $('insightsTitle').focus();
   }else $('progressContent').replaceChildren();
   if(name==='library'){
@@ -1259,6 +1393,20 @@ function renderSprintHome(plan){
     $('resumeLastBtn').onclick=async()=>{
       try{render(await call('review',{id:latest.id}));showTab('practice');}catch(e){warn(e.message);}
     };
+  }
+  const ccBtn=$('openCrossCoachBtn');
+  if(ccBtn){
+    const cs=state.progress?.crossSession;
+    const analysed=cs?.analysedCount||0;
+    ccBtn.hidden=!analysed;
+    if(analysed){
+      const prio=(cs.findings||[]).filter(f=>f.severity==='priority').length;
+      const meta=$('openCrossCoachMeta');
+      if(meta)meta.textContent=prio
+        ?`${prio} priority ${prio===1?'gap':'gaps'} · Drill across ${analysed} ${analysed===1?'debrief':'debriefs'}`
+        :`Drill patterns across ${analysed} ${analysed===1?'debrief':'debriefs'}`;
+      ccBtn.onclick=openCrossCoach;
+    }
   }
   const countButton=(id,count,label,fn)=>{
     const b=$(id);b.hidden=!count;b.onclick=fn;
@@ -2702,7 +2850,7 @@ function render(next){
     }
     if(live&&!mic&&!window.studioRealtime?.isActive()&&$('micstatus'))$('micstatus').textContent=s.waiting?'Question saved (no reply yet)':'Microphone off';
   }
-  if(tab==='insights')renderProgress();
+  if(tab==='insights'){renderProgress();renderCrossCoach();}
   if(tab==='history')renderHistory();
   if(tab==='library'&&!openingBrief)renderLibrary(libRenderLimit);
   buttons();clock();
@@ -2790,7 +2938,7 @@ action('checkInput',async()=>{
     $('inputResult').textContent=e.name==='NotAllowedError'?'Permission denied. Allow your microphone and try again.':e.name==='NotFoundError'?'No microphone found. Connect one and try again.':'Unable to check the microphone. Check your device settings.';
   }
 });
-window.addEventListener('pagehide',()=>{stopInputCheck();stopTest();stopTutorVoice();stopMic();});
+window.addEventListener('pagehide',()=>{stopInputCheck();stopTest();stopTutorVoice();stopCrossCoachVoice();stopMic();});
 function stopTest(){testRequest++;testMic?.close();testMic=null;$('testmic').textContent='Test microphone';}
 let preview;
 function stopPreview(){preview?.pause();preview=null;}
@@ -3359,6 +3507,51 @@ if($('tutorMicBtn'))action('tutorMicBtn',async()=>{
   tutorMic=device;
   $('tutorMicBtn').textContent='Stop Tutor mic';
   if($('tutorStatus'))$('tutorStatus').textContent='Listening — speak to your AI Tutor…';
+});
+document.querySelectorAll('#crossCoachPanel .tutor-mode-group [data-ccmode]').forEach(btn=>{
+  btn.onclick=()=>setCrossCoachMode(btn.dataset.ccmode);
+});
+document.querySelectorAll('[data-ccprompt]').forEach(btn=>{
+  btn.onclick=()=>sendCrossCoachMessage(btn.dataset.ccprompt,btn.dataset.ccmode);
+});
+if($('crossCoachClear'))action('crossCoachClear',async()=>{
+  stopCrossCoachAudio();
+  render(await call('crossCoachClear'));
+});
+if($('crossCoachStopAudio'))$('crossCoachStopAudio').onclick=stopCrossCoachAudio;
+if($('crossCoachForm'))$('crossCoachForm').onsubmit=async e=>{
+  e.preventDefault();
+  const inp=$('crossCoachInput');const txt=inp.value.trim();if(!txt)return;
+  inp.value='';
+  await sendCrossCoachMessage(txt);
+};
+if($('crossCoachMicBtn'))action('crossCoachMicBtn',async()=>{
+  if(crossCoachMic){stopCrossCoachVoice();if($('crossCoachStatus'))$('crossCoachStatus').textContent='Microphone off';return;}
+  if(!(state?.progress?.crossSession?.analysedCount>0))return;
+  stopCrossCoachAudio();
+  call('warm',{force:true}).catch(()=>{});
+  const device=new LaptopMic(
+    ()=>!crossCoachBusy&&!crossCoachAudio&&tab==='insights',
+    ()=>false,
+    ()=>{if($('crossCoachStatus'))$('crossCoachStatus').textContent='Listening…';},
+    async(data)=>{
+      if(crossCoachBusy||!crossCoachMic)return;
+      const stt=$('tutorStt')?.value||'google';
+      const sttLabel=stt==='google'?'Google Cloud STT':stt==='deepgram'?'Deepgram STT':stt==='local'?'local Whisper':(state?.activeSpeechBackend==='google-tts'?'Google Cloud STT':state?.activeSpeechBackend==='deepgram'?'Deepgram STT':'local Whisper');
+      if($('crossCoachStatus'))$('crossCoachStatus').textContent=`Transcribing your speech (${sttLabel})…`;
+      try{
+        const heard=await call('listen',{data,backend:stt,source:'tutor'});
+        if(crossCoachMic!==device||tab!=='insights')return;
+        if(heard&&heard.trim())await sendCrossCoachMessage(heard.trim());
+        else if($('crossCoachStatus'))$('crossCoachStatus').textContent='Listening — speak your next response…';
+      }catch(e){warn(e.message);}
+    },
+    ()=>{}
+  );
+  await device.open();
+  crossCoachMic=device;
+  $('crossCoachMicBtn').textContent='Stop Coach mic';
+  if($('crossCoachStatus'))$('crossCoachStatus').textContent='Listening — speak your response to the Coach…';
 });
 if($('coachToggle'))$('coachToggle').onchange=async()=>render(await call('settings',{coachEnabled:$('coachToggle').checked}));
 if($('coachBtn'))action('coachBtn',async()=>{

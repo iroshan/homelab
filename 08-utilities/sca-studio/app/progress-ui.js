@@ -157,6 +157,15 @@ function renderProgress(){
       csCard.append(filters,listHost);
       drawFindings();
     }
+    if(cs.analysedCount>0){
+      const jump=learningButton('Start AI Weakness Drill ↓',()=>{
+        const panel=document.getElementById('crossCoachPanel');
+        if(panel){panel.scrollIntoView({behavior:'smooth',block:'start'});document.getElementById('crossCoachHeading')?.focus({preventScroll:true});}
+      });
+      jump.className='primary';
+      jump.style.marginTop='10px';
+      csCard.append(jump);
+    }
     host.append(csCard);
   }
   const grid=element('div','progress-grid');host.append(grid);
