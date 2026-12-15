@@ -3663,9 +3663,16 @@ button[aria-busy=true] {cursor:progress}
 #liblist .case-card-top {width:100%;justify-content:flex-start;align-items:center}
 #liblist .case-card-title {flex:0 1 auto}
 #liblist .case-card-sub,#past .hist-row-meta {display:block;overflow:visible}
-#epLibraryList .ep-lib-row {border:0;border-radius:0;border-top:1px solid var(--border);margin:0;padding:16px 0}
-#epLibraryList .ep-lib-info {min-width:0;overflow-wrap:anywhere}
-#epLibraryList .ep-lib-title-row strong {font-size:1rem;line-height:1.375}
+#epLibraryList .ep-lib-row {border:0;border-radius:0;border-top:1px solid var(--border);margin:0;padding:14px 0}
+#epLibraryList .ep-lib-info {flex:1 1 220px;min-width:0;overflow-wrap:break-word}
+#epLibraryList .ep-lib-title-row strong {font-size:1rem;line-height:1.35}
+.ep-lib-grid:not(:has(#epPlayerCard[hidden])) #epLibraryList .ep-lib-row {flex-direction:column;align-items:stretch;gap:8px;padding:11px 0}
+.ep-lib-grid:not(:has(#epPlayerCard[hidden])) #epLibraryList .ep-lib-info {flex:none;width:100%}
+.ep-lib-grid:not(:has(#epPlayerCard[hidden])) #epLibraryList .ep-lib-actions {width:100%;gap:6px}
+@media(min-width:821px){
+  .ep-lib-grid:not(:has(#epPlayerCard[hidden])) #epLibraryList .ep-lib-actions button {min-height:32px;padding:4px 10px;font-size:12.5px}
+  .ep-lib-grid:not(:has(#epPlayerCard[hidden])) #epLibraryList .ep-lib-actions .primary {min-width:64px}
+}
 #epLibSearch {flex:1 1 220px}
 #epLibFilter {flex:0 1 200px}
 @media(max-width:600px){
