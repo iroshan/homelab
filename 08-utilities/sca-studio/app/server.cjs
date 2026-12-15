@@ -2114,7 +2114,7 @@ function fluidPatientInput(c, s, protocol2) {
       protocol2,
       "LOCKED RECORD\n" + safeBrief,
       "LOCKED ACTOR\n" + performerBrief(c.actor),
-      "Respond ONLY with the exact words the caller speaks aloud in natural, unscripted British English. No JSON, no quotation marks around the whole reply, no stage directions, no speaker labels, and no internal reasoning."
+      "Respond ONLY with the exact words the caller speaks aloud in natural, unscripted British English. No JSON, no quotation marks around the whole reply, no stage directions, no speaker labels, no markdown formatting, and no internal reasoning."
     ].join("\n"),
     input
   };
@@ -2147,8 +2147,11 @@ function cleanPatientReply(raw, c, onShadow) {
   return reply;
 }
 function directOpening(c, s) {
-  if (s.turns.length !== 1) return null;
-  const question = canon(s.turns[0].text).replace(/[.,?!]/g, "").trim();
+  const afterGreet = s.turns.length === 2 && s.turns[0]?.role === "patient" && s.turns[1]?.role === "doctor";
+  if (s.turns.length !== 1 && !afterGreet) return null;
+  const docTurn = afterGreet ? s.turns[1] : s.turns[0];
+  if (docTurn?.role !== "doctor") return null;
+  const question = canon(docTurn.text).replace(/[.,?!]/g, "").trim();
   if (!/^(?:(?:hello|hi|good morning|good afternoon) )?(?:what brings you (?:in|here)|how (?:can|may) i help(?: you)?|what can i do for you|can you tell me what's been happening)(?: today)?$/.test(question)) return null;
   const line = normal(c.actor.split(/^### Opening (?:Sentence|Statement)[^\n]*\n/im)[1]?.split(/^### /m)[0] || "").replace(/^[“"]|[”"]$/g, "");
   if (!line || line.length > 600 || /[\[\]#*]/.test(line) || /^(?:you\b|the patient\b|start by\b|begin by\b|tell the\b|say\b)/i.test(line) || !/^(?:i\b|i['’]|we\b|we['’]|it\b|it['’]|the\b|this\b|that\b|they\b|they['’]|can\b|could\b|look\b|hello\b|hi\b|good (?:morning|afternoon|evening)\b|sorry\b|dear\b|a quick\b|thanks?\b|thank you\b|doctor\b|my\b|please\b|yeah\b|yes\b|well\b|oh\b)/i.test(line)) return null;
@@ -36264,7 +36267,7 @@ function buildRealtimeInstructions(s) {
   const isFemale = /^bf_/.test(s.voice || c.voice || "bf_emma");
   const modLabel = (s.modality || c.modality) === "video" ? "video" : "telephone";
   const modeNote = modLabel === "video" ? "MODALITY: UK NHS GP video consultation. If asked to show a rash/swelling described in your brief, describe what is visible naturally." : "MODALITY: UK NHS GP telephone consultation.";
-  const openingRule = s.turns.length ? '- RESUMING MID-CONSULTATION (CRITICAL): This call is already underway. Never re-greet ("Hello?", "Yes, speaking") or repeat your Opening Sentence from scratch. Stay in character and continue seamlessly from the conversation so far.' : `- CALL OPENING DISCIPLINE (CRITICAL): Do NOT blurt out your medical problem, symptoms, or Opening Sentence when the call first connects. Start ONLY with a brief natural greeting (${modLabel === "video" ? '"Hello doctor, can you hear me okay?" or "Hello doctor."' : '"Hello?" or "Hello, speaking."'}) and stop. If the GP introduces themselves, checks your name/DOB/age, or asks if you are somewhere private, answer ONLY that check briefly and wait. Give your Opening Sentence / reason for calling ONLY AFTER the GP invites you to begin (e.g., "How can I help today?", "What brings you in?", "Tell me what's been happening"). Once the consultation is underway, never re-greet or repeat your Opening Sentence from scratch.`;
+  const openingRule = s.turns.length ? '- RESUMING MID-CONSULTATION (CRITICAL): This call is already underway. Never re-greet ("Hello?", "Yes, speaking") or repeat your Opening Sentence from scratch. Stay in character and continue seamlessly from the conversation so far.' : `- CALL OPENING DISCIPLINE (CRITICAL): Do NOT blurt out your medical problem, symptoms, or Opening Sentence when the call first connects. Start ONLY with a brief natural greeting (${modLabel === "video" ? '"Hello, doctor." or "Hello doctor, can you hear me okay?"' : '"Hello?" or "Hello, doctor."'}) and stop. If the GP introduces themselves, checks your name/DOB/age, or asks if you are somewhere private, answer ONLY that check briefly and wait. Give your Opening Sentence / reason for calling ONLY AFTER the GP invites you to begin (e.g., "How can I help today?", "What brings you in?", "Tell me what's been happening"). Once the consultation is underway, never re-greet or repeat your Opening Sentence from scratch.`;
   const parts = [
     "LIVE VOICE CONSULTATION SETUP:",
     `- ${modeNote}`,
@@ -37150,6 +37153,16 @@ async function handle(op, a = {}) {
       voiceEvent(s, "question-skipped", void 0, { turnId: last.turnId });
       save(true);
       return state2();
+    }
+    case "greet": {
+      const s = live(a.id);
+      if (db2.autoGreet === false || s.turns.length > 0 || s.awaiting || s.pending) return null;
+      const isVid = (s.modality || lookup(s)?.modality) === "video";
+      const greeting = isVid ? "Hello, doctor." : "Hello, doctor?";
+      const reply = offerReply(s, greeting);
+      voiceEvent(s, "case-opening-greet");
+      save(true);
+      return { ...reply, greeting: true };
     }
     case "turn": {
       const s = live(a.id);
@@ -38808,7 +38821,7 @@ function attachGeminiLiveProxy(server) {
               hasCompletedSetup = true;
               if (!isResume && autoGreet) {
                 const isVid = (s.modality || lookup(s)?.modality) === "video";
-                const greetCue = isVid ? '(The video consultation just connected. Say ONLY "Hello doctor." or "Hi doctor, can you hear me okay?" \u2014 strictly 2 to 6 words. Do NOT mention your symptoms or reason for calling yet; wait for the doctor to greet you and ask how they can help.)' : '(The GP surgery telephone call just connected. Pick up and say ONLY "Hello?" or "Hello, speaking." \u2014 strictly 1 to 3 words. Do NOT mention your symptoms or reason for calling yet; wait for the doctor to introduce themselves, check your details, and ask how they can help.)';
+                const greetCue = isVid ? '[CONSULTATION CONNECTED: The video consultation just connected. Open with ONLY a brief natural greeting such as "Hello, doctor." or "Hello doctor, can you hear me okay?" \u2014 strictly 2 to 6 words. Do NOT mention your symptoms or reason for calling yet; wait for the doctor to greet you and ask how they can help.]' : '[CONSULTATION CONNECTED: The GP surgery telephone call just connected. Open with ONLY a brief natural greeting such as "Hello?" or "Hello, doctor." \u2014 strictly 1 to 4 words. Do NOT mention your symptoms or reason for calling yet; wait for the doctor to introduce themselves, check your details, and ask how they can help.]';
                 ws.send(JSON.stringify({
                   clientContent: {
                     turns: [{ role: "user", parts: [{ text: greetCue }] }],
@@ -38819,7 +38832,13 @@ function attachGeminiLiveProxy(server) {
               if (isResume && clientWs.readyState === 1) {
                 clientWs.send(JSON.stringify({ proxyResumed: true }));
               }
-              for (const m of queued) ws.send(m);
+              if (!isResume && autoGreet) {
+                for (const m of queued) {
+                  if (!m.includes('"realtimeInput"')) ws.send(m);
+                }
+              } else {
+                for (const m of queued) ws.send(m);
+              }
               queued.length = 0;
             }
             if (parsed.serverContent?.turnComplete && setupReady && s.turns.length - lastAnchorTurn >= 18 && ws.readyState === import_ws.WebSocket.OPEN) {

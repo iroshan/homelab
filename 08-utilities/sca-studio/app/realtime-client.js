@@ -162,7 +162,7 @@
           <option value="far_field">Far-field · noisy room / stronger rumble filter</option>
           <option value="off">Off · standard browser microphone only</option>
         </select>
-        <label class="check" style="margin-top:10px"><input type="checkbox" id="autoGreet" checked> Patient answers the call first (“Hello?”) on connect</label>
+        <label class="check" style="margin-top:10px"><input type="checkbox" id="autoGreet" checked> Patient opens the consultation first (“Hello, doctor.”) on start</label>
       </details>
 
       <details class="settings-group">
@@ -485,8 +485,8 @@
           type: 'response.create',
           response: {
             instructions: isVid
-              ? 'The video call just connected. Say ONLY "Hello doctor." or "Hi doctor, can you hear me okay?" (2 to 6 words). Do NOT mention your symptoms or reason for calling yet.'
-              : 'The phone just rang and connected. Say ONLY "Hello?" or "Hello, speaking." (1 to 3 words). Do NOT mention your symptoms or reason for calling yet.',
+              ? 'The video consultation just connected. Open with ONLY a brief natural greeting such as "Hello, doctor." or "Hello doctor, can you hear me okay?" (2 to 6 words). Do NOT mention your symptoms or reason for calling yet.'
+              : 'The telephone consultation just connected. Open with ONLY a brief natural greeting such as "Hello?" or "Hello, doctor." (1 to 4 words). Do NOT mention your symptoms or reason for calling yet.',
           },
         }));
       }
@@ -737,11 +737,12 @@
       await flushTurns();
     };
 
+    let setupDone = false;
     let pcmQueue = [];
     let pcmSamples = 0;
     const chunkTarget = Math.round(captureCtx.sampleRate * 0.1);
     worklet.port.onmessage = ({ data }) => {
-      if (ws.readyState !== WebSocket.OPEN) return;
+      if (!setupDone || ws.readyState !== WebSocket.OPEN) return;
       pcmQueue.push(data);
       pcmSamples += data.length;
       if (pcmSamples < chunkTarget) return;
@@ -783,6 +784,9 @@
         }
         if (msg.setupComplete && !settled) {
           settled = true; clearTimeout(timer);
+          setupDone = true;
+          pcmQueue = [];
+          pcmSamples = 0;
           const liveModelLabel = isVertex ? (latestState?.vertexLiveModel || 'gemini-3.8-live') : (latestState?.geminiLiveModel || 'native audio');
           hooks.setStatus(
             isVertex

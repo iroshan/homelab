@@ -3942,6 +3942,44 @@ async function doctorTurn(text,voice,end,meta={}){
   }
   finally{if(stamp===token){busy=false;setPhase('idle','');}render(await call('state'));}
 }
+async function openingGreet(id){
+  if(busy||ending||window.studioRealtime?.isRealtimeMode(state)||state?.autoGreet===false)return;
+  const s=state.current;
+  if(!s||s.id!==id||s.stage!=='live'||s.turns?.length)return;
+  const stamp=++token;busy=true;
+  try{
+    const r=await call('greet',{id:s.id});
+    if(!r||stamp!==token||ending)return;
+    reply={...r,station:s.id};completed=0;
+    if(!mic){await call('heard',{id:s.id,reply:r.id,count:r.chunks.length});reply=null;$('transcript').open=true;}
+    else{
+      const prepare=chunk=>call('speak',{text:chunk,voice:s.voice,reply:r.id}).then(wav=>({wav}),error=>({error}));
+      let next=prepare(r.chunks[0]);
+      for(let i=0;i<r.chunks.length;i++){
+        setPhase('preparing','Preparing the patient’s voice…');
+        const {wav,error}=await next;
+        if(stamp!==token)return;
+        if(error)throw error;
+        if(i+1<r.chunks.length)next=prepare(r.chunks[i+1]);
+        if(!wav){completed=i+1;await call('heard',{id:s.id,reply:r.id,count:completed});continue;}
+        const audio=new Audio('data:audio/wav;base64,'+wav);playing=audio;
+        setPhase('playing',state.protectPlayback?'Patient speaking · use Interrupt patient to take the floor':'Patient speaking · short acknowledgements let them continue');
+        let detach;
+        try{detach=recorder?.playback(audio);}catch(e){if(recorder)recorder.error=e;}
+        try{if(!await play(audio,stamp)||stamp!==token)return;}finally{detach?.();}
+        lastPlayback={station:s.id,id:r.id,text:r.chunks.slice(0,i+1).join(' '),at:performance.now()};
+        playing=null;completed=i+1;await call('heard',{id:s.id,reply:r.id,count:completed});
+      }
+      reply=null;
+    }
+  }catch(e){
+    if(reply&&stamp===token){
+      await call('heard',{id:s.id,reply:reply.id,count:reply.chunks.length}).catch(()=>{});
+      reply=null;playing=null;$('transcript').open=true;
+    }
+    if(!ending)warn(e.message);
+  }finally{if(stamp===token){busy=false;setPhase('idle','');}render(await call('state'));}
+}
 async function ended(expired=false){
   if(ending)return;ending=true;
   const hadPending=!!heldText();
@@ -4061,6 +4099,7 @@ action('begin',async()=>{
     startingCall=false;
     await startMic();
     if(state.current?.id===id&&current.waiting&&state.current?.waiting&&state.current.stage==='live'&&tab==='practice')doctorTurn('',false).catch(e=>warn(e.message));
+    else if(state.current?.id===id&&!window.studioRealtime?.isRealtimeMode(state)&&state.autoGreet!==false&&!state.current.turns?.length&&state.current.stage==='live'&&tab==='practice')openingGreet(id).catch(e=>warn(e.message));
   }finally{
     if(startingCall===beginTicket)startingCall=false;
     $('begin').disabled=!!startingCall||state?.canBegin===false;
