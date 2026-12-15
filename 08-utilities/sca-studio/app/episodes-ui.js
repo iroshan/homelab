@@ -20,6 +20,8 @@
   let activeEpisode = null; // { meta, script, producerNotes, audit }
   let playingEpisode = null;
   let loadedOnce = false;
+  let libraryReady = false, libraryFailed = false, playerRequest = 0;
+  const voiceLabel = engine => ({gemini_flash:'Gemini 2.5 Flash',gemini_pro:'Gemini 2.5 Pro',chirp_hd:'Chirp 3 HD UK'}[engine] || 'Revision audio');
   let batchSelected = new Set();
 
   function accountPosScope() {
@@ -231,7 +233,7 @@
     if (st.outsidePartBWords) addBadge(`Teaching: ${st.outsidePartBWords}w`);
     if (st.totalWords) addBadge(`Total ~${st.estTotalMin}m · ${st.blocks} blocks`);
     if (Number.isFinite(st.estCostUsd)) addBadge(`Est. TTS ~$${st.estCostUsd.toFixed(3)}`);
-    if (meta?.cachedBlocks && meta?.totalBlocks) addBadge(`Cache ${meta.cachedBlocks}/${meta.totalBlocks}`, 'video');
+    if (document.body.dataset.account==='owner' && meta?.cachedBlocks && meta?.totalBlocks) addBadge(`Cache ${meta.cachedBlocks}/${meta.totalBlocks}`, 'video');
 
     const lines = [
       ...(audit.errors || []).map(e => ({ text: 'ERROR: ' + e, cls: 'audit-err' })),
@@ -486,9 +488,9 @@
   function renderBadges() {
     const libCount = $('epLibCount');
     if (libCount) {
-      if (!loadedOnce) {
-        libCount.textContent = '…';
-        libCount.setAttribute('aria-label', 'Loading episode count');
+      if (!libraryReady) {
+        libCount.textContent = libraryFailed ? '—' : '…';
+        libCount.setAttribute('aria-label', libraryFailed ? 'Episode count unavailable' : 'Loading episode count');
       } else {
         libCount.textContent = String(episodes.length);
         libCount.removeAttribute('aria-label');
@@ -581,7 +583,7 @@
       const count = pl.items?.length || 0;
       btn.append(
         el('span', pl.title, 'ep-pl-tab-title'),
-        el('span', count ? `${count} · ${fmtBrowseDuration(pl.totalDurationMs)}` : '0', 'ep-pl-tab-meta')
+        el('span', !libraryReady ? (libraryFailed?'—':'…') : count ? `${count} · ${fmtBrowseDuration(pl.totalDurationMs)}` : '0', 'ep-pl-tab-meta')
       );
       btn.onclick = () => {
         selectedPlaylistId = pl.id;
@@ -605,7 +607,8 @@
     }
 
     itemsHost.replaceChildren();
-    if (!loadedOnce) {
+    if (!libraryReady) {
+      if(libraryFailed)return;
       for (let i = 0; i < 2; i++) itemsHost.append(el('div', '', 'ep-skeleton-row'));
       return;
     }
@@ -634,9 +637,18 @@
       if (item.guidanceNotice) info.append(el('span', item.guidanceNotice, 'meta'));
 
       const actions = el('div', '', 'ep-lib-actions');
-      const playBtn = el('button', saved ? 'Resume' : 'Play', 'primary');
+      const isThisPlaying = playingEpisode?.id === item.episodeId && !$('epPlayer')?.paused;
+      const playBtn = el('button', isThisPlaying ? 'Pause' : (saved ? 'Resume' : 'Play'), 'primary');
       playBtn.type = 'button';
-      playBtn.onclick = () => openPlayer(item.episodeId, { playlist: current, index: idx });
+      playBtn.onclick = () => {
+        if (playingEpisode?.id === item.episodeId && $('epPlayer')) {
+          if ($('epPlayer').error) openPlayer(item.episodeId,{playlist:current,index:idx});
+          else if ($('epPlayer').paused) $('epPlayer').play().catch(() => {});
+          else $('epPlayer').pause();
+        } else {
+          openPlayer(item.episodeId, { playlist: current, index: idx });
+        }
+      };
       actions.append(playBtn);
       if (item.sessionId) {
         const attemptBtn = el('button', 'View attempt', 'quiet');
@@ -697,7 +709,14 @@
         || String(ep.caseNumber || '').includes(q)
         || (ep.mode || '').toLowerCase().includes(q);
     });
-    if (!loadedOnce) {
+    if (!libraryReady) {
+      if (libraryFailed) {
+        summary.textContent='Audio library unavailable. Check your connection and try again.';
+        const retry=el('button','Try again','quiet');
+        retry.onclick=()=>{libraryFailed=false;renderLibraryList();refreshEpisodes();};
+        list.replaceChildren(retry);
+        return;
+      }
       if (summary) summary.textContent = 'Loading audio library…';
       list.replaceChildren();
       for (let i = 0; i < 3; i++) list.append(el('div', '', 'ep-skeleton-row'));
@@ -723,7 +742,7 @@
     }
     list.replaceChildren();
     if (!items.length) {
-      list.append(el('p', 'No saved audio episodes yet. Switch to Create audio to make your first episode.', 'meta'));
+      list.append(el('p', episodes.length?'No matching episodes. Change your search or filter.':'No saved audio episodes yet. Switch to Create audio to make your first episode.', 'meta'));
       return;
     }
     for (const ep of items) {
@@ -757,9 +776,18 @@
       const hasAudio = !!(ep.files?.m4b || ep.files?.mp3);
       if (hasAudio) {
         const saved = readSavedPos(ep.id);
-        const play = el('button', saved ? `Resume ${fmtDuration(saved.timeSec * 1000)}` : 'Play', 'primary');
+        const isThisPlaying = playingEpisode?.id === ep.id && !$('epPlayer')?.paused;
+        const play = el('button', isThisPlaying ? 'Pause' : (saved ? `Resume ${fmtDuration(saved.timeSec * 1000)}` : 'Play'), 'primary');
         play.type = 'button';
-        play.onclick = () => openPlayer(ep.id);
+        play.onclick = () => {
+          if (playingEpisode?.id === ep.id && $('epPlayer')) {
+            if ($('epPlayer').error) openPlayer(ep.id);
+            else if ($('epPlayer').paused) $('epPlayer').play().catch(() => {});
+            else $('epPlayer').pause();
+          } else {
+            openPlayer(ep.id);
+          }
+        };
         right.append(play);
       }
       if(ep.shared){
@@ -812,6 +840,7 @@
         right.append(rend);
       }
       const del = el('button', 'Delete', 'quiet ctrl-danger');
+      del.setAttribute('aria-label','Delete episode '+fmtEp.title);
       del.type = 'button';
       del.onclick = async () => {
         if (!(await (window.studioConfirm ? window.studioConfirm({ title: 'Delete episode?', message: `Delete episode “${ep.title}”? Original station files are never touched.`, confirmLabel: 'Delete episode', cancelLabel: 'Cancel', danger: true }) : Promise.resolve(confirm(`Delete episode "${ep.title}"? (Original station files are never touched.)`))))) return;
@@ -839,8 +868,14 @@
   async function openPlayer(id, opts = {}) {
     warn('');
     try {
+      const request=++playerRequest;
       const detail = await api('episodeGet', { id });
+      if(request!==playerRequest)return;
       const meta = detail.meta;
+      if(!meta?.files?.m4b&&!meta?.files?.mp3)throw Error('This recording is unavailable. Choose another episode or open the written feedback.');
+      const previous=$('epPlayer');
+      if(playingEpisode && previous && !previous.error && previous.readyState && !pendingResumeSec)
+        writeSavedPos(playingEpisode.id,previous.currentTime,previous.duration);
       playingEpisode = meta;
       if (opts?.playlist && Number.isInteger(opts.index)) {
         activePlaylist = opts.playlist;
@@ -855,11 +890,12 @@
       const audio = $('epPlayer');
       if (!card || !audio) return;
       card.hidden = false;
-      $('epPlayTitle').textContent = meta.title || 'Episode';
+      $('epPlayTitle').textContent = formatEpisodeTitleAndSub(meta).title;
       $('epGuidance').textContent=meta.guidanceNotice||'';
       $('epGuidance').hidden=!meta.guidanceNotice;
       const managed=document.body.dataset.account&&document.body.dataset.account!=='owner';
-      $('epPlayMeta').textContent = `${meta.modality || 'telephone'}${managed?'':' · '+(meta.engine || 'gemini_flash')} · ${fmtDuration(meta.durationMs)}${meta.cachedBlocks ? ` · Cache ${meta.cachedBlocks}/${meta.totalBlocks}` : ''}`;
+      $('epPlayMeta').textContent = [meta.caseNumber && 'Station '+meta.caseNumber,meta.modality,!managed && voiceLabel(meta.engine),fmtDuration(meta.durationMs)].filter(Boolean).join(' · ');
+      $('epPlaybackState').textContent = 'Loading audio…';
 
       const fmt = meta.files?.m4b ? 'm4b' : meta.files?.mp3 ? 'mp3' : null;
       if (!fmt) throw Error('No rendered audio file found for this episode.');
@@ -869,7 +905,7 @@
       const resumeText = $('epResumeText');
       if (resumeNote && resumeText) {
         if (pendingResumeSec >= 5) {
-          resumeText.textContent = `Resumed from ${fmtDuration(pendingResumeSec * 1000)}`;
+          resumeText.textContent = `Resume from ${fmtDuration(pendingResumeSec * 1000)}`;
           resumeNote.hidden = false;
         } else {
           resumeNote.hidden = true;
@@ -879,7 +915,11 @@
       audio.src = `/episode-audio/${encodeURIComponent(meta.id)}/${fmt}`;
       window.studioUI.mountContentReport('audio',meta.id);
       audio.load();
-      audio.play().catch(() => {});
+      if(!opts.route)audio.play().catch(()=>{if(request===playerRequest&&!audio.error)$('epPlaybackState').textContent='Press play to listen.';});
+      requestAnimationFrame(() => {
+        audio.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth' });
+        syncMiniPlayer();
+      });
 
       const dl = $('epPlayDownloads');
       dl.replaceChildren();
@@ -961,7 +1001,7 @@
     if (activeTitle && $('miniChapter')) $('miniChapter').textContent = activeTitle;
     if (activeTitle && playingEpisode) updateMediaSession(playingEpisode, activeTitle);
     const now = Date.now();
-    if (now - lastSavedPosAt >= 3000) {
+    if (audio.readyState && !pendingResumeSec && !audio.error && now - lastSavedPosAt >= 3000) {
       lastSavedPosAt = now;
       writeSavedPos(playingEpisode.id, audio.currentTime, audio.duration);
     }
@@ -1009,14 +1049,27 @@
       }, 90);
     }
   });
-  window.addEventListener('resize', syncMiniTypingState);
+  window.addEventListener('resize', () => { syncMiniTypingState(); syncMiniPlayer(); });
+  window.addEventListener('scroll', () => { if (playingEpisode && !$('episodes')?.hidden) syncMiniPlayer(); }, { passive: true });
 
   function syncMiniPlayer() {
     const bar = $('miniPlayer'), audio = $('epPlayer');
     if (!bar || !audio) return;
-    const onEpLib = !$('episodes')?.hidden && !$('epPaneLibrary')?.hidden && !$('epPlayerCard')?.hidden;
+    const card = $('epPlayerCard');
+    const onEpLib = !$('episodes')?.hidden && !$('epPaneLibrary')?.hidden && !card?.hidden;
+    let mainPlayerInView = false;
+    if (onEpLib && card) {
+      const r = audio.getBoundingClientRect(), box=card.getBoundingClientRect();
+      const nav=document.querySelector('aside')?.getBoundingClientRect();
+      const top=nav?.top===0 ? nav.bottom : 0;
+      const bottom=nav?.top>0 ? nav.top : innerHeight;
+      mainPlayerInView = r.height>0 && Math.min(r.bottom,box.bottom,bottom)-Math.max(r.top,box.top,top)>=Math.min(36,r.height);
+    }
     const hasSrc = !!playingEpisode && !!audio.getAttribute('src');
-    bar.hidden = !hasSrc || onEpLib;
+    const restore=bar.contains(document.activeElement);
+    bar.hidden = !hasSrc || mainPlayerInView || !!audio.error;
+    audio.tabIndex=bar.hidden?0:-1;
+    if(restore && mainPlayerInView)audio.focus({preventScroll:true});
     document.body.classList.toggle('has-mini-player', !bar.hidden);
     bar.classList.toggle('is-paused', !!audio.paused);
     syncMiniTypingState();
@@ -1025,12 +1078,26 @@
       (!$('welcome').hidden || $('station').dataset.stage !== 'ended'));
     if ($('miniTitle')) $('miniTitle').textContent = blind ? 'Revision audio' : playingEpisode.title || 'Audio Episode';
     if ($('miniChapter')) $('miniChapter').textContent = blind ? '' : $('epActiveChapter')?.textContent || 'Full Episode';
+    if ($('miniPlayPause')) $('miniPlayPause').setAttribute('aria-label',audio.paused?'Play episode':'Pause episode');
     if ($('miniPlayPause')) $('miniPlayPause').textContent = audio.paused ? '▶' : '⏸';
     if ($('miniSpeed')) $('miniSpeed').textContent = `${audio.playbackRate || 1}×`;
   }
 
   if ($('epPlayer')) {
-    $('epPlayer').addEventListener('loadedmetadata', () => {
+    const media=$('epPlayer');
+    $('epPlayerCard').addEventListener('scroll',syncMiniPlayer,{passive:true});
+    document.addEventListener('visibilitychange',syncMiniPlayer);
+    window.addEventListener('pageshow',syncMiniPlayer);
+    for(const event of ['waiting','canplay','playing','error','ended','pause']){
+      media.addEventListener(event,()=>{
+        if(!media.getAttribute('src'))return;
+        if(event==='error' && !$('episodes').hidden)warn('Recording unavailable. Check your connection and select the episode again.');
+        $('epPlaybackState').textContent=media.error?'Recording unavailable. Check your connection and reopen the episode.':
+          event==='waiting'?'Buffering…':media.ended?'Finished':media.paused?'Paused':'Playing';
+        syncMiniPlayer();
+      });
+    }
+    media.addEventListener('loadedmetadata', () => {
       const a = $('epPlayer');
       if (!a || !pendingResumeSec || !playingEpisode) return;
       const target = pendingResumeSec;
@@ -1039,14 +1106,18 @@
         try { a.currentTime = target; } catch {}
       }
     });
-    $('epPlayer').addEventListener('play', syncMiniPlayer);
+    $('epPlayer').addEventListener('play', () => {
+      syncMiniPlayer();
+      if (!$('episodes')?.hidden) renderLibraryList();
+    });
     $('epPlayer').addEventListener('pause', () => {
       const a = $('epPlayer');
-      if (a && playingEpisode?.id) {
+      if (a && playingEpisode?.id && a.readyState && !pendingResumeSec && !a.error) {
         writeSavedPos(playingEpisode.id, a.currentTime, a.duration);
         renderPlaylists();
       }
       syncMiniPlayer();
+      if (!$('episodes')?.hidden) renderLibraryList();
     });
     $('epPlayer').addEventListener('ended', () => {
       if (playingEpisode?.id) {
@@ -1088,9 +1159,11 @@
   if ($('miniExpand')) $('miniExpand').onclick = () => {
     window.studioUI?.showTab?.('episodes');
     showSubTab('library');
+    $('epPlayer').scrollIntoView({block:'center'});
     syncMiniPlayer();
   };
   if ($('miniClose')) $('miniClose').onclick = () => {
+    playerRequest++; $('epPlayerCard').hidden=true;
     const a = $('epPlayer'); if (a) { a.pause(); a.removeAttribute('src'); }
     playingEpisode = null;
     syncMiniPlayer();
@@ -1163,7 +1236,7 @@
       for (const job of items.slice().reverse()) {
         const row = el('div', '', 'ep-queue-row');
         const head = el('div', '', 'row');
-        const title = el('strong', `${job.title} (${job.action === 'script_only' ? 'Script' : document.body.dataset.account&&document.body.dataset.account!=='owner'?'Audio':job.engine})`);
+        const title = el('strong', `${job.title} (${job.action === 'script_only' ? 'Script' : document.body.dataset.account&&document.body.dataset.account!=='owner'?'Audio':voiceLabel(job.engine)})`);
         const pill = el('span', job.status.toUpperCase(), 'pill ' + (job.status === 'done' ? 'done' : job.status === 'error' ? 'safety' : job.status === 'running' ? 'video' : ''));
         head.append(title, pill);
         const bar = el('div', '', 'ep-progress');
@@ -1181,6 +1254,7 @@
   async function refreshEpisodes() {
     try {
       const data = await api('episodeList');
+      libraryReady = true; libraryFailed = false;
       episodes = data.episodes || [];
       playlists = data.playlists || [];
       queue = data.queue || queue;
@@ -1188,7 +1262,10 @@
       populateStationSelect();
       if (epSubTab === 'library') renderLibraryList();
       if (epSubTab === 'batch') { renderBatchPicker(); renderQueue(); }
-    } catch (e) { warn(e.message); }
+    } catch (e) {
+      if(!libraryReady){libraryFailed=true;renderBadges();renderLibraryList();}
+      else warn(e.message);
+    }
   }
 
   // Event wiring
@@ -1459,7 +1536,7 @@
     queueForAttempt,
     syncMiniPlayer,
     onOpen() {
-      if (!loadedOnce) { loadedOnce = true; populateAttemptSelect(); refreshEpisodes(); }
+      if (!loadedOnce) { loadedOnce = true; populateAttemptSelect(); renderBadges(); renderLibraryList(); refreshEpisodes(); }
       else { populateStationSelect(); populateAttemptSelect(); renderBadges(); }
     },
     onStateChange() {
@@ -1513,7 +1590,8 @@
     async openRoute(sub, episodeId = null) {
       if (!loadedOnce) { loadedOnce = true; await refreshEpisodes(); }
       if (sub === 'play' && episodeId) {
-        await openPlayer(episodeId);
+        if(playingEpisode?.id===episodeId){showSubTab('library',true);return;}
+        await openPlayer(episodeId,{route:true});
       } else if (sub === 'workbench' || sub === 'batch') {
         showSubTab(sub, true);
       } else {

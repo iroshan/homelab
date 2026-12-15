@@ -65,8 +65,6 @@ function renderProgress(){
   const hero=element('section','coach-overview');
   const notes=element('div','coach-copy'),picks=element('div','coach-set');
   notes.append(element('span','case-kicker','Weekly coach'),node('h2',coach.ids.length<coach.minimum?'Build your practice baseline':'Your focus this week'));
-  if(week.length)notes.append(evidence(week.length+(week.length===1?' consultation':' consultations')+' in the last 7 days',week));
-  else notes.append(node('p','No consultations in the last 7 days.'));
   const safety=plan.repeats.filter(c=>byId.get(c.assessmentId)?.safety);
   const outsideSafetyIds=data.crossSession?.safetyScope?.outsidePlanIds||[];
   const count=r=>r.passed.length+' of '+r.ids.length;
@@ -89,6 +87,9 @@ function renderProgress(){
     }else notes.append(node('p','All three domains passed throughout this sample. Try a different clinical group.'));
   }
   if(coach.ids.length)notes.append(evidence('Coaching sample · '+coach.ids.length+' comparable attempts',coach.ids),node('small',range(coach.ids)));
+  notes.append(node('h3','Practice volume'));
+  if(week.length)notes.append(evidence(week.length+(week.length===1?' consultation':' consultations')+' in the last 7 days',week));
+  else notes.append(node('p','No consultations in the last 7 days.'));
   picks.append(node('h3','Your practice set'));
   const selected=new Set(),groups=new Set();
   function add(c,reason){
@@ -119,11 +120,11 @@ function renderProgress(){
   for(const c of fresh)add(c,'Continue your training plan');
   if(!picks.querySelector('button'))picks.append(learningButton('View practice options',openPlanHome));
   picks.append(node('small','Opens a briefing. Your plan stays unchanged.'));
-  hero.append(notes,picks);host.append(hero);
+  hero.append(notes,picks);
   const perfGrid=element('div','progress-grid');host.append(perfGrid);
   const domain=card('Domain performance');
   const trend=card('Recent attempts');
-  perfGrid.append(domain,trend);
+  perfGrid.append(domain,trend);host.append(hero);
   const allMarked=Array.isArray(data.allMarked)?data.allMarked:[];
   const domainBody=element('div',''),trendBody=element('div','');
   if(allMarked.length>8){
@@ -161,7 +162,7 @@ function renderProgress(){
         if(h)d.append(review(id,label(h)+' · '+date(id,true)+' · '+h.bands[r.key].replaceAll('_',' ')));
       }
     }));
-    const bar=node('progress','');bar.max=r.ids.length;bar.value=r.passed.length;
+    const bar=node('progress','');bar.setAttribute('aria-label',title);bar.max=r.ids.length;bar.value=r.passed.length;
     bar.setAttribute('aria-label',title);row.append(bar);domainBody.append(row);
   }
   if(data.longitudinal){
@@ -186,6 +187,10 @@ function renderProgress(){
     for(const name of ['Attempt','Date','Passed / graded'])header.append(node('th',name));
     table.append(header);
     const chartIds=viewIds.slice(-16);
+    const graded=chartIds.reduce((total,id)=>total+viewRates.filter(r=>r.ids.includes(id)).length,0);
+    const passes=chartIds.reduce((total,id)=>total+viewRates.filter(r=>r.passed.includes(id)).length,0);
+    trendBody.append(meta('Showing '+chartIds.length+' of '+viewIds.length+' attempts · '+range(chartIds)+'. '+(graded?passes+' of '+graded+' graded domains passed.':'No graded domains in this selection.')));
+    table.createCaption().textContent='Domain results for all '+viewIds.length+' selected attempts';
     for(const [i,id] of chartIds.entries()){
       const n=viewRates.filter(r=>r.ids.includes(id)).length;
       const passed=viewRates.filter(r=>r.passed.includes(id)).length;

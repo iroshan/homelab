@@ -598,7 +598,7 @@ function syncReviewContent(){
   if(s?.stage!=='ended')return;
   const visible=tab==='practice'&&!$('station').hidden;
   if(!visible){
-    for(const id of ['finishedTitle','finishedDrillHost','report','fullcasebody','tutorLog'])$(id).replaceChildren();
+    for(const id of ['finishedTitle','finishedPatient','finishedDrillHost','report','fullcasebody','tutorLog'])$(id).replaceChildren();
   }else if(!$('finishedTitle').textContent){
     $('finishedTitle').textContent=s.topic||'Station review';
     renderReport(s);renderFullCase(s);renderTutor(s);setWorkspaceTab(activeWorkspaceTab);
@@ -619,7 +619,7 @@ function showTab(name,opts={}){
     if($('stationModes').open)$('stationModes').close();
   }
   if(tab==='history'&&name!=='history'){
-    historyPosition={y:window.scrollY};
+    historyPosition={y:window.scrollY,attempt:reviewReturnContext?.fromTab==='history'?state.current?.id:null};
   }
   if(name!=='setup'){stopTest();sampleVersion++;stopPreview();}
   if(name!=='practice'){stopTutorVoice();document.body.classList.remove('focus-mode');if($('focusModeBtn')){$('focusModeBtn').setAttribute('aria-pressed','false');$('focusModeBtn').textContent='Focus';}}
@@ -655,7 +655,14 @@ function showTab(name,opts={}){
     $('histSearch').value=historyQuery;
     const hPos=historyPosition;
     renderHistory();
-    if(hPos)requestAnimationFrame(()=>{if(tab==='history')window.scrollTo(0,hPos.y);});
+    if(hPos)requestAnimationFrame(()=>{
+      if(tab!=='history')return;
+      if(hPos.attempt){
+        const button=[...$('past').querySelectorAll('.hist-debrief-btn')].find(b=>b.dataset.attempt===hPos.attempt);
+        (button||$('histSearch')).focus({preventScroll:true});
+      }
+      window.scrollTo(0,hPos.y);
+    });
     historyPosition=null;
   }
   syncActiveRoom();
@@ -964,9 +971,11 @@ function practicePlan(data,exclude){
   const pending=new Set(data.history.filter(feedbackPending).map(h=>h.file));
   const next=safety[0]||training.find(c=>eligible(c)&&(c.needsRepeat||(!c.plan.assessed&&!pending.has(c.file))))||
     repeats.find(eligible);
-  const resume=!exclude&&data.current?.stage==='brief';
-  const pick=resume?(unique.get(data.current.file)||data.current):next;
-  return {training,repeats,pick,resume,pending,previous:pick?.needsRepeat?attempts.get(pick.file):null,
+  const pausedBrief=!exclude&&data.current?.stage!=='brief'?data.pausedBrief:null;
+  const resume=!exclude&&(data.current?.stage==='brief'||!!pausedBrief);
+  const resumeFile=data.current?.stage==='brief'?data.current.file:pausedBrief?.file;
+  const pick=resume?(unique.get(resumeFile)||data.current||pausedBrief):next;
+  return {training,repeats,pick,resume,pausedBrief,pending,previous:pick?.needsRepeat?attempts.get(pick.file):null,
     mocks:[...unique.values()].filter(c=>c.plan?.mock)};
 }
 function best100Next(){
@@ -1086,6 +1095,8 @@ function syncBriefVisibility(s){
     if(veil)veil.hidden=false;
     if($('patientMeta'))$('patientMeta').textContent='Hidden until reading starts';
     if($('startTitle'))$('startTitle').textContent='Candidate brief ready';
+    if($('liveCallerName'))$('liveCallerName').textContent='Live consultation';
+    if($('liveAvatar')){$('liveAvatar').textContent='PT';$('liveAvatar').dataset.tone='0';}
     if($('startAvatar')){$('startAvatar').textContent='PT';$('startAvatar').dataset.tone='0';}
     if($('mobilePhotosTab'))$('mobilePhotosTab').hidden=true;
     if($('begin')){$('begin').textContent='Skip reading & begin call';$('begin').classList.add('quiet');$('begin').classList.remove('primary');}
@@ -1553,7 +1564,7 @@ function renderSitting(){
     if(action==='start'&&!await studioConfirm({title:'Start timed mock?',message:'Start a new 12-station mock? Reading starts now. Your earlier attempts stay in History.',confirmLabel:'Start mock',cancelLabel:'Cancel'}))return;
     if(s?.stage==='brief'&&(!run||s.sittingId!==run.id)&&!await studioConfirm({title:'Replace open briefing?',message:'Replace your open practice briefing with a mock station?',confirmLabel:'Replace briefing',cancelLabel:'Keep briefing'}))return;
     const next=await call('mockNext',{action,id:run?.id,slot:run?.next,replace:s?.stage==='brief'?s.id:null});
-    render(next);showTab('practice');setMobileLiveTab('call');$('begin').focus();call('warm').catch(e=>warn(e.message));
+    render(next);showTab('practice');setMobileLiveTab('call');focusBrief();call('warm').catch(e=>warn(e.message));
   };
   home.append(node('strong','Timed mock'+(run?' · '+run.done+'/12 complete':'')),
     node('p','3 minutes to read, then press Begin for 12 minutes. Take a 10-minute break after station 6. Advance when ready. Feedback is optional.'));
@@ -1603,6 +1614,7 @@ function renderSitting(){
 }
 
 let openingBrief=false;
+const focusBrief=()=> (isReadingLocked(state.current)&&!$('preptimer').hidden?$('preptimer'):$('begin')).focus();
 async function openBrief(c,guided=false){
   if(openingBrief)return;
   openingBrief=true;
@@ -1638,8 +1650,8 @@ function renderSprintHome(plan){
     safety||pick.needsRepeat?`Repeat ${heroStationName}`:
     !state.history.length?`Start ${heroStationName}`:pick.done?`Practise ${heroStationName}`:`Continue with ${heroStationName}`;
   const reason=resume?'Return to the open station without starting a new attempt.':
-    !pick?(mock?'Review the mock format and timings before you start.':'No further training station is due. Browse the bank or review an earlier attempt.'):
-    safety?'Your last assessment flagged a safety concern. Try again before reviewing the evidence.':
+    !pick?(mock?'Review the mock format and timings before you start.':'Browse the training library to choose a station at your own pace.'):
+    safety?'Your last assessment flagged a safety concern. Try the station again before reviewing the feedback.':
     pick.needsRepeat?'This station is due for another attempt. Try it before checking the feedback.':
     pick.done?'You have attempted this station but it still needs an assessment.':
     'The next station in your plan. Read the candidate notes, then begin when you’re ready.';
@@ -1650,7 +1662,17 @@ function renderSprintHome(plan){
   const btn=$('startNextPlanBtn');
   btn.textContent=resume?'Resume briefing':pick?'Open briefing':mock?'View timed mock':'Browse cases';
   btn.onclick=async()=>{
-    if(resume){showTab('practice');setMobileLiveTab('call');$('begin').focus();return;}
+    if(resume){
+      if(state.current?.stage==='brief'){showTab('practice');setMobileLiveTab('call');focusBrief();return;}
+      if(state.pausedBrief){
+        btn.disabled=true;
+        try{
+          const next=await call('resumeBrief',{id:state.pausedBrief.id});
+          render(next);showTab('practice');setMobileLiveTab('call');focusBrief();
+        }catch(e){warn(e.message);}finally{btn.disabled=false;}
+        return;
+      }
+    }
     if(!pick){
       if(mock){$('mockHome').scrollIntoView({block:'center'});$('mockHome').querySelector('button')?.focus();}
       else $('welcomeCmdBtn').click();
@@ -1943,7 +1965,8 @@ function renderLibraryChunk(reset=true){
     top.className='case-card-top';
     const maskedMock=!!(c.plan?.mock&&!c.done);
     const tp=topicAndPatient(c);
-    const titleText=stationLabel(c)+(showTopics&&!c.plan?.mock?' · '+tp.topic:'');
+    const visibleTopic=showTopics&&!c.plan?.mock&&tp.topic;
+    const titleText=visibleTopic||stationLabel(c);
     const titleEl=node('span',titleText);
     titleEl.className='case-card-title';
     if(c.plan?.rank&&!c.plan?.mock)titleEl.title=`Training library priority rank #${c.plan.rank}`;
@@ -1956,6 +1979,7 @@ function renderLibraryChunk(reset=true){
     mainBtn.append(top);
     const metaBits=[];
     if(showTopics&&!c.plan?.mock&&tp.patient)metaBits.push(tp.patient);
+    if(visibleTopic)metaBits.push(stationLabel(c));
     metaBits.push(c.modality==='video'?'Video':'Tel');
     if(c.hasImages)metaBits.push('Photo');
     if(showTopics&&c.plan&&!c.plan.mock&&(isPlanView||libPlanChip==='repeat')&&c.plan.drill)metaBits.push(c.plan.drill);
@@ -2408,7 +2432,7 @@ function renderHistory(){
   const q=historyQuery.trim().toLowerCase();
   const safetyOnly=!!$('safetyonly')?.checked;
   const activeFilterCount=(histFilter!=='all'?1:0)+(q?1:0)+(safetyOnly?1:0);
-  if($('histFilterToggle'))$('histFilterToggle').textContent=histFilter!=='all'?'Filters (1)':'Filters';
+  if($('histFilterToggle'))$('histFilterToggle').textContent=activeFilterCount?'Filters ('+activeFilterCount+')':'Filters';
   if($('histResetBtn'))$('histResetBtn').hidden=activeFilterCount===0;
 
   const byFile=new Map();
@@ -2560,6 +2584,7 @@ function renderHistory(){
       const debriefLabel=h.hasDebrief?'View feedback':feedbackPending(h)?'Generate feedback':'Open attempt';
       const debriefBtn=document.createElement('button');
       debriefBtn.type='button';
+      debriefBtn.dataset.attempt=h.id;
       debriefBtn.className='quiet hist-debrief-btn';
       debriefBtn.textContent=debriefLabel;
       debriefBtn.setAttribute('aria-label',`${debriefLabel} for Station ${numStr}${tp.topic?' — '+tp.topic:''}`);
@@ -2863,8 +2888,9 @@ function showTurn(s,n,anchor){
   row.append(back);
   $('turnReturn').replaceChildren(learningButton('← Back to feedback summary · turn '+n,()=>backToFinding(turnLink)));
   $('turnReturn').hidden=false;
-  if(prevRow)prevRow.scrollIntoView({block:'nearest'});
   focusReview(row);
+  if(prevRow && row.getBoundingClientRect().bottom-prevRow.getBoundingClientRect().top<innerHeight-210)
+    prevRow.scrollIntoView({block:'nearest'});
 }
 function startRetry(s,n,index,anchor){
   if(state.current?.id!==s.id||s.stage!=='ended'||!validTurn(s,n,'doctor')||$('wtabTutor').disabled)return;
@@ -2951,6 +2977,7 @@ function reviewNotice(panel,s){
 }
 function reviewSummary(panel,s,r){
   const focus=node('section','');focus.className='moment-box';focus.id='reviewFocus';
+  const next=node('section','');next.className='next-skill';next.id='practiceTarget';
   if(r.strength)focus.append(node('h4','What worked'),node('p',r.strength));
   const gaps=r.findings.filter(f=>['absent','partial'].includes(f.status));
   gaps.sort((a,b)=>Number(b.id===r.safetyId)-Number(a.id===r.safetyId));
@@ -2968,15 +2995,17 @@ function reviewSummary(panel,s,r){
   }
   const target=gaps.find(f=>validTurn(s,f.doctorTurn,'doctor'));
   const n=target?.doctorTurn||r.rewrites?.find(w=>validTurn(s,w.turn,'doctor'))?.turn;
-  if(r.drill)focus.append(node('h4','Next practice drill'),node('p',r.drill));
+  const skill=r.drill||target?.text||gaps[0]?.text;
+  if(skill)next.append(node('h3','Next practice target'),node('p',skill));
   const actionBar=node('div','');actionBar.className='actions';
   if(n){
-    const evBtn=learningButton(`Inspect missed moment (turn ${n})`,()=>showTurn(s,n,focus.id));
+    const evBtn=learningButton('Review the missed moment',()=>showTurn(s,n,next.id));
     evBtn.className='primary';
     actionBar.append(evBtn);
     actionBar.append(retryButton(s,n,target?r.findings.indexOf(target):null,focus.id));
   }
-  if(actionBar.childElementCount)focus.append(actionBar);
+  if(actionBar.childElementCount)next.append(actionBar);
+  if(next.childElementCount)$('finishedDrillHost').append(next);
   const prevAttempt=(state?.history||[]).find(h=>h.file===s.file&&h.id!==s.id&&(h.created||0)<=(s.created||Infinity));
   if(prevAttempt){
     const cmp=node('div','');cmp.className='repeat-compare-box';
@@ -3003,6 +3032,8 @@ function reviewSummary(panel,s,r){
     focus.append(cmp);
   }
   if(focus.childElementCount)panel.append(focus);
+  else if(next.childElementCount)next.id='reviewFocus';
+  else panel.prepend(Object.assign(node('h3','Feedback summary'),{id:'reviewFocus'}));
 }
 function renderReport(s){
   const panel=$('report'),r=s.report?{...s.report,findings:Array.isArray(s.report.findings)?s.report.findings:[]}:null,drillHost=$('finishedDrillHost');
@@ -3012,8 +3043,10 @@ function renderReport(s){
   $('copytranscript').disabled=!s.turns.length;
   $('copyreview').disabled=!s.turns.length;
   if(s.stage!=='ended')return;
+  const outcome=node('div',r?'AI practice feedback':s.turns.some(t=>t.role==='doctor')?'AI practice feedback · Not assessed yet':'AI practice feedback · No doctor turns');outcome.className='review-outcome';
+  drillHost.append(outcome);
   if(state.reportJob?.sessionId===s.id&&state.reportJob.status==='error')
-    panel.append(node('p','Feedback generation failed. Your saved consultation is still available. Retry when ready.'));
+    drillHost.append(Object.assign(node('p','Feedback generation failed. You can still review the transcript and retry when ready.'),{className:'safety-banner'}));
   if(!r){
     if(!s.turns.some(t=>t.role==='doctor')){
       const msg=node('p','No spoken or typed doctor turns were saved for this station, so feedback cannot be generated.');
@@ -3038,7 +3071,7 @@ function renderReport(s){
   addJump('Relating','domain-d3');
   panel.append(jumpBar);
   if(r.version!==2&&r.version!==3&&r.version!==4){
-    if(r.safetyCap){const alert=node('section',r.safetyCap);alert.className='safety-banner';panel.append(alert);}
+    if(r.safetyCap||r.safetyId!=null){const alert=node('section',r.safetyCap||'Safety concern flagged in this report.');alert.className='safety-banner';drillHost.append(alert);}
     for(const [k,title] of Object.entries({gathering:'Data gathering',management:'Clinical management',relating:'Relating to others',quote:'Your words',strength:'What worked',opportunity:'Missed opportunity',drill:'Practise on replay'}))
       if(r[k])panel.append(node('h4',title),node('p',r[k]));
     return;
@@ -3046,6 +3079,7 @@ function renderReport(s){
   const bandLabels={clear_pass:'Clear Pass (CP)',pass:'Pass (P)',borderline_pass:'Pass (P)',borderline_fail:'Fail (F)',fail:'Fail (F)',clear_fail:'Clear Fail (CF)'};
   const globalLabels={pass:'Pass',bare_pass:'Bare Pass',bare_fail:'Bare Fail',fail:'Fail'};
   const topTarget=drillHost||panel;
+  if(!r.globalJudgement&&!r.overallBand)outcome.append(node('strong','Not assessed this time'));
   if(r.correction){
     const correction=node('section','');correction.className='review-drill';
     const link=node('a','NICE NG136 · Assessing target organ damage');
@@ -3056,7 +3090,7 @@ function renderReport(s){
   const priority=r.safetyId!=null&&r.findings.find(f=>f.id===r.safetyId);
   if(r.safetyCap||priority||r.safetyId!=null){
     const box=node('section','');box.className='safety-banner';
-    box.append(node('h3','Critical Safety Priority'),node('p',r.safetyCap||priority?.note||priority?.text||'Safety flagged in the saved report. Review the case before repeating.'));
+    box.append(node('h3','Safety concern'),node('p',r.safetyCap||priority?.note||priority?.text||'Safety flagged in the saved report. Review the case before repeating.'));
     topTarget.append(box);
   }
   if(r.bands||r.globalJudgement||r.overallBand){
@@ -3067,7 +3101,7 @@ function renderReport(s){
       const gCls=gKey==='pass'?'clear_pass':gKey==='bare_pass'?'borderline_pass':gKey==='bare_fail'?'borderline_fail':gKey==='fail'?'clear_fail':(r.overallBand||'');
       ob.className='band '+gCls;
       ob.append(node('span',r.globalJudgement?'Global Judgement':'Overall estimate'),node('strong',r.globalJudgement?(globalLabels[gKey]||gKey):(bandLabels[r.overallBand]||r.overallBand)));
-      grid.append(ob);
+      outcome.append(ob);
     }
     for(const [key,title] of [['d1','Data Gathering'],['d2','Clinical Management (Weighted)'],['d3','Relating to Others']]){
       const b=node('div','');
@@ -3081,7 +3115,7 @@ function renderReport(s){
   }
   if(r.globalJudgement&&r.overallBand&&r.globalJudgement.includes('fail')!==r.overallBand.includes('fail')){
     const mismatch=node('p','Saved results disagree. The overall estimate was '+(bandLabels[r.overallBand]||r.overallBand)+'. Review the evidence alongside the global judgement.');
-    mismatch.className='safety-banner';panel.append(mismatch);
+    mismatch.className='safety-banner';topTarget.append(mismatch);
   }
   reviewSummary(panel,s,r);
   const relatingSource=r.findings.find(f=>f.domain===3&&f.source)?.source;
@@ -3260,7 +3294,7 @@ function render(next){
     const modeLabel=s.modality==='video'?'Video':'Telephone';
     $('stationlabel').textContent=stationLabel(state.allCatalog.find(c=>c.file===s.file)||s)+' · '+modeLabel;
 
-    const pt=parsePatientInfo(s.brief);
+    const pt=s.stage==='brief'?{initials:'PT'}:parsePatientInfo(s.brief);
     if($('patientMeta'))$('patientMeta').textContent=pt.name?(pt.age?`${pt.name}, ${pt.age}`:pt.name):'';
     const tone=String((pt.initials||'PT').split('').reduce((a,ch)=>a+ch.charCodeAt(0),0)%4);
     if($('startAvatar')){$('startAvatar').textContent=pt.initials;$('startAvatar').dataset.tone=tone;}
@@ -3391,7 +3425,8 @@ function render(next){
       if($('next'))$('next').hidden=!filterNext||(bestNext&&filterNext.file===bestNext.file);
     }
     const endedTp=ended?topicAndPatient(s):null;
-    $('topic').textContent=ended?[endedTp?.patient,s.modality==='video'?'Video consultation':'Telephone consultation',new Date(s.created||Date.now()).toLocaleDateString('en-GB'),`${s.turns.length} turns`].filter(Boolean).join(' · '):'';
+    $('finishedPatient').textContent=endedTp?.patient||'';
+    $('topic').textContent=ended?[s.modality==='video'?'Video consultation':'Telephone consultation',new Date(s.created||Date.now()).toLocaleDateString('en-GB'),`${s.turns.length} turns`].filter(Boolean).join(' · '):'';
     if($('attemptTechMeta')){
       $('attemptTechMeta').hidden=!ended||!techBits.length;
       $('attemptTechMeta').textContent=techBits.join(' · ');

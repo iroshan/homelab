@@ -108,7 +108,7 @@
 
         <div class="plan-grid">
           <section id="sprintHero" class="next-case">
-            <span class="case-kicker" id="sprintWeekEyebrow">Training library</span>
+            <span class="case-kicker"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m16 8-2.5 5.5L8 16l2.5-5.5Z"/></svg><span id="sprintWeekEyebrow">Training library</span></span>
             <h2 id="sprintNextTitle">Your next station</h2>
             <p id="sprintNextFocus"></p>
             <span id="timeGuide"></span>
@@ -178,7 +178,7 @@
           <div class="command-top">
             <div class="command-identity">
               <span id="stagePill" class="stage-pill ready">READY</span>
-              <b id="stationlabel"></b>
+              <h1 id="stationlabel"></h1>
               <span id="patientMeta" class="patient-meta"></span>
               <span id="enginePill" class="engine-pill" hidden></span>
             </div>
@@ -272,6 +272,7 @@
               <label id="guideOption" hidden><input type="checkbox" id="guided"> Guided practice with optional tools</label>
               <label id="paceOption" hidden><input type="checkbox" id="paceEnabled" checked> Show elapsed and remaining time bars</label>
               <label id="radarOption" hidden><input type="checkbox" id="radarEnabled"> Live Structure Radar &amp; 6-min hinge (Learning mode)</label>
+              <p class="meta" id="callCostNote">Starting the call requests microphone access and may use AI credits.</p>
               <div class="actions start-primary-actions">
                 <button type="button" id="preptimer" class="primary btn-lg">Start reading · 3 min</button>
                 <button id="begin" class="quiet btn-lg">Skip reading &amp; begin call</button>
@@ -409,17 +410,18 @@
             <!-- Finished Case Header (dedicated view on ended stations) -->
             <div id="finishedHeader" class="card debrief-hero" hidden>
               <div class="eyebrow" id="finishedMeta">Finished station</div>
-              <h2 id="finishedTitle">Station review</h2>
+              <h1 id="finishedTitle">Station review</h1>
+              <span id="finishedPatient"></span>
               <p id="topic" class="meta"></p>
+              <div id="finishedDrillHost"></div>
               <div class="actions debrief-generation" aria-label="Feedback and audio">
                 <button type="button" id="feedbackAndAudio" class="primary" hidden>Generate feedback and revision audio</button>
                 <button type="button" id="debriefEpisode" hidden>Generate audio</button>
                 <button type="button" id="mark">Generate feedback</button>
-                <button type="button" id="nextPlan" class="primary" hidden>Next in plan</button>
+                <button type="button" id="nextPlan" class="quiet" hidden>Next in plan</button>
               </div>
               <p id="attemptAudioStatus" class="meta" role="status" hidden></p>
               <p id="audioCorrection" class="meta" hidden></p>
-              <div id="finishedDrillHost"></div>
               <div class="actions debrief-secondary-actions">
                 <button type="button" id="next" class="quiet">Next in Cases list</button>
                 <button type="button" id="sayItBetterBtn" class="quiet" hidden>45-sec Say It Better</button>
@@ -687,7 +689,7 @@
         <div class="cases-toolbar-top">
           <div class="m3-search-pill">
             <svg class="search-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            <input id="libsearch" aria-label="Search by station, modality or #rank" autocomplete="off" placeholder="Search cases by number, format or #rank…">
+            <input id="libsearch" aria-label="Search by station, modality or #rank" autocomplete="off" placeholder="Station, format or #rank">
             <button type="button" id="libAiFindBtn" class="ai-find-btn" title="Describe the kind of station you want in plain English">AI match</button>
             <button type="button" id="libSearchClear" class="m3-search-clear" hidden aria-label="Clear search">×</button>
           </div>
@@ -952,7 +954,8 @@
             <span id="epResumeText" class="meta"></span>
             <button type="button" id="epResumeRestart" class="quiet">Start from 0:00</button>
           </div>
-          <audio id="epPlayer" controls preload="metadata" style="width:100%;margin-top:12px"></audio>
+          <span class="meta" id="epPlaybackState" role="status"></span>
+          <audio id="epPlayer" aria-label="Revision audio" controls preload="metadata" style="width:100%;margin-top:12px"></audio>
           <div id="audioReport"></div>
           <div id="epPlayDownloads" class="actions" style="margin-top:10px"></div>
           <div id="epChapterList" class="ep-chapters"></div>
@@ -961,7 +964,7 @@
 
         <div class="card ep-list-card">
           <div class="row filter-row">
-            <input id="epLibSearch" autocomplete="off" placeholder="Search episodes by title, station number, or domain…">
+            <input id="epLibSearch" aria-label="Search episodes by title or station" autocomplete="off" placeholder="Search by title or station…">
             <select id="epLibFilter" aria-label="Filter episodes">
               <option value="all">All episodes</option>
               <option value="upgrade">Personal Upgrades only</option>

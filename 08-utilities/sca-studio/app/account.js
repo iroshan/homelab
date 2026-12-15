@@ -106,7 +106,10 @@ function entryPage(mode,mail){
     },'primary'));
     return;
   }
-  if(mode==='signin')box.append(el('p','New to Studio? Open the invitation from your administrator to join.','meta'));
+  if(mode==='signin')box.append(
+    el('p','Practise SCA consultations, review your feedback and revisit difficult moments.','entry-intro'),
+    el('p','Joining for the first time? Use the invitation from your administrator.','meta')
+  );
   if(mode==='forgot'&&!mail){
     box.append(el('p','Email recovery is awaiting setup. Contact the administrator for help.','meta'));
   }else{
