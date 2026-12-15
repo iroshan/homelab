@@ -466,9 +466,34 @@
     if ($('epNotesArea')) $('epNotesArea').hidden = mode !== 'notes';
   }
 
+  function formatEpisodeTitleAndSub(ep) {
+    const rawTitle = String(ep?.title || ep?.id || 'Episode').trim();
+    const appState = window.studioUI?.getState?.();
+    const matchCase = ep?.caseFile
+      ? appState?.allCatalog?.find(c => c.file === ep.caseFile)
+      : (ep?.sessionId ? appState?.history?.find(h => h.id === ep.sessionId) : null);
+    let title = rawTitle;
+    let patient = matchCase?.patientName || '';
+    if (matchCase?.displayTopic) {
+      const suffixMatch = rawTitle.match(/\s*(\([^)]+\))\s*$/);
+      title = matchCase.displayTopic + (suffixMatch ? ' ' + suffixMatch[1] : '');
+    } else {
+      title = rawTitle.replace(/^Station\s+\d{3}\s*[-–—·]\s*/i, '').trim() || rawTitle;
+    }
+    return { title, patient };
+  }
+
   function renderBadges() {
     const libCount = $('epLibCount');
-    if (libCount) libCount.textContent = String(episodes.length);
+    if (libCount) {
+      if (!loadedOnce) {
+        libCount.textContent = '…';
+        libCount.setAttribute('aria-label', 'Loading episode count');
+      } else {
+        libCount.textContent = String(episodes.length);
+        libCount.removeAttribute('aria-label');
+      }
+    }
 
     const activeJobs = (queue.items || []).filter(i => i.status === 'running' || i.status === 'queued').length;
     const badge = $('epQueueBadge');
@@ -580,6 +605,10 @@
     }
 
     itemsHost.replaceChildren();
+    if (!loadedOnce) {
+      for (let i = 0; i < 2; i++) itemsHost.append(el('div', '', 'ep-skeleton-row'));
+      return;
+    }
     if (!current.items?.length) {
       const emptyMsg = current.id === 'unresolved'
         ? 'No ready audio matches unresolved learning points yet. Complete a debrief or create audio for a flagged station when you are ready.'
@@ -592,13 +621,16 @@
       const row = el('div', '', 'ep-pl-row' + (playingEpisode?.id === item.episodeId ? ' is-playing' : ''));
       const info = el('div', '', 'ep-pl-info');
       const head = el('div', '', 'ep-lib-title-row');
-      head.append(el('strong', item.title));
+      const epRef = episodes.find(e => e.id === item.episodeId) || item;
+      const fmtEp = formatEpisodeTitleAndSub({ ...epRef, title: item.title });
+      head.append(el('strong', fmtEp.title));
       if (item.durationMs > 0) head.append(el('span', fmtDuration(item.durationMs), 'pill'));
       const saved = readSavedPos(item.episodeId);
       if (saved) head.append(el('span', `Resume ${fmtDuration(saved.timeSec * 1000)}`, 'pill video'));
       if (item.shared) head.append(el('span', 'Shared', 'pill'));
       info.append(head);
-      info.append(el('span', item.reason || '', 'meta ep-pl-reason'));
+      const subReason = [fmtEp.patient, item.reason || ''].filter(Boolean).join(' · ');
+      info.append(el('span', subReason, 'meta ep-pl-reason'));
       if (item.guidanceNotice) info.append(el('span', item.guidanceNotice, 'meta'));
 
       const actions = el('div', '', 'ep-lib-actions');
@@ -665,12 +697,26 @@
         || String(ep.caseNumber || '').includes(q)
         || (ep.mode || '').toLowerCase().includes(q);
     });
+    if (!loadedOnce) {
+      if (summary) summary.textContent = 'Loading audio library…';
+      list.replaceChildren();
+      for (let i = 0; i < 3; i++) list.append(el('div', '', 'ep-skeleton-row'));
+      return;
+    }
     if (summary) {
       const readyCount = episodes.filter(e => e.files?.m4b || e.files?.mp3).length;
+      const attemptReadyCount = episodes.filter(e => (e.files?.m4b || e.files?.mp3) && e.sessionId).length;
+      const standaloneReadyCount = Math.max(0, readyCount - attemptReadyCount);
       const scriptOnlyCount = Math.max(0, episodes.length - readyCount);
-      summary.textContent = scriptOnlyCount > 0
-        ? `${items.length} of ${episodes.length} episodes (${readyCount} ready to play · ${scriptOnlyCount} ${scriptOnlyCount === 1 ? 'script' : 'scripts'} only)`
-        : `${items.length} of ${episodes.length} episodes ready to play`;
+      const prefix = items.length !== episodes.length ? `${items.length} shown of ` : '';
+      const breakdown = [];
+      if (attemptReadyCount > 0 && standaloneReadyCount > 0) {
+        breakdown.push(`${readyCount} playable (${attemptReadyCount} from attempts · ${standaloneReadyCount} standalone)`);
+      } else {
+        breakdown.push(`${readyCount} playable`);
+      }
+      if (scriptOnlyCount > 0) breakdown.push(`${scriptOnlyCount} ${scriptOnlyCount === 1 ? 'script' : 'scripts'} only`);
+      summary.textContent = `${prefix}${episodes.length} ${episodes.length === 1 ? 'episode' : 'episodes'} · ${breakdown.join(' · ')}`;
     }
     list.replaceChildren();
     if (!items.length) {
@@ -681,11 +727,14 @@
       const row = el('div', '', 'ep-lib-row');
       const left = el('div', '', 'ep-lib-info');
       const titleWrap = el('div', '', 'ep-lib-title-row');
-      titleWrap.append(el('strong', ep.title || ep.id));
+      const fmtEp = formatEpisodeTitleAndSub(ep);
+      titleWrap.append(el('strong', fmtEp.title));
       if (ep.isPersonalUpgrade) titleWrap.append(el('span', 'Personalised', 'pill upgrade'));
       else if (ep.hasAutopsy || ep.mode === 'upgrade_forensic') titleWrap.append(el('span', 'Detailed review', 'pill video'));
       left.append(titleWrap);
       const metaParts = [
+        ep.caseNumber ? `Station ${String(ep.caseNumber).padStart(3, '0')}` : '',
+        fmtEp.patient,
         ep.durationMs ? fmtDuration(ep.durationMs) : (ep.stats?.estTotalMin ? `~${ep.stats.estTotalMin}m est.` : ''),
         ep.files?.m4b ? `M4B (${fmtSize(ep.files.m4b.size)})` : '',
         ep.files?.mp3 ? `MP3 (${fmtSize(ep.files.mp3.size)})` : '',

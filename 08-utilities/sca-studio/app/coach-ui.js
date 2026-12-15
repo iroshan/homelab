@@ -461,7 +461,8 @@
     const box = $('preCaseCue');
     if (!box) return;
     const s = st?.current;
-    const showContext = Boolean(s && s.stage === 'brief' && !s.mockSlot && window.studio?.isWeb);
+    const guided = Boolean($('guided')?.checked);
+    const showContext = Boolean(s && s.stage === 'brief' && !s.mockSlot && guided && window.studio?.isWeb);
     if (!showContext) {
       box.hidden = true;
       return;
@@ -616,6 +617,7 @@
   window.coachUI = {
     onRender,
     syncRadarVisibility,
+    renderPreCaseCue,
     onLiveTick,
     openRxDrill,
   };

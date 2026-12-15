@@ -3608,7 +3608,14 @@ async function accountAction(req, res, user) {
 }
 function page(res, filename, type) {
   res.writeHead(200, { "Content-Type": type + "; charset=utf-8" });
-  res.end(import_node_fs3.default.readFileSync(import_node_path3.default.join(__dirname, filename)));
+  let content = import_node_fs3.default.readFileSync(import_node_path3.default.join(__dirname, filename));
+  if (filename === "account.html") {
+    const v = encodeURIComponent(build.revision || "dev");
+    let html = content.toString("utf8");
+    html = html.replace('href="/studio.css"', `href="/studio.css?v=${v}"`).replace('href="/account.css"', `href="/account.css?v=${v}"`).replace('src="/account.js"', `src="/account.js?v=${v}"`).replace('src="/pwa.js"', `src="/pwa.js?v=${v}"`);
+    content = Buffer.from(html, "utf8");
+  }
+  res.end(content);
 }
 function proxyOptions(req, port, upgrade = false) {
   const headers = { host: "127.0.0.1:" + port };
@@ -3647,7 +3654,7 @@ async function route(req, res) {
   if (publicAssets.has(url.pathname)) {
     const content = import_node_fs3.default.readFileSync(import_node_path3.default.join(__dirname, url.pathname.slice(1)));
     const tag = '"' + import_node_crypto3.default.createHash("sha256").update(content).digest("hex") + '"';
-    res.setHeader("Cache-Control", "public, no-cache");
+    res.setHeader("Cache-Control", "private, no-cache");
     res.setHeader("ETag", tag);
     if (req.headers["if-none-match"] === tag && req.method !== "POST") return res.writeHead(304).end();
     res.setHeader("Content-Type", publicAssets.get(url.pathname));

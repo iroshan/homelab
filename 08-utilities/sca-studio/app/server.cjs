@@ -34515,6 +34515,25 @@ function sessionElapsedSec(s) {
   const rem = s.stage === "paused" ? s.remaining ?? dur : s.deadline ? Math.max(0, s.deadline - Date.now()) : s.remaining ?? dur;
   return Math.max(0, Math.round((dur - rem) / 1e3));
 }
+function splitTopicPatient(rawTopic, patientName) {
+  const cleanPatient = String(patientName || "").replace(/\s+/g, " ").trim();
+  let topic = String(rawTopic || "").replace(/_/g, " ").replace(/\.md$/i, "").replace(/\s+/g, " ").trim();
+  const strippedNum = topic.replace(/^\d{3}\s+/, "").trim();
+  if (strippedNum.length >= 3) topic = strippedNum;
+  if (cleanPatient) {
+    const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9\s]/g, "").replace(/\s+/g, " ").trim();
+    const pTokens = norm(cleanPatient).split(" ").filter(Boolean);
+    const tWords = topic.split(" ").filter(Boolean);
+    if (pTokens.length >= 1 && tWords.length > pTokens.length) {
+      const tail = tWords.slice(-pTokens.length).map(norm).join(" ");
+      if (tail === pTokens.join(" ")) {
+        const candidate = tWords.slice(0, -pTokens.length).join(" ").replace(/[\s\-–—,:]+$/, "").trim();
+        if (candidate.length >= 3) topic = candidate;
+      }
+    }
+  }
+  return { displayTopic: topic, patientName: cleanPatient };
+}
 function visible(s, episodeBySession = {}) {
   if (!s) return null;
   const c = lookup(s);
@@ -34528,6 +34547,8 @@ function visible(s, episodeBySession = {}) {
     }
   }
   const rep = studyReport(s);
+  const rawTopic = s.stage === "ended" ? s.file.replace(/_/g, " ").replace(/\.md$/, "") : null;
+  const split = s.stage === "ended" ? splitTopicPatient(rawTopic, c.patientName) : null;
   return {
     id: s.id,
     mockSlot: s.mockSlot,
@@ -34570,7 +34591,9 @@ function visible(s, episodeBySession = {}) {
     turnTimings: s.turnTimings || [],
     voice: s.voice || c.voice,
     ended: s.ended,
-    topic: s.stage === "ended" ? s.file.replace(/_/g, " ").replace(/\.md$/, "") : null,
+    topic: rawTopic,
+    displayTopic: split ? split.displayTopic : null,
+    patientName: split ? split.patientName : null,
     waiting: s.awaiting === true
   };
 }
@@ -34692,10 +34715,13 @@ function state2() {
   const stationMode = db2.stationMode === "telephone" ? "telephone" : "remote";
   const mapItem = (c) => {
     const p = matchStudyPlan(c.file);
+    const split = splitTopicPatient(c.title, c.patientName);
     return {
       number: c.number,
       file: c.file,
       title: c.title,
+      displayTopic: split.displayTopic,
+      patientName: split.patientName,
       modality: c.modality,
       custom: !!c.custom,
       hasImages: !!c.hasImages,
@@ -34713,15 +34739,20 @@ function state2() {
   const activeFiles = new Set(allCatalog.filter((c) => !c.plan?.mock).map((c) => c.file));
   const mockFiles = new Set(allCatalog.filter((c) => c.plan?.mock).map((c) => c.file));
   const catalogNumbers = new Map(bank.map((c) => [c.file, c.number]));
+  const bankByFile = new Map(bank.map((c) => [c.file, c]));
   const activeRepeatFiles = [...repeatSet].filter((f) => activeFiles.has(f));
   const archivedRepeats = [...repeatSet].filter((f) => !activeCatalogFiles.has(f)).map((file) => {
     const sRow = latestByFile.get(file);
     if (!sRow) return null;
+    const rawTopic = file.replace(/_/g, " ").replace(/\.md$/, "");
+    const split = splitTopicPatient(rawTopic, bankByFile.get(file)?.patientName);
     return {
       file,
       sessionId: sRow.id,
       number: catalogNumbers.get(file) ?? sRow.number ?? null,
-      topic: file.replace(/_/g, " ").replace(/\.md$/, ""),
+      topic: rawTopic,
+      displayTopic: split.displayTopic,
+      patientName: split.patientName,
       created: sRow.created || 0,
       modality: sRow.modality || (lookup(sRow)?.telephone ? "telephone" : "video"),
       safety: Boolean(sRow.report?.safetyId || sRow.report?.safetyCap),
@@ -34832,7 +34863,10 @@ function state2() {
     rxDueCount: (Array.isArray(db2.rxDeck) ? db2.rxDeck : []).filter((x) => (x.dueAt || 0) <= Date.now()).length,
     recurringStatements: topRecurringStatements(db2.sessions, { limit: 3, window: 12 }),
     history: db2.sessions.filter((x) => x.stage === "ended").slice().reverse().map((x) => {
-      return { id: x.id, number: catalogNumbers.get(x.file) ?? x.number, originalNumber: x.number, file: x.file, modality: x.modality || (lookup(x)?.telephone ? "telephone" : "video"), created: x.created, drill: studyReport(x)?.drill, safety: !!(x.report?.safetyId || x.report?.safetyCap), repeat: repeatDecision(x.report) === true, bands: x.report?.bands || null, overallBand: x.report?.overallBand || null, globalJudgement: x.report?.globalJudgement || null, hasDebrief: x.report?.version === 4, hasDoctorTurns: Array.isArray(x.turns) && x.turns.some((t) => t.role === "doctor"), turnCount: (x.turns || []).length, estCostGbp: estimateAttemptGbp(x).gbp, topic: x.file.replace(/_/g, " ").replace(/\.md$/, "") };
+      const rawTopic = x.file.replace(/_/g, " ").replace(/\.md$/, "");
+      const caseObj = lookup(x);
+      const split = splitTopicPatient(rawTopic, caseObj?.patientName);
+      return { id: x.id, number: catalogNumbers.get(x.file) ?? x.number, originalNumber: x.number, file: x.file, modality: x.modality || (caseObj?.telephone ? "telephone" : "video"), created: x.created, drill: studyReport(x)?.drill, safety: !!(x.report?.safetyId || x.report?.safetyCap), repeat: repeatDecision(x.report) === true, bands: x.report?.bands || null, overallBand: x.report?.overallBand || null, globalJudgement: x.report?.globalJudgement || null, hasDebrief: x.report?.version === 4, hasDoctorTurns: Array.isArray(x.turns) && x.turns.some((t) => t.role === "doctor"), turnCount: (x.turns || []).length, estCostGbp: estimateAttemptGbp(x).gbp, topic: rawTopic, displayTopic: split.displayTopic, patientName: split.patientName };
     })
   };
 }
@@ -38368,15 +38402,17 @@ async function start() {
     if (!import_node_fs7.default.existsSync(filePath)) continue;
     let raw = import_node_fs7.default.readFileSync(filePath);
     if (name === "index.html") {
+      const v = encodeURIComponent(buildInfo.revision || "dev");
       let html = raw.toString("utf8");
       html = html.replace('href="manifest.json"', 'href="/manifest.json"');
       html = html.replace('href="icon.svg"', 'href="/icon.svg"');
-      html = html.replace('src="progress-ui.js"', 'src="/progress-ui.js"');
-      html = html.replace('src="coach-ui.js"', 'src="/coach-ui.js"');
-      html = html.replace('href="studio.css"', 'href="/studio.css"');
-      html = html.replace('<script src="audio.js"></script>', '<script src="/studio-client.js"></script><script src="/audio.js"></script>');
-      html = html.replace('<script src="recorder.js"></script>', '<script src="/recorder.js"></script>');
-      html = html.replace('<script src="ui.js"></script>', '<script src="/realtime-client.js"></script><script src="/ui.js"></script><script src="/episodes-ui.js"></script>');
+      html = html.replace('src="/pwa.js"', `src="/pwa.js?v=${v}"`);
+      html = html.replace('src="progress-ui.js"', `src="/progress-ui.js?v=${v}"`);
+      html = html.replace('src="coach-ui.js"', `src="/coach-ui.js?v=${v}"`);
+      html = html.replace('href="studio.css"', `href="/studio.css?v=${v}"`);
+      html = html.replace('<script src="audio.js"></script>', `<script src="/studio-client.js?v=${v}"></script><script src="/audio.js?v=${v}"></script>`);
+      html = html.replace('<script src="recorder.js"></script>', `<script src="/recorder.js?v=${v}"></script>`);
+      html = html.replace('<script src="ui.js"></script>', `<script src="/realtime-client.js?v=${v}"></script><script src="/ui.js?v=${v}"></script><script src="/episodes-ui.js?v=${v}"></script>`);
       html = html.replace("default-src 'self';", "default-src 'self'; connect-src 'self' https://api.openai.com wss: ws:;");
       html = html.replace("media-src 'self' data:", "media-src 'self' data: blob:");
       if (userId) {

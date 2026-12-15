@@ -245,6 +245,11 @@
                 </div>
               </div>
 
+              <div id="prepModeSwitch" class="prep-mode-switch" role="group" aria-label="Preparation mode">
+                <button type="button" id="prepModeExam" class="selected" aria-pressed="true">Strict exam</button>
+                <button type="button" id="prepModeGuided" aria-pressed="false">Guided practice</button>
+              </div>
+
               <div id="preCaseCue" class="precue-card" hidden>
                 <div class="precue-head">
                   <span class="eyebrow" id="preCaseCueTag">1-Habit Focus Cue</span>
@@ -258,27 +263,36 @@
                 <small id="preCaseCueMeta" class="meta"></small>
               </div>
 
-              <section id="roomCheck" aria-label="Preparation">
-                <p id="beginNotice"></p>
-                <div class="sound-row"><button type="button" id="checkInput">Check microphone</button>
-                  <meter id="inputLevel" min="0" max="1" value="0" aria-label="Microphone level"></meter>
-                </div>
-                <small id="inputResult" role="status">Local level check only. No recording or transcription.</small>
-                <small id="soundRoute">Audio uses your device defaults.</small>
-              </section>
-              <label id="strictOption"><input type="checkbox" id="strictReading" checked> Strict exam reading (hide record until timer starts)</label>
-              <label id="guideOption"><input type="checkbox" id="guided"> Guided practice with optional tools</label>
+              <div id="prepStatusRow" class="prep-status-row">
+                <span id="prepSummaryLine" class="meta">3 min reading · 12 min consultation · MP3 recording on</span>
+                <button type="button" id="quickCheckMicBtn" class="quiet">Check mic</button>
+              </div>
+
+              <label id="guideOption" hidden><input type="checkbox" id="guided"> Guided practice with optional tools</label>
               <label id="paceOption" hidden><input type="checkbox" id="paceEnabled" checked> Show elapsed and remaining time bars</label>
               <label id="radarOption" hidden><input type="checkbox" id="radarEnabled"> Live Structure Radar &amp; 6-min hinge (Learning mode)</label>
               <div class="actions start-primary-actions">
                 <button type="button" id="preptimer" class="primary btn-lg">Start reading · 3 min</button>
-                <button id="begin" class="btn-lg">Begin consultation</button>
+                <button id="begin" class="quiet btn-lg">Skip reading &amp; begin call</button>
                 <button id="endpaused" class="ctrl-danger" hidden>Finish saved station</button>
               </div>
+
+              <details id="roomCheckDetails" class="brief-info-fold">
+                <summary>Microphone check, recording &amp; usage details</summary>
+                <section id="roomCheck" aria-label="Preparation">
+                  <p id="beginNotice"></p>
+                  <div class="sound-row"><button type="button" id="checkInput">Check microphone</button>
+                    <meter id="inputLevel" min="0" max="1" value="0" aria-label="Microphone level"></meter>
+                  </div>
+                  <small id="inputResult" role="status">Local level check only. No recording or transcription.</small>
+                  <small id="soundRoute">Audio uses your device defaults.</small>
+                </section>
+              </details>
 
               <details id="briefOptionsDetails" class="sub-details">
                 <summary id="briefOptionsSummary">Options · 12 min · Save MP3 · Switch station</summary>
                 <p id="optionsEngineMeta" class="meta" hidden></p>
+                <label id="strictOption" class="check"><input type="checkbox" id="strictReading" checked> Strict exam reading (hide record until timer starts)</label>
                 <div id="stationlength" class="start-options">
                   <div class="opt-row">
                     <label for="minutes">Consultation time</label>
@@ -589,9 +603,8 @@
             <details id="notes" class="card inspector-card" open>
               <summary>Doctor’s notes · Candidate record</summary>
               <div id="briefVeil" class="brief-veil" hidden>
-                <p><strong>Strict exam mode</strong></p>
-                <p class="meta">The candidate record is hidden until you start the 3-minute reading timer.</p>
-                <button type="button" id="veilStartReading" class="primary">Start reading · 3 min</button>
+                <p><strong>Candidate record hidden</strong></p>
+                <p class="meta">Start the 3-minute reading timer to reveal the patient record.</p>
               </div>
               <article id="brief" tabindex="-1"></article>
             </details>
@@ -763,7 +776,7 @@
           <h1>My audio</h1>
         </div>
         <div class="ep-subtabs">
-          <button type="button" data-ep-tab="library" id="epTabLibrary" class="selected">My audio <span id="epLibCount" class="tab-badge">0</span></button>
+          <button type="button" data-ep-tab="library" id="epTabLibrary" class="selected">My audio <span id="epLibCount" class="tab-badge" aria-label="Loading episode count">…</span></button>
           <button type="button" data-ep-tab="workbench" id="epTabWorkbench">Create audio</button>
           <button type="button" data-ep-tab="batch" id="epTabBatch">Queue <span id="epBatchCount" class="tab-badge" hidden>0</span></button>
         </div>
@@ -1187,21 +1200,28 @@
         <div>
           <h1>Station history</h1>
         </div>
+        <span id="histTotalMeta" class="page-head-meta"></span>
       </header>
       <div class="card history-toolbar-card">
-        <div class="m3-search-pill">
-          <svg class="search-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input type="search" id="histSearch" name="stationHistoryQuery" readonly aria-label="Search completed stations by topic or drill" autocomplete="off" placeholder="Search completed stations by topic or drill…">
+        <div class="history-toolbar-top">
+          <div class="m3-search-pill">
+            <svg class="search-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="search" id="histSearch" name="stationHistoryQuery" readonly aria-label="Search completed stations by topic, patient or drill" autocomplete="off" placeholder="Search consultations…">
+          </div>
+          <button type="button" id="histFilterToggle" class="quiet hist-filter-toggle" aria-expanded="false" aria-controls="histFilterDrawer">Filters</button>
+          <button type="button" id="histResetBtn" class="quiet" hidden>Reset</button>
         </div>
-        <div id="histChips" class="m3-chip-row" style="margin-top:8px">
-          <button type="button" class="m3-chip active" data-hfilter="all">All completed</button>
-          <button type="button" class="m3-chip" data-hfilter="repeat">Previously flagged</button>
-          <button type="button" class="m3-chip" data-hfilter="pending">Feedback pending</button>
-          <button type="button" class="m3-chip" data-hfilter="audio">Audio ready</button>
-          <button type="button" class="m3-chip" data-hfilter="safety">Safety-flagged</button>
+        <div id="histFilterDrawer" class="hist-filter-drawer">
+          <div id="histChips" class="m3-chip-row" style="margin-top:8px">
+            <button type="button" class="m3-chip active" data-hfilter="all">All</button>
+            <button type="button" class="m3-chip" data-hfilter="safety">Safety</button>
+            <button type="button" class="m3-chip" data-hfilter="repeat">Previously flagged</button>
+            <button type="button" class="m3-chip" data-hfilter="audio">Audio ready</button>
+            <button type="button" class="m3-chip" data-hfilter="pending">Feedback pending</button>
+          </div>
+          <label class="check" hidden><input type="checkbox" id="safetyonly"> Show safety-flagged stations only</label>
+          <div id="progress" class="history-summary-host"></div>
         </div>
-        <label class="check" hidden><input type="checkbox" id="safetyonly"> Show safety-flagged stations only</label>
-        <div id="progress" class="history-summary-host"></div>
       </div>
       <div id="past"></div>
       <div id="sprintPatterns" class="panel sprint-patterns" hidden>
