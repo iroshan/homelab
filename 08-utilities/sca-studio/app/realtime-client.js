@@ -188,15 +188,15 @@
           </div>
           <textarea id="vertexSaInput" rows="3" placeholder='Paste GCP Service Account JSON ({"type":"service_account",...}) or click Load .json file above…' style="margin-top:6px;font-family:ui-monospace,monospace;font-size:12px"></textarea>
           <label for="vertexApiKeyInput">Vertex AI Express API key (optional text-only alternative if no Service Account) <span id="vertexApiKeyBadge" style="font-weight:400;opacity:.75"></span></label>
-          <div class="row"><input id="vertexApiKeyInput" type="password" autocomplete="off" placeholder="AQ.… or AIza… (optional; Service Account JSON covers everything)"></div>
+          <div class="row"><input id="vertexApiKeyInput" name="vertexApiKeySecret" type="password" readonly autocomplete="new-password" data-1p-ignore="true" data-lpignore="true" placeholder="AQ.… or AIza… (optional; Service Account JSON covers everything)"></div>
           <label for="openaiKeyInput">OpenAI API key <span id="openaiKeyBadge" style="font-weight:400;opacity:.75"></span></label>
-          <div class="row"><input id="openaiKeyInput" type="password" autocomplete="off" placeholder="sk-… (leave blank to keep current)"></div>
+          <div class="row"><input id="openaiKeyInput" name="openaiApiKeySecret" type="password" readonly autocomplete="new-password" data-1p-ignore="true" data-lpignore="true" placeholder="sk-… (leave blank to keep current)"></div>
           <label for="geminiKeyInput">Google AI Studio Gemini API key <span id="geminiKeyBadge" style="font-weight:400;opacity:.75"></span></label>
-          <div class="row"><input id="geminiKeyInput" type="password" autocomplete="off" placeholder="AIza… (leave blank to keep current)"></div>
+          <div class="row"><input id="geminiKeyInput" name="geminiApiKeySecret" type="password" readonly autocomplete="new-password" data-1p-ignore="true" data-lpignore="true" placeholder="AIza… (leave blank to keep current)"></div>
           <label for="deepgramKeyInput">Deepgram API key <span id="deepgramKeyBadge" style="font-weight:400;opacity:.75"></span></label>
-          <div class="row"><input id="deepgramKeyInput" type="password" autocomplete="off" placeholder="Paste Deepgram key for fast Nova-3 STT + Aura-2 UK TTS…"></div>
+          <div class="row"><input id="deepgramKeyInput" name="deepgramApiKeySecret" type="password" readonly autocomplete="new-password" data-1p-ignore="true" data-lpignore="true" placeholder="Paste Deepgram key for fast Nova-3 STT + Aura-2 UK TTS…"></div>
           <label for="googleTtsKeyInput">Google Cloud Speech &amp; TTS API key (optional — Service Account JSON above already covers both) <span id="googleTtsKeyBadge" style="font-weight:400;opacity:.75"></span></label>
-          <div class="row"><input id="googleTtsKeyInput" type="password" autocomplete="off" placeholder="AIza… (only needed if not using a GCP Service Account JSON)"></div>
+          <div class="row"><input id="googleTtsKeyInput" name="googleTtsApiKeySecret" type="password" readonly autocomplete="new-password" data-1p-ignore="true" data-lpignore="true" placeholder="AIza… (only needed if not using a GCP Service Account JSON)"></div>
           <div class="actions">
             <button type="button" id="saveKeys" class="primary">Save credentials</button>
             <button type="button" id="clearVertexSA" class="quiet">Clear GCP Service Account</button>
@@ -216,6 +216,13 @@
       const header = setup.querySelector('header');
       if (header) header.insertAdjacentElement('afterend', card);
       else setup.prepend(card);
+    }
+
+    for (const id of ['vertexApiKeyInput','openaiKeyInput','geminiKeyInput','deepgramKeyInput','googleTtsKeyInput']) {
+      const el = $(id);
+      if (!el) continue;
+      el.onfocus = () => { el.readOnly = false; };
+      el.onblur = () => { el.readOnly = true; };
     }
 
     const identity=document.body.dataset.account;

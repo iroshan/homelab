@@ -31,6 +31,7 @@
   let pendingStt = 0;
   let gradeAfterStt = false;
   let micSegments = [];
+  let expSearchQuery = '';
 
   function masteryOf(cardId){
     const e = deck?.[cardId];
@@ -43,7 +44,7 @@
   function filteredCards(){
     const cat = $('expCategory')?.value || 'all';
     const filt = $('expFilter')?.value || 'all';
-    const q = ($('expSearch')?.value || '').trim().toLowerCase();
+    const q = expSearchQuery.trim().toLowerCase();
     const list = cards.filter(c => {
       if (cat !== 'all' && c.category !== cat) return false;
       const st = masteryOf(c.id);
@@ -63,13 +64,14 @@
       if (st === 'unseen') return 3;
       return 4;
     };
+    const idxMap = new Map(cards.map((c, i) => [c.id, i]));
     list.sort((a, b) => {
       const pa = prio(a), pb = prio(b);
       if (pa !== pb) return pa - pb;
       const ta = deck?.[a.id]?.lastReviewedAt || 0;
       const tb = deck?.[b.id]?.lastReviewedAt || 0;
       if (ta !== tb) return ta - tb;
-      return a.title.localeCompare(b.title);
+      return (idxMap.get(a.id) ?? 0) - (idxMap.get(b.id) ?? 0);
     });
     return list;
   }
@@ -312,6 +314,8 @@
       if (!sc.hidden) sc.textContent = `Sprint ${sprintIndex + 1} of ${sprintQueue.length}`;
     }
 
+    if ($('expContextText')) $('expContextText').textContent = card.context || '';
+    if ($('expContextBox')) $('expContextBox').hidden = !card.context;
     $('expCueText').textContent = '“' + activeCue + '”';
     $('expInput').value = '';
     $('expResult').hidden = true;
@@ -627,6 +631,11 @@
 
       const body = node('div', '');
       body.className = 'exp-book-body';
+      if (c.context) {
+        const ctxP = node('p', 'Context: ' + c.context);
+        ctxP.className = 'meta';
+        body.append(ctxP);
+      }
       body.append(node('p', c.explanation));
       if (c.managementLine) {
         const ml = node('p', 'Key line: ' + c.managementLine);
@@ -682,6 +691,11 @@
     const isImport = mode === 'import';
     const isBook = mode === 'phrasebook';
     if ($('expFilterBar')) $('expFilterBar').hidden = isImport;
+    if (isImport) {
+      if ($('expSearchWrap')) $('expSearchWrap').hidden = true;
+      if ($('expSearchToggle')) $('expSearchToggle').setAttribute('aria-expanded', 'false');
+      if ($('expSearch')) $('expSearch').readOnly = true;
+    }
     if ($('expVoiceOpts')) $('expVoiceOpts').hidden = isImport || isBook;
     if ($('expStage')) $('expStage').hidden = isImport || isBook || !activeCard;
     if ($('expSprintSummary')) $('expSprintSummary').hidden = true;
@@ -746,9 +760,73 @@
       if (next) loadCard(next, { autoSpeak: false });
     }
   };
-  if ($('expSearch')) $('expSearch').oninput = () => {
-    if (mode === 'phrasebook') renderPhrasebook();
-  };
+  function openExpSearch(){
+    const wrap = $('expSearchWrap');
+    const input = $('expSearch');
+    const toggle = $('expSearchToggle');
+    if (!wrap || !input) return;
+    wrap.hidden = false;
+    if (toggle) toggle.setAttribute('aria-expanded', 'true');
+    if (input.value !== expSearchQuery) input.value = expSearchQuery;
+    input.readOnly = false;
+    input.focus();
+  }
+
+  function closeExpSearch({ clear = true, restoreFocus = false } = {}){
+    const wrap = $('expSearchWrap');
+    const input = $('expSearch');
+    const toggle = $('expSearchToggle');
+    const hadQuery = Boolean(expSearchQuery);
+    if (clear) {
+      expSearchQuery = '';
+      if (input) input.value = '';
+    }
+    if (input) input.readOnly = true;
+    if (wrap) wrap.hidden = true;
+    if (toggle) toggle.setAttribute('aria-expanded', 'false');
+    if (hadQuery && mode === 'phrasebook') renderPhrasebook();
+    if (restoreFocus && toggle) toggle.focus();
+  }
+
+  if ($('expSearchToggle')) {
+    $('expSearchToggle').onclick = () => {
+      if ($('expSearchWrap')?.hidden) openExpSearch();
+      else closeExpSearch({ clear: true, restoreFocus: false });
+    };
+  }
+  if ($('expSearchClose')) {
+    $('expSearchClose').onclick = () => closeExpSearch({ clear: true, restoreFocus: true });
+  }
+  const expSearchEl = $('expSearch');
+  if (expSearchEl) {
+    expSearchEl.onfocus = () => {
+      if (expSearchEl.value !== expSearchQuery) expSearchEl.value = expSearchQuery;
+      expSearchEl.readOnly = false;
+    };
+    expSearchEl.onblur = () => {
+      expSearchEl.readOnly = true;
+      if (expSearchEl.value !== expSearchQuery) expSearchEl.value = expSearchQuery;
+    };
+    expSearchEl.oninput = () => {
+      if (expSearchEl.readOnly || expSearchEl.matches(':autofill')) {
+        expSearchEl.value = expSearchQuery;
+        return;
+      }
+      expSearchQuery = expSearchEl.value;
+      if (mode === 'phrasebook') renderPhrasebook();
+    };
+    expSearchEl.onkeydown = e => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeExpSearch({ clear: true, restoreFocus: true });
+      } else if (e.key === 'Enter' && mode === 'spoken') {
+        e.preventDefault();
+        const next = filteredCards()[0];
+        if (next) loadCard(next, { autoSpeak: false });
+        else warn('No matching explanation topics.');
+      }
+    };
+  }
   if ($('expNextBtn')) $('expNextBtn').onclick = () => {
     if (mode === 'sprint') { startSprint(); return; }
     const list = filteredCards();

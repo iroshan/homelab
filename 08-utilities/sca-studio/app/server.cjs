@@ -30180,6 +30180,53 @@ var TAILORED_CUES = [
   { match: /is it serious/i, cue: "Be honest with me, doctor \u2014 is this serious?", pushback: "So it\u2019s something I\u2019m stuck with forever then?" },
   { match: /long-term condition/i, cue: "Does this mean it can\u2019t be cured and I\u2019ll just have to suffer with it?", pushback: "What can we realistically do to keep my symptoms under control?" }
 ];
+var TAILORED_CONTEXTS = [
+  { match: /is it serious/i, ctx: "You have just explained to a 54-year-old patient that their symptoms fit a serious, long-term (but not life-threatening) condition such as rheumatoid arthritis. They look worried and ask:" },
+  { match: /long-term condition/i, ctx: "You are explaining a chronic condition (such as osteoarthritis or fibromyalgia) that cannot be cured, but whose symptoms can be managed effectively." },
+  { match: /personalising your explanations/i, ctx: "A 28-year-old who had childhood asthma inhalers has returned with new wheeze and cough. Check what they already know and link your explanation to their past experience." },
+  { match: /consulting with teenagers/i, ctx: "A 15-year-old presents with low mood and poor sleep. You want to suggest talking support in approachable, jargon-free language." },
+  { match: /off-label medication/i, ctx: 'You are suggesting low-dose amitriptyline for nerve pain / fibromyalgia (a medicine originally licensed for depression) and need to explain what "off-label" means.' },
+  { match: /viral vs bacterial/i, ctx: "A 36-year-old with a 4-day chesty cough and normal observations is hoping for antibiotics; your assessment points to a viral infection." },
+  { match: /social prescriber/i, ctx: "A 49-year-old patient with stress and money worries is struggling with bills; you want to explain how the surgery\u2019s social prescriber can help." },
+  { match: /weight \/ bmi/i, ctx: "A 47-year-old patient with knee pain has a BMI of 33 recorded in the notes; you need to raise their weight sensitively without using BMI jargon." },
+  { match: /offering a wig/i, ctx: "A 38-year-old woman is distressed about noticeable hair thinning; you want to gently mention cosmetic options like a wig without sounding dismissive." },
+  { match: /deep dyspareunia/i, ctx: "A 31-year-old woman presents with heavy painful periods and pelvic pain; you need to signpost and ask sensitively about pain during sex." },
+  { match: /explaining a pv exam/i, ctx: "A 42-year-old woman has unscheduled vaginal bleeding; you need to explain what a pelvic/speculum examination involves and reassure her about a chaperone." },
+  { match: /conflicted about an abortion/i, ctx: "A 26-year-old woman with an unplanned pregnancy feels torn about whether to proceed with a termination and asks for your help deciding." },
+  { match: /ca125/i, ctx: "A 52-year-old woman has bloating and altered bowel habit. IBS is far more likely, and you want to explain why you are adding a precautionary CA125 blood test." },
+  { match: /positive fit/i, ctx: "A 61-year-old with 4 weeks of loose stools had a positive FIT result (no visible blood) and needs an urgent 2WW bowel investigation explained." },
+  { match: /h\.?\s*pylori/i, ctx: "A 44-year-old with persistent indigestion needs a stool test for H. pylori before starting acid-suppression tablets." },
+  { match: /psa/i, ctx: "An asymptomatic 58-year-old man asks for a prostate blood test (PSA) after a friend was diagnosed with prostate cancer." },
+  { match: /ipss and phq9/i, ctx: "You are starting treatment for urinary symptoms (or low mood) and want the patient to complete a symptom questionnaire now and again in a month." },
+  { match: /raised hba1c/i, ctx: "A 58-year-old with Type 2 diabetes has an HbA1c of 64 mmol/mol, up from 51 mmol/mol last year." },
+  { match: /dapagliflozin/i, ctx: "You are starting dapagliflozin for a 60-year-old with Type 2 diabetes and cardiovascular risk; counsel them on how it works, common side effects, and rare red flags." },
+  { match: /heart failure/i, ctx: "A 72-year-old with ankle swelling and breathlessness has an echocardiogram showing reduced heart pumping function (heart failure)." },
+  { match: /angina/i, ctx: "A 62-year-old man describes tight central chest pain when walking uphill that settles with rest; you suspect stable angina." },
+  { match: /atrial fibrillation/i, ctx: "A 71-year-old had an ECG for mild palpitations showing new atrial fibrillation." },
+  { match: /qrisk/i, ctx: "A 59-year-old just had an NHS Health Check with a QRISK score of 14% and asks what the number means." },
+  { match: /dnacpr/i, ctx: "You are having an advance care planning discussion with a frail 84-year-old patient with advanced heart failure." },
+  { match: /mmr/i, ctx: "A parent of a 14-month-old is nervous about the combined MMR vaccine and asks whether they can have single vaccines instead." },
+  { match: /pre-?eclampsia/i, ctx: "A 32-week pregnant woman has high blood pressure and protein in her urine at today\u2019s appointment and needs same-day hospital review." },
+  { match: /autosomal dominant/i, ctx: "A 30-year-old whose parent has an autosomal dominant genetic condition asks about their chance of inheriting it." },
+  { match: /autosomal recessive/i, ctx: "A woman who knows she is a carrier of an autosomal recessive condition (e.g. cystic fibrosis) is planning a pregnancy with her partner." },
+  { match: /inhaler names/i, ctx: "You are stepping up an adult patient\u2019s asthma treatment to a combination preventer inhaler and need to explain what is in it without jargon." },
+  { match: /tolerance and dependence/i, ctx: "A patient is asking to continue sleeping tablets / strong painkillers long term; explain the risks of tolerance and dependence without jargon." }
+];
+function defaultContext(card) {
+  const title = String(card?.title || "").trim();
+  const cat = String(card?.category || "").trim();
+  const hay = `${title} ${card?.explanation || ""}`;
+  for (const row of TAILORED_CONTEXTS) {
+    if (row.match.test(hay)) return row.ctx;
+  }
+  if (/paediatric/i.test(cat)) {
+    return `You are in a GP consultation explaining ${title} to a concerned parent based on today\u2019s assessment.`;
+  }
+  if (card?.kind === "technique") {
+    return `You are in a GP consultation applying this communication skill (${title}) with a patient who needs clear, supportive phrasing.`;
+  }
+  return `You are in a GP consultation explaining ${title} (${cat || "General Practice"}) to a patient based on today\u2019s findings.`;
+}
 function defaultPatientCue(card) {
   const title = String(card?.title || "").trim();
   const hay = `${title} ${card?.explanation || ""}`;
@@ -30219,10 +30266,12 @@ function parseExplanationMarkdown(md, source = "curated") {
       explanation,
       managementLine: clipText(current2.managementLine, 420),
       exactPhrases: current2.exactPhrases,
+      context: clipText(current2.context, 360),
       patientCue: clipText(current2.patientCue, 280),
       pushbackCue: clipText(current2.pushbackCue, 280),
       source
     };
+    if (!card.context) card.context = defaultContext(card);
     if (!card.patientCue) card.patientCue = defaultPatientCue(card);
     if (!card.pushbackCue) card.pushbackCue = defaultPushbackCue(card);
     cards.push(card);
@@ -30247,6 +30296,7 @@ function parseExplanationMarkdown(md, source = "curated") {
         explanation: "",
         managementLine: "",
         exactPhrases: [],
+        context: "",
         patientCue: "",
         pushbackCue: ""
       };
@@ -30267,6 +30317,8 @@ function parseExplanationMarkdown(md, source = "curated") {
       current2.managementLine = val;
     } else if (key.startsWith("exact phrase")) {
       current2.exactPhrases = parseExactPhrases(val);
+    } else if (key.startsWith("context") || key.startsWith("scenario")) {
+      current2.context = val;
     } else if (key.startsWith("patient cue")) {
       current2.patientCue = val.replace(/^["“]|["”]$/g, "").trim();
     } else if (key.startsWith("pushback")) {
@@ -30383,6 +30435,7 @@ function buildExplainGradePrompt({ card, patientCue, response, round = 1, durati
     ].join("\n"),
     input: [
       `TOPIC: ${clipText(card?.title, 120)} (${clipText(card?.category, 60)})`,
+      card?.context ? `CLINICAL CONTEXT: ${clipText(card.context, 360)}` : "",
       `PATIENT CUE (Round ${round}): ${clipText(patientCue || card?.patientCue, 280)}`,
       `REFERENCE EXPLANATION: ${clipText(card?.explanation, 700)}`,
       card?.managementLine ? `KEY MANAGEMENT / RED-FLAG LINE: ${clipText(card.managementLine, 350)}` : "",
@@ -30450,6 +30503,7 @@ function buildExplainTwistPrompt({ card, persona = "anxious" }) {
     ].join("\n"),
     input: [
       `TOPIC: ${clipText(card?.title, 120)} (${clipText(card?.category, 60)})`,
+      card?.context ? `CLINICAL CONTEXT: ${clipText(card.context, 360)}` : "",
       `EXPLANATION CONTEXT: ${clipText(card?.explanation, 420)}`,
       card?.managementLine ? `KEY LINE: ${clipText(card.managementLine, 240)}` : ""
     ].filter(Boolean).join("\n")

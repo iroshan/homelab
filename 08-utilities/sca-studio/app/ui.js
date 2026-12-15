@@ -689,7 +689,7 @@ async function applyRouteFromLocation(){
         libPlanChip=chipVal;
         document.querySelectorAll('[data-plan-chip]').forEach(x=>x.classList.toggle('active',x.dataset.planChip===chipVal));
       }
-      if(!bankPosition&&$('libsearch'))$('libsearch').value=/^#?\d+$/.test(params.get('q'))?params.get('q'):'';
+      if(!bankPosition&&$('libsearch'))setGuardedValue($('libsearch'),/^#?\d+$/.test(params.get('q'))?params.get('q'):'');
       showTab('library',{fromRoute:true});
       return;
     }
@@ -2150,7 +2150,7 @@ function bankFilters(){
     select.disabled=libPlanChip==='plan_mock';
     if(select.value)chip(title+' · '+select.value,()=>select.value='');
   }
-  if($('libsearch').value.trim())chip('Search',()=>$('libsearch').value='');
+  if($('libsearch').value.trim())chip('Search',()=>setGuardedValue($('libsearch'),''));
   if(/^plan_w/.test(libPlanChip))chip('Week '+libPlanChip.slice(-1),()=>libPlanChip='top100');
   else if(libPlanChip==='plan_core')chip('Core W1–7',()=>libPlanChip='top100');
   else if(libPlanChip==='plan_ext')chip('Next Best (#101–145)',()=>libPlanChip='top100');
@@ -2170,7 +2170,7 @@ function clearCaseFilters(chip=libPlanChip){
   bankPosition=null;
   for(const [id] of bankFields)$(id).value='';
   libPlanChip=chip;
-  libFacets.clear();$('libsearch').value='';$('libSort').value='auto';
+  libFacets.clear();setGuardedValue($('libsearch'),'');$('libSort').value='auto';
   renderLibrary();
   if(tab==='library')syncUrl(buildCasesUrl(),true);
 }
@@ -2301,7 +2301,7 @@ document.querySelectorAll('#libFacetChips button').forEach(b=>{
     renderLibrary();
   };
 });
-if($('libSearchClear'))$('libSearchClear').onclick=()=>{$('libsearch').value='';renderLibrary();$('libsearch').focus();};
+if($('libSearchClear'))$('libSearchClear').onclick=()=>{setGuardedValue($('libsearch'),'');renderLibrary();$('libsearch').focus();};
 for(const [id] of bankFields)$(id).onchange=()=>renderLibrary();
 if($('libSort'))$('libSort').onchange=renderLibrary;
 if($('libLoadMore'))$('libLoadMore').onclick=()=>{libRenderLimit+=40;renderLibraryChunk(false);};
@@ -4304,8 +4304,36 @@ async function saveIngestedCase(openAfter){
 }
 if($('ingestSave'))action('ingestSave',()=>saveIngestedCase(false));
 if($('ingestSaveOpen'))action('ingestSaveOpen',()=>saveIngestedCase(true));
-if($('stationfilter'))$('stationfilter').oninput=renderCatalog;
-if($('libsearch'))$('libsearch').oninput=renderLibrary;
+function guardNoAutofill(el,onUserInput){
+  if(!el)return;
+  el._userValue=el.value||'';
+  el.onfocus=()=>{
+    if(el.value!==el._userValue)el.value=el._userValue;
+    el.readOnly=false;
+  };
+  el.onblur=()=>{
+    el.readOnly=true;
+    if(el.value!==el._userValue)el.value=el._userValue;
+  };
+  el.oninput=()=>{
+    if(el.readOnly||el.matches(':autofill')){
+      el.value=el._userValue;
+      return;
+    }
+    el._userValue=el.value;
+    onUserInput?.();
+  };
+}
+function setGuardedValue(el,val){
+  if(!el)return;
+  const v=String(val??'');
+  el._userValue=v;
+  el.value=v;
+}
+window.guardNoAutofill=guardNoAutofill;
+window.setGuardedValue=setGuardedValue;
+guardNoAutofill($('stationfilter'),renderCatalog);
+guardNoAutofill($('libsearch'),renderLibrary);
 if($('libfilter'))$('libfilter').onchange=renderLibrary;
 if($('safetyonly'))$('safetyonly').onchange=renderHistory;
 if($('stationMode'))$('stationMode').onchange=async()=>render(await call('settings',{stationMode:$('stationMode').value}));

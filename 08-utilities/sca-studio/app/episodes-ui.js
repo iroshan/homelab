@@ -1276,8 +1276,12 @@
   if ($('epSrcAttempt')) $('epSrcAttempt').onclick = () => setSourceMode('attempt');
   if ($('epSrcPaste')) $('epSrcPaste').onclick = () => setSourceMode('paste');
   if ($('epSrcRawCase')) $('epSrcRawCase').onclick = () => setSourceMode('raw');
-  if ($('epStationSearch')) $('epStationSearch').oninput = populateStationSelect;
-  if ($('epAttemptSearch')) $('epAttemptSearch').oninput = populateAttemptSelect;
+  const guardSearch = (el, fn) => {
+    if (typeof window.guardNoAutofill === 'function') window.guardNoAutofill(el, fn);
+    else if (el) el.oninput = fn;
+  };
+  guardSearch($('epStationSearch'), populateStationSelect);
+  guardSearch($('epAttemptSearch'), populateAttemptSelect);
   if ($('epShowAutopsyBtn')) $('epShowAutopsyBtn').onclick = () => showEditorPane('autopsy');
   if ($('epShowScriptBtn')) $('epShowScriptBtn').onclick = () => showEditorPane('script');
   if ($('epShowNotesBtn')) $('epShowNotesBtn').onclick = () => showEditorPane('notes');
@@ -1287,9 +1291,9 @@
     p.hidden = !p.hidden;
     $('epToggleAutopsyBtn').textContent = p.hidden ? 'Show detailed review' : 'Hide detailed review';
   };
-  if ($('epLibSearch')) $('epLibSearch').oninput = renderLibraryList;
+  guardSearch($('epLibSearch'), renderLibraryList);
   if ($('epLibFilter')) $('epLibFilter').onchange = renderLibraryList;
-  if ($('epBatchSearch')) $('epBatchSearch').oninput = renderBatchPicker;
+  guardSearch($('epBatchSearch'), renderBatchPicker);
   if ($('epBatchFilter')) $('epBatchFilter').onchange = renderBatchPicker;
 
   if ($('epPlayer')) {
@@ -1558,7 +1562,7 @@
         } catch {}
       }
       setSourceMode('station');
-      if ($('epStationSearch')) $('epStationSearch').value = '';
+      if ($('epStationSearch')) (window.setGuardedValue ? window.setGuardedValue($('epStationSearch'), '') : ($('epStationSearch').value = ''));
       populateStationSelect();
       if ($('epStationSelect') && caseFile) $('epStationSelect').value = caseFile;
       showSubTab('workbench');
@@ -1578,7 +1582,7 @@
         } catch {}
       }
       setSourceMode('attempt');
-      if ($('epAttemptSearch')) $('epAttemptSearch').value = '';
+      if ($('epAttemptSearch')) (window.setGuardedValue ? window.setGuardedValue($('epAttemptSearch'), '') : ($('epAttemptSearch').value = ''));
       populateAttemptSelect();
       if ($('epAttemptSelect') && sessionId) $('epAttemptSelect').value = sessionId;
       showSubTab('workbench');

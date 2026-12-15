@@ -332,7 +332,7 @@
                       <option value="plan_ext">Extended &amp; updates (#101–157)</option>
                       <option value="plan_mock">Reserved mock (#89–100)</option>
                     </select>
-                    <input id="stationfilter" autocomplete="off" placeholder="Number, video, telephone or #rank">
+                    <input id="stationfilter" type="search" name="stationPickerQuery" readonly autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore="true" data-lpignore="true" placeholder="Number, video, telephone or #rank">
                   </div>
                   <div class="row"><select id="stationpick" aria-label="Choose station"></select><button type="button" id="pickload">Load station</button></div>
                 </div>
@@ -697,7 +697,7 @@
         <div class="cases-toolbar-top">
           <div class="m3-search-pill">
             <svg class="search-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            <input id="libsearch" aria-label="Search by station, modality or #rank" autocomplete="off" placeholder="Station, format or #rank">
+            <input id="libsearch" type="search" name="stationLibraryQuery" readonly aria-label="Search by station, modality or #rank" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore="true" data-lpignore="true" placeholder="Station, format or #rank">
             <button type="button" id="libAiFindBtn" class="ai-find-btn" title="Describe the kind of station you want in plain English">AI match</button>
             <button type="button" id="libSearchClear" class="m3-search-clear" hidden aria-label="Clear search">×</button>
           </div>
@@ -817,8 +817,18 @@
               <option value="shaky">Shaky</option>
               <option value="solid">Solid</option>
             </select>
-            <input id="expSearch" type="search" autocomplete="off" placeholder="Search condition, test or phrase…">
+            <button type="button" id="expSearchToggle" class="quiet exp-search-toggle" aria-expanded="false" aria-controls="expSearchWrap">
+              <svg class="search-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <span>Search</span>
+            </button>
             <button type="button" id="expNextBtn" class="primary">Next topic</button>
+          </div>
+          <div class="exp-search-wrap" id="expSearchWrap" hidden>
+            <div class="m3-search-pill exp-search-pill">
+              <svg class="search-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input id="expSearch" name="explanationTopicQuery" type="search" readonly autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore="true" data-lpignore="true" aria-label="Search explanation topics by condition, test or phrase" placeholder="Search condition, test or phrase…">
+              <button type="button" id="expSearchClose" class="m3-search-clear" aria-label="Close search">×</button>
+            </div>
           </div>
 
           <div class="exp-voice-opts" id="expVoiceOpts">
@@ -842,6 +852,11 @@
           </div>
 
           <h2 id="expTopicTitle" class="exp-topic-title"></h2>
+
+          <div class="exp-context-box" id="expContextBox">
+            <div class="exp-cue-label">Clinical context</div>
+            <p id="expContextText" class="exp-context-text"></p>
+          </div>
 
           <div class="exp-cue-box" id="expCueBox">
             <div class="exp-cue-label">Patient says</div>
@@ -1017,7 +1032,7 @@
           <div id="epStationPicker" class="ep-grid-opts" style="margin-top:12px">
             <div>
               <label for="epStationSearch">Filter station</label>
-              <input id="epStationSearch" autocomplete="off" placeholder="Search by number, topic, or patient…">
+              <input id="epStationSearch" type="search" name="episodeStationQuery" readonly autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore="true" data-lpignore="true" placeholder="Search by number, topic, or patient…">
             </div>
             <div>
               <label for="epStationSelect">Station</label>
@@ -1029,7 +1044,7 @@
             <div class="ep-grid-opts">
               <div>
                 <label for="epAttemptSearch">Filter my completed attempts</label>
-                <input id="epAttemptSearch" autocomplete="off" placeholder="Search past attempt by station, topic, or date…">
+                <input id="epAttemptSearch" type="search" name="episodeAttemptQuery" readonly autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore="true" data-lpignore="true" placeholder="Search past attempt by station, topic, or date…">
               </div>
               <div>
                 <label for="epAttemptSelect">Completed Consultation Attempt</label>
@@ -1180,7 +1195,7 @@
 
         <div class="card ep-list-card">
           <div class="row filter-row">
-            <input id="epLibSearch" aria-label="Search episodes by title or station" autocomplete="off" placeholder="Search by title or station…">
+            <input id="epLibSearch" type="search" name="episodeLibraryQuery" readonly aria-label="Search episodes by title or station" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore="true" data-lpignore="true" placeholder="Search by title or station…">
             <select id="epLibFilter" aria-label="Filter episodes">
               <option value="all">All episodes</option>
               <option value="upgrade">Personal Upgrades only</option>
@@ -1208,7 +1223,7 @@
             </div>
           </div>
           <div class="row filter-row" style="margin-top:10px">
-            <input id="epBatchSearch" autocomplete="off" placeholder="Search stations to queue…">
+            <input id="epBatchSearch" type="search" name="episodeBatchQuery" readonly autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore="true" data-lpignore="true" placeholder="Search stations to queue…">
             <select id="epBatchFilter">
               <option value="no_episode">No episode yet</option>
               <option value="all">All remote</option>
@@ -1528,7 +1543,7 @@
       <div class="cmd-sheet">
         <div class="cmd-head">
           <svg class="search-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input id="cmdInput" autocomplete="off" placeholder="Number, video, telephone or #rank">
+          <input id="cmdInput" name="quickJumpStationQuery" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore="true" data-lpignore="true" placeholder="Number, video, telephone or #rank">
           <button type="button" id="cmdCloseBtn" class="m3-search-clear" aria-label="Close">×</button>
         </div>
         <div id="cmdList" class="cmd-list"></div>
