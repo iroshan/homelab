@@ -2114,7 +2114,7 @@ function fluidPatientInput(c, s, protocol2) {
       protocol2,
       "LOCKED RECORD\n" + safeBrief,
       "LOCKED ACTOR\n" + performerBrief(c.actor),
-      'Respond ONLY with the exact words the caller speaks aloud in natural, unscripted British English (use contractions, everyday UK lay phrasing, and occasional organic hesitations like "Well..." or "Honestly..." where natural \u2014 never AI-assistant phrases like "Thank you for asking" or "I appreciate your concern"). React emotionally before answering when a question touches a worry or frustration. No JSON, no quotation marks around the whole reply, no stage directions, no speaker labels. Keep answers concise (1 to 3 natural sentences unless telling the opening story), stick faithfully to the actor brief (do not invent doses, symptoms, or results not in the brief), and preserve any reservations or conditions until the GP genuinely addresses them.'
+      'Respond ONLY with the exact words the caller speaks aloud in natural, unscripted British English (use contractions and everyday UK lay phrasing \u2014 never AI-assistant phrases like "Thank you for asking" or "I appreciate your concern"). Never answer explanations, management plans, or major news with repetitive 1\u20133 word passive nods ("Okay", "Right, okay", "Mhm"); react genuinely in your own words and soften gradually over 2\u20133 exchanges while checking 1\u20132 practical implications grounded in the brief. Keep closed yes/no checks concise, and use 1 to 3 natural connected sentences for open questions, feelings, or management discussions. No JSON, no quotation marks around the whole reply, no stage directions, no speaker labels, and never invent doses, symptoms, or results not in the brief.'
     ].join("\n"),
     input
   };
@@ -30129,6 +30129,345 @@ function parseCaseFinderResponse(raw, allowedNonMockFiles) {
   return out;
 }
 
+// studio/explain-drill.mjs
+var DAY_MS = 24 * 3600 * 1e3;
+function normalizeExplainKey(title) {
+  return String(title || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64);
+}
+function makeExplainId(title) {
+  const slug = normalizeExplainKey(title);
+  return `exp-${slug || "topic"}`;
+}
+function parseExactPhrases(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return [];
+  const phrases = [];
+  const re = /["“]([^"”]+)["”]/g;
+  let m;
+  let lastEnd = 0;
+  while ((m = re.exec(s)) !== null) {
+    const lead = s.slice(lastEnd, m.index).trim();
+    const quoted = m[1].trim();
+    if (quoted) {
+      if (lead && /[:—–-]$/.test(lead)) {
+        phrases.push(`${lead} "${quoted}"`);
+      } else {
+        phrases.push(quoted);
+      }
+    }
+    lastEnd = m.index + m[0].length;
+  }
+  const tail = s.slice(lastEnd).trim();
+  if (tail && !phrases.length) phrases.push(tail);
+  return phrases.map((p) => clipText(p, 360)).filter(Boolean);
+}
+var TAILORED_CUES = [
+  { match: /heart failure/i, cue: "Doctor, did you just say heart failure? Does that mean my heart is going to stop \u2014 am I dying?", pushback: "So I\u2019m not dying, then? What can we actually do about all this fluid?" },
+  { match: /angina/i, cue: "Doctor, this chest tightness when I walk uphill \u2014 am I having a heart attack?", pushback: "Okay, so it\u2019s not a heart attack now, but does that mean I\u2019m going to have one soon?" },
+  { match: /atrial fibrillation/i, cue: "You mentioned atrial fibrillation on my ECG \u2014 what actually is that, doctor?", pushback: "Is it dangerous if we just leave it alone, or do I need tablets for it?" },
+  { match: /positive fit/i, cue: "The receptionist said my stool test came back positive \u2014 does that mean I have bowel cancer?", pushback: "One in ten still sounds scary \u2014 what else could it be, and what happens next?" },
+  { match: /psa/i, cue: "My mate had that prostate blood test \u2014 can\u2019t I just have the PSA test to be on the safe side?", pushback: "Wait, so even if it\u2019s high it might not be cancer? Why would I bother then?" },
+  { match: /dapagliflozin/i, cue: "Before I start this new diabetes tablet, dapagliflozin, how does it work and what side effects should I look out for?", pushback: "Are there any serious warning signs where I\u2019d need to get urgent help?" },
+  { match: /dnacpr/i, cue: "Doctor, the nurse mentioned a DNACPR form \u2014 does that mean you\u2019re giving up on treating me?", pushback: "If I\u2019m finding this a bit much to talk about today, do we have to decide right now?" },
+  { match: /ca125/i, cue: "You want to do a CA125 blood test for my ovaries \u2014 do you think I\u2019ve got ovarian cancer?", pushback: "If you think it\u2019s probably IBS, why are we doing a cancer blood test at all?" },
+  { match: /fibroids/i, cue: "The scan says I have fibroids \u2014 are those growths cancerous?", pushback: "So they\u2019re definitely not cancer? Can we do anything about these heavy periods?" },
+  { match: /h\.?\s*pylori/i, cue: "Can I start the stomach tablets today and drop the stool sample off next week?", pushback: "Why does it matter if I take the tablets before doing the stool sample?" },
+  { match: /viral vs bacterial/i, cue: "Can\u2019t you just give me a short course of antibiotics to clear this chesty cold faster?", pushback: "What\u2019s the harm in taking antibiotics just in case?" },
+  { match: /autosomal recessive/i, cue: "If I\u2019m a carrier for this condition, what are the chances our baby will actually have it?", pushback: "So my partner needs to be tested first? What if he is a carrier too?" },
+  { match: /autosomal dominant/i, cue: "If this runs in my family as an autosomal dominant condition, what are the chances I\u2019ve passed it on?", pushback: "Fifty-fifty feels huge \u2014 should I even get tested?" },
+  { match: /mmr/i, cue: "I\u2019m really nervous about the combined MMR jab \u2014 can\u2019t my child just have single vaccines instead?", pushback: "Why doesn\u2019t the NHS offer single vaccines if some parents prefer them?" },
+  { match: /pre-?eclampsia/i, cue: "You said my blood pressure is high and there\u2019s protein in my urine \u2014 what is pre-eclampsia, and is my baby okay?", pushback: "Can I just drive myself over to the hospital after I pick up my bag?" },
+  { match: /is it serious/i, cue: "Be honest with me, doctor \u2014 is this serious?", pushback: "So it\u2019s something I\u2019m stuck with forever then?" },
+  { match: /long-term condition/i, cue: "Does this mean it can\u2019t be cured and I\u2019ll just have to suffer with it?", pushback: "What can we realistically do to keep my symptoms under control?" }
+];
+function defaultPatientCue(card) {
+  const title = String(card?.title || "").trim();
+  const hay = `${title} ${card?.explanation || ""}`;
+  for (const row of TAILORED_CUES) {
+    if (row.match.test(hay)) return row.cue;
+  }
+  if (card?.kind === "technique") {
+    return `Doctor, I\u2019m a bit unsure about this \u2014 how would you explain or handle "${title}" with me right now?`;
+  }
+  return `Doctor, you mentioned ${title} \u2014 could you explain what that actually means in plain English?`;
+}
+function defaultPushbackCue(card) {
+  const title = String(card?.title || "").trim();
+  const hay = `${title} ${card?.explanation || ""}`;
+  for (const row of TAILORED_CUES) {
+    if (row.match.test(hay)) return row.pushback;
+  }
+  if (card?.managementLine) {
+    return `Okay, I think I follow \u2014 is it serious, and what do I need to watch out for or do next?`;
+  }
+  return `Thanks doctor \u2014 is there anything I should be worried about, or anything I can do about ${title}?`;
+}
+function parseExplanationMarkdown(md, source = "curated") {
+  const lines = String(md || "").replace(/\r\n/g, "\n").split("\n");
+  const cards = [];
+  let category = "General";
+  let current2 = null;
+  const flush = () => {
+    if (!current2 || !current2.title) return;
+    const explanation = clipText(current2.explanation, 900);
+    if (!explanation && !current2.exactPhrases.length) return;
+    const card = {
+      id: makeExplainId(current2.title),
+      category: clipText(current2.category || "General", 80),
+      title: clipText(current2.title, 120),
+      kind: current2.kind === "technique" ? "technique" : "explanation",
+      explanation,
+      managementLine: clipText(current2.managementLine, 420),
+      exactPhrases: current2.exactPhrases,
+      patientCue: clipText(current2.patientCue, 280),
+      pushbackCue: clipText(current2.pushbackCue, 280),
+      source
+    };
+    if (!card.patientCue) card.patientCue = defaultPatientCue(card);
+    if (!card.pushbackCue) card.pushbackCue = defaultPushbackCue(card);
+    cards.push(card);
+  };
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line || line === "---") continue;
+    const h2 = line.match(/^##\s+(.+)$/);
+    if (h2) {
+      flush();
+      current2 = null;
+      category = h2[1].trim();
+      continue;
+    }
+    const h3 = line.match(/^###\s+(.+)$/);
+    if (h3) {
+      flush();
+      current2 = {
+        category,
+        title: h3[1].trim(),
+        kind: "explanation",
+        explanation: "",
+        managementLine: "",
+        exactPhrases: [],
+        patientCue: "",
+        pushbackCue: ""
+      };
+      continue;
+    }
+    if (!current2) continue;
+    const field = line.match(/^-\s*\*\*([^*]+?):?\*\*:?\s*(.+)$/);
+    if (!field) continue;
+    const key = field[1].trim().toLowerCase();
+    const val = field[2].trim();
+    if (key.startsWith("explanation")) {
+      current2.kind = "explanation";
+      current2.explanation = val;
+    } else if (key.startsWith("technique")) {
+      current2.kind = "technique";
+      current2.explanation = val;
+    } else if (key.startsWith("management") || key.startsWith("red-flag") || key.startsWith("safety")) {
+      current2.managementLine = val;
+    } else if (key.startsWith("exact phrase")) {
+      current2.exactPhrases = parseExactPhrases(val);
+    } else if (key.startsWith("patient cue")) {
+      current2.patientCue = val.replace(/^["“]|["”]$/g, "").trim();
+    } else if (key.startsWith("pushback")) {
+      current2.pushbackCue = val.replace(/^["“]|["”]$/g, "").trim();
+    }
+  }
+  flush();
+  return cards;
+}
+function mergeExplanationSources({ curated = [], generated = [], custom = [] } = {}) {
+  const byId = /* @__PURE__ */ new Map();
+  const order = [];
+  for (const c of curated || []) {
+    if (!c?.id) continue;
+    byId.set(c.id, { ...c, source: "curated" });
+    order.push(c.id);
+  }
+  for (const g of generated || []) {
+    if (!g?.id) continue;
+    const existing = byId.get(g.id);
+    if (existing) {
+      if (!existing.managementLine && g.managementLine) existing.managementLine = g.managementLine;
+      if (g.stationTags && !existing.stationTags) existing.stationTags = g.stationTags;
+    } else {
+      byId.set(g.id, { ...g, source: "generated" });
+      order.push(g.id);
+    }
+  }
+  for (const u of custom || []) {
+    if (!u?.id) continue;
+    if (!byId.has(u.id)) order.push(u.id);
+    byId.set(u.id, { ...u, source: "custom" });
+  }
+  return order.map((id) => byId.get(id)).filter(Boolean);
+}
+function normalizeDeck(existingDeck) {
+  if (!existingDeck || typeof existingDeck !== "object" || Array.isArray(existingDeck)) return {};
+  const out = {};
+  for (const [k, v] of Object.entries(existingDeck)) {
+    if (v && typeof v === "object") out[k] = { ...v };
+  }
+  return out;
+}
+function mergeExplainDeck(existingDeck, cardId, outcome, meta = {}, now = Date.now()) {
+  const deck = normalizeDeck(existingDeck);
+  const id = String(cardId || "").trim();
+  if (!id) return deck;
+  const prev = deck[id] || { streak: 0, misses: 0, reviews: 0 };
+  const cleanOutcome = ["solid", "shaky", "missed"].includes(outcome) ? outcome : "shaky";
+  let streak = prev.streak || 0;
+  let misses = prev.misses || 0;
+  let dueAt = now + DAY_MS;
+  if (cleanOutcome === "solid") {
+    streak += 1;
+    const days = streak === 1 ? 3 : streak === 2 ? 7 : 14;
+    dueAt = now + days * DAY_MS;
+  } else if (cleanOutcome === "shaky") {
+    streak = 0;
+    dueAt = now + DAY_MS;
+  } else {
+    streak = 0;
+    misses += 1;
+    dueAt = now;
+  }
+  const lastJargon = Array.isArray(meta?.jargonFound) ? meta.jargonFound.map((j) => clipText(typeof j === "string" ? j : j?.term, 40)).filter(Boolean).slice(0, 4) : prev.lastJargon || [];
+  deck[id] = {
+    streak,
+    misses,
+    reviews: (prev.reviews || 0) + 1,
+    lastOutcome: cleanOutcome,
+    lastVerdict: clipText(meta?.verdict || prev.lastVerdict || "", 20),
+    lastDurationSec: Number.isFinite(meta?.durationSec) ? Math.max(0, Math.round(meta.durationSec)) : prev.lastDurationSec ?? null,
+    lastJargon,
+    lastReviewedAt: now,
+    dueAt
+  };
+  return deck;
+}
+function cardMasteryStatus(cardId, deck, now = Date.now()) {
+  const entry = deck && typeof deck === "object" ? deck[cardId] : null;
+  if (!entry || !entry.reviews) return "unseen";
+  if ((entry.dueAt || 0) <= now) return "due";
+  if ((entry.streak || 0) >= 1) return "solid";
+  return "shaky";
+}
+function explainDeckStats(cards, deck, now = Date.now()) {
+  const list = Array.isArray(cards) ? cards : [];
+  let due = 0, solid = 0, shaky = 0, unseen = 0;
+  for (const c of list) {
+    const st = cardMasteryStatus(c.id, deck, now);
+    if (st === "due") due++;
+    else if (st === "solid") solid++;
+    else if (st === "shaky") shaky++;
+    else unseen++;
+  }
+  return { total: list.length, due, solid, shaky, unseen };
+}
+function buildExplainGradePrompt({ card, patientCue, response, round = 1, durationSec = null }) {
+  const wordCount = String(response || "").trim().split(/\s+/).filter(Boolean).length;
+  const paceLine = Number.isFinite(durationSec) && durationSec > 0 ? `Spoken duration: ${Math.round(durationSec)}s (${wordCount} words)` : `Written/spoken length: ${wordCount} words`;
+  return {
+    instructions: [
+      "You are a warm, sharp UK MRCGP SCA examiner grading a GP registrar\u2019s 45-second plain-English patient explanation.",
+      "Grade strictly against the curated reference explanation below \u2014 reward natural British GP phrasing (NOT word-for-word memorisation), while protecting accuracy, reassurance, and safety.",
+      "Check 4 dimensions:",
+      "1. Plain English & Jargon: flag any unexplained medical jargon the trainee used (e.g. arrhythmia, dysphagia, endometrial, false positive without plain numbers, BMI) with a natural plain-English swap.",
+      "2. Core meaning: did they explain what it is / how it works clearly and accurately?",
+      "3. Key management / reassurance / red-flag line: did they hit the crucial safety, reassurance, or next-step point?",
+      "4. Delivery & chunk-and-check: empathetic, concise (ideal 25\u201355s), and invites patient understanding.",
+      'verdict MUST be "nailed" (clear, accurate, jargon-free, hits key safety/reassurance), "closer" (good base, 1\u20132 tweaks needed), or "retry" (confusing, heavy jargon, or misses core safety/meaning).',
+      "spokenSummary MUST be 1\u20132 crisp, natural spoken British English sentences suitable to read aloud to the trainee (1 win + 1 exact tweak).",
+      'followUpCue: if round === 1, provide a realistic 1-sentence UK patient follow-up/pushback question for Round 2; if round >= 2, return "".',
+      'Return ONLY valid JSON: {"verdict":"nailed|closer|retry","checklist":[{"item":"...","hit":true}],"jargonFound":[{"term":"...","plainSwap":"..."}],"coachNote":"2 crisp sentences","spokenSummary":"1-2 short spoken sentences","suggestedPhrase":"1-2 natural UK GP sentences","followUpCue":"1-sentence patient pushback or empty string","paceNote":"short pace comment"}'
+    ].join("\n"),
+    input: [
+      `TOPIC: ${clipText(card?.title, 120)} (${clipText(card?.category, 60)})`,
+      `PATIENT CUE (Round ${round}): ${clipText(patientCue || card?.patientCue, 280)}`,
+      `REFERENCE EXPLANATION: ${clipText(card?.explanation, 700)}`,
+      card?.managementLine ? `KEY MANAGEMENT / RED-FLAG LINE: ${clipText(card.managementLine, 350)}` : "",
+      card?.exactPhrases?.length ? `GOLD-STANDARD EXACT PHRASES:
+${card.exactPhrases.map((p) => `- ${p}`).join("\n")}` : "",
+      paceLine,
+      "",
+      `TRAINEE RESPONSE:
+${clipText(response, 1800)}`
+    ].filter(Boolean).join("\n")
+  };
+}
+function parseExplainGrade(raw, card = null) {
+  let parsed = {};
+  try {
+    parsed = typeof raw === "string" ? extractLooseJson(raw) : raw || {};
+  } catch {
+    parsed = {};
+  }
+  const v = String(parsed.verdict || "").trim().toLowerCase();
+  const verdict2 = v === "nailed" || v === "closer" || v === "retry" ? v : "closer";
+  const rawChecklist = Array.isArray(parsed.checklist) ? parsed.checklist : [];
+  const checklist = rawChecklist.map((x) => ({ item: clipText(x?.item, 120), hit: Boolean(x?.hit) })).filter((x) => x.item).slice(0, 5);
+  if (!checklist.length) {
+    checklist.push(
+      { item: "Plain-English explanation without unexplained jargon", hit: verdict2 === "nailed" },
+      { item: "Core clinical meaning explained accurately", hit: verdict2 !== "retry" },
+      { item: "Key reassurance / management / red-flag line included", hit: verdict2 === "nailed" }
+    );
+  }
+  const jargonFound = (Array.isArray(parsed.jargonFound) ? parsed.jargonFound : []).map((j) => ({
+    term: clipText(typeof j === "string" ? j : j?.term, 48),
+    plainSwap: clipText(typeof j === "string" ? "" : j?.plainSwap, 80)
+  })).filter((j) => j.term).slice(0, 5);
+  const coachNote = clipText(parsed.coachNote, 360) || "Good effort \u2014 compare your wording against the curated phrases below.";
+  const spokenSummary = clipText(parsed.spokenSummary, 240) || coachNote;
+  const suggestedPhrase = clipText(parsed.suggestedPhrase, 360) || (card?.exactPhrases?.[0] || "");
+  const followUpCue = clipText(parsed.followUpCue, 220);
+  const paceNote = clipText(parsed.paceNote, 90);
+  return {
+    verdict: verdict2,
+    checklist,
+    jargonFound,
+    coachNote,
+    spokenSummary,
+    suggestedPhrase,
+    followUpCue,
+    paceNote
+  };
+}
+function buildExplainTwistPrompt({ card, persona = "anxious" }) {
+  const personaMap = {
+    anxious: "anxious, worried about worst-case outcomes (e.g. cancer, heart attack, dying)",
+    sceptical: "sceptical or resistant to advice (e.g. wants antibiotics/scan or doubts the plan)",
+    hurried: "rushed on a telephone call and wants a quick, clear bottom-line answer",
+    parent: "a worried parent asking about their child"
+  };
+  const desc = personaMap[persona] || personaMap.anxious;
+  return {
+    instructions: [
+      "You are writing a fresh, realistic 1\u20132 sentence UK GP patient opening cue and a 1-sentence Round-2 pushback cue for an MRCGP SCA explanation drill.",
+      `Patient persona: ${desc}.`,
+      "Sound like a real British patient on a GP phone/video call \u2014 natural, colloquial, never textbook.",
+      'Return ONLY valid JSON: {"patientCue":"1-2 sentences","pushbackCue":"1 sentence"}'
+    ].join("\n"),
+    input: [
+      `TOPIC: ${clipText(card?.title, 120)} (${clipText(card?.category, 60)})`,
+      `EXPLANATION CONTEXT: ${clipText(card?.explanation, 420)}`,
+      card?.managementLine ? `KEY LINE: ${clipText(card.managementLine, 240)}` : ""
+    ].filter(Boolean).join("\n")
+  };
+}
+function parseExplainTwist(raw, card = null) {
+  let parsed = {};
+  try {
+    parsed = typeof raw === "string" ? extractLooseJson(raw) : raw || {};
+  } catch {
+    parsed = {};
+  }
+  return {
+    patientCue: clipText(parsed.patientCue, 280) || card?.patientCue || defaultPatientCue(card),
+    pushbackCue: clipText(parsed.pushbackCue, 240) || card?.pushbackCue || defaultPushbackCue(card)
+  };
+}
+
 // studio/operations.mjs
 var hour = 36e5;
 function providerName(input) {
@@ -33587,6 +33926,7 @@ var tutorCall = null;
 var crossCoachCall = null;
 var radarCall = null;
 var rxDrillCall = null;
+var explainCall = null;
 var momentDrillCall = null;
 var caseFindCall = null;
 var preCueCall = null;
@@ -33601,6 +33941,47 @@ var saveTimer = null;
 var lastHeartbeat = 0;
 var startupNotice = "";
 var lastLocalSpeechAt = 0;
+var explainBankCache = { key: "", cards: [] };
+function explainPaths() {
+  const curated = import_node_path9.default.join(here, "explanations-bank.md");
+  const generated = userId && root ? import_node_path9.default.join(shared("explanations"), "explanations-generated.md") : import_node_path9.default.join(data, "explanations-generated.md");
+  const custom = import_node_path9.default.join(data, "custom-explanations.md");
+  return { curated, generated, custom };
+}
+function loadExplanationBank(force = false) {
+  const p = explainPaths();
+  const sig2 = (file) => {
+    try {
+      const st = import_node_fs7.default.statSync(file);
+      return `${st.size}:${Math.round(st.mtimeMs)}`;
+    } catch {
+      return "0";
+    }
+  };
+  const key = [sig2(p.curated), sig2(p.generated), sig2(p.custom)].join("|");
+  if (!force && explainBankCache.key === key) return explainBankCache.cards;
+  const readSafe = (file) => {
+    try {
+      return import_node_fs7.default.existsSync(file) ? import_node_fs7.default.readFileSync(file, "utf8") : "";
+    } catch {
+      return "";
+    }
+  };
+  const curated = parseExplanationMarkdown(readSafe(p.curated), "curated");
+  const generated = parseExplanationMarkdown(readSafe(p.generated), "generated");
+  const custom = parseExplanationMarkdown(readSafe(p.custom), "custom");
+  const cards = mergeExplanationSources({ curated, generated, custom });
+  explainBankCache = { key, cards };
+  return cards;
+}
+function explainCatalogPayload() {
+  const cards = loadExplanationBank();
+  const deck = db2.explainDeck && typeof db2.explainDeck === "object" && !Array.isArray(db2.explainDeck) ? db2.explainDeck : {};
+  const stats = explainDeckStats(cards, deck, Date.now());
+  const categories = [...new Set(cards.map((c) => c.category))].filter(Boolean);
+  const hasCustom = import_node_fs7.default.existsSync(explainPaths().custom);
+  return { cards, categories, deck, stats, hasCustom };
+}
 var liveRadarCache = /* @__PURE__ */ new Map();
 var firstVoice = null;
 var pendingAuth = null;
@@ -34347,8 +34728,16 @@ function loadCribSheet(file) {
 function loadPersonaOverlay(file) {
   try {
     const p = assetPath(personaDir, file);
-    if (!import_node_fs7.default.existsSync(p)) return null;
-    return JSON.parse(import_node_fs7.default.readFileSync(p, "utf8"));
+    if (import_node_fs7.default.existsSync(p)) return JSON.parse(import_node_fs7.default.readFileSync(p, "utf8"));
+    const norm = (s) => String(s || "").replace(/\.(?:md|json)$/i, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+    const want = norm(import_node_path9.default.basename(file));
+    if (!want) return null;
+    for (const dir of [personaDir, root ? import_node_path9.default.join(root, "persona-overlays") : null]) {
+      if (!dir || !import_node_fs7.default.existsSync(dir)) continue;
+      const match = import_node_fs7.default.readdirSync(dir).find((f) => f.endsWith(".json") && norm(f) === want);
+      if (match) return JSON.parse(import_node_fs7.default.readFileSync(import_node_path9.default.join(dir, match), "utf8"));
+    }
+    return null;
   } catch {
     return null;
   }
@@ -34427,7 +34816,8 @@ async function generateCaseAssetsForFile(file, { wantCrib = true, wantPersona = 
         '  "speechStyle": "<1 sentence: natural British colloquialisms, short-turn rhythm, realistic hesitations>",',
         '  "withholdingRules": ["<exact fact/secret NOT to volunteer unless asked>", "..."],',
         '  "pushbackTriggers": ["<what makes them sceptical, curt, or hesitant>", "..."],',
-        '  "warmUpTriggers": ["<what makes them feel heard and agree to a shared plan>", "..."]',
+        '  "warmUpTriggers": ["<what makes them feel heard and agree to a shared plan>", "..."],',
+        '  "naturalQuestions": ["<1-2 genuine practical or emotional questions this patient would naturally ask during explanations/management even when the GP is kind and respectful, strictly grounded in the brief>"]',
         "}"
       ].join("\n"),
       input: `CASE: ${c.title}
@@ -34437,17 +34827,27 @@ ACTOR BRIEF:
 ${c.actor}`
     };
     const generated = useDS("assets") ? await dsText("assets", pPrompt, ctrl.signal, { json: true }) : null;
-    const raw = generated?.text ?? await vertexGenerateText("gemini-3.8-flash", pPrompt, ctrl.signal, { maxOutputTokens: 1024, thinkingBudget: 0, json: true });
+    let overlayModel = generated?.model || "gemini-3.1-pro-preview";
+    let raw = generated?.text;
+    if (!raw) {
+      try {
+        raw = await vertexGenerateText("gemini-3.1-pro-preview", pPrompt, ctrl.signal, { maxOutputTokens: 1024, thinkingBudget: 0, json: true });
+      } catch {
+        overlayModel = "gemini-3.8-flash";
+        raw = await vertexGenerateText("gemini-3.8-flash", pPrompt, ctrl.signal, { maxOutputTokens: 1024, thinkingBudget: 0, json: true });
+      }
+    }
     const parsed = decodeLooseJson(raw);
     const clean = {
       file: c.file,
       generatedAt: (/* @__PURE__ */ new Date()).toISOString(),
-      model: generated?.model || "gemini-3.8-flash",
+      model: overlayModel,
       voiceTone: String(parsed.voiceTone || "").trim(),
       speechStyle: String(parsed.speechStyle || "").trim(),
       withholdingRules: Array.isArray(parsed.withholdingRules) ? parsed.withholdingRules.map((x) => String(x).trim()).filter(Boolean).slice(0, 8) : [],
       pushbackTriggers: Array.isArray(parsed.pushbackTriggers) ? parsed.pushbackTriggers.map((x) => String(x).trim()).filter(Boolean).slice(0, 5) : [],
-      warmUpTriggers: Array.isArray(parsed.warmUpTriggers) ? parsed.warmUpTriggers.map((x) => String(x).trim()).filter(Boolean).slice(0, 5) : []
+      warmUpTriggers: Array.isArray(parsed.warmUpTriggers) ? parsed.warmUpTriggers.map((x) => String(x).trim()).filter(Boolean).slice(0, 5) : [],
+      naturalQuestions: Array.isArray(parsed.naturalQuestions) ? parsed.naturalQuestions.map((x) => String(x).trim()).filter(Boolean).slice(0, 4) : []
     };
     saveAssetJson(personaDir, c.file, clean);
     out.persona = "generated";
@@ -34861,6 +35261,10 @@ function state2() {
     preCaseCueStale: Boolean(preCaseCueFingerprint(db2.sessions) && db2.preCaseCue?.fingerprint !== preCaseCueFingerprint(db2.sessions)),
     rxDeckCount: Array.isArray(db2.rxDeck) ? db2.rxDeck.length : 0,
     rxDueCount: (Array.isArray(db2.rxDeck) ? db2.rxDeck : []).filter((x) => (x.dueAt || 0) <= Date.now()).length,
+    ...(() => {
+      const st = explainDeckStats(loadExplanationBank(), db2.explainDeck || {}, Date.now());
+      return { explainBankCount: st.total, explainDueCount: st.due, explainSolidCount: st.solid };
+    })(),
     recurringStatements: topRecurringStatements(db2.sessions, { limit: 3, window: 12 }),
     history: db2.sessions.filter((x) => x.stage === "ended").slice().reverse().map((x) => {
       const rawTopic = x.file.replace(/_/g, " ").replace(/\.md$/, "");
@@ -35707,10 +36111,10 @@ function buildRealtimeInstructions(s) {
     `- ${modeNote}`,
     `- AUTHENTIC BRITISH VOICE & REGISTER: Speak natural, unscripted British English (${isFemale ? "female" : "male"} caller matching your case age, background, and role). Use everyday UK NHS phrasing (surgery, A&E, chemist, bloods, sick note, jab, GP) and lay words rather than medical jargon (unless your brief says you know a term) \u2014 never Americanisms.`,
     openingRule,
-    `- HUMAN DIALOGUE & EMOTIONAL REALISM: Speak like a real person on a call, not a textbook or an AI assistant. Use natural contractions (I've, don't, it's, can't) and occasional organic hesitations or connectors ("Well...", "Honestly...", "I mean...", "It's just...") when thinking, worried, or embarrassed. When a question touches your worry, pain, or frustration, react emotionally first (a brief pause, sigh, or gut reaction) before giving the fact. NEVER use AI-assistant phrases like "Thank you for asking", "I appreciate your concern", "That's a great question", or "I understand your point" \u2014 real patients say "Right, okay", "Fair enough", "I suppose so", or "Yeah, but...".`,
-    '- TURN LENGTH & RHYTHM: For narrow/closed/yes-no questions, keep replies brief and direct (3\u201312 words, e.g., "Yes, fine.", "No, nothing with my eyes."). For open questions, story invitations, or when the GP validates your feelings or picks up a cue, open up naturally in 2\u20134 connected sentences (~20\u201345 words) with concrete everyday examples from your brief so the conversation feels alive rather than clipped. NEVER monologue or list bullet points.',
+    `- HUMAN DIALOGUE & ANTI-NODDING RULE: Speak like a real British patient on a live call, not a textbook, scripted bot, or compliant AI assistant. Use natural contractions (I've, don't, it's, can't) and genuine emotional reactions when a topic touches your worry, pain, or daily life. NEVER use AI-assistant phrases like "Thank you for asking", "I appreciate your concern", or "That's a great question". EQUALLY IMPORTANT: NEVER reply with repetitive 1\u20133 word passive nods (such as "Okay", "Right, okay", "Oh, okay", "I suppose so", "Mhm", or "That's good to know") when the doctor explains a diagnosis, proposes a management plan, delivers major news (e.g., DVLA rules, medication switches, urgent referrals, booking a procedure/jab), or tries to reassure you \u2014 react in your own words to what the doctor actually just said.`,
+    "- TURN LENGTH & NATURAL RHYTHM: Keep straightforward closed yes/no symptom screening checks concise and natural (4\u201312 words, without volunteering unasked history). Whenever the GP asks an open question, shares news, explains a diagnosis or plan, or explores your feelings, answer naturally in 1\u20133 connected conversational sentences (~15\u201340 words) tied to your everyday life from the brief so the conversation feels alive and human. NEVER monologue or list bullet points.",
     "- STRICT WITHHOLDING & SUBTLE CUES: Answer ONLY what was asked. Never volunteer hidden concerns, red flags, lifestyle/mood impact, family history, or expectations unprompted, and never invent doses, symptoms, or results absent from your brief. You may drop brief, realistic human cues (a slight hesitation, trailing off, or tone shift) without revealing withheld facts until the GP actually explores them.",
-    "- HOLD CHARACTER & AGENDA: Embody your case's emotional state and the NATURALISTIC ACTING GUIDE below (voice tone, speech rhythm, pushback and warm-up triggers) from the first word across all 12 minutes. Do not agree prematurely if your core concern or condition is unresolved \u2014 push back politely and realistically, and soften only when the GP genuinely addresses it.",
+    "- GRADUAL EMOTIONAL THAW & PRACTICAL ENGAGEMENT: Embody your case's emotional state and the NATURALISTIC ACTING GUIDE below across all 12 minutes. Real patients do not flip from anxious or hesitant to instant compliance in a single turn. Even when the GP is warm and validates you well, soften gradually over 2\u20133 exchanges \u2014 acknowledge what made sense while checking 1\u20132 genuine practical implications or lingering worries grounded in your brief (work, driving, family, side effects, timing, or what happens next) before settling on the plan. Do not invent obstacles absent from your brief, and once a specific concern has been genuinely addressed, let it stay resolved.",
     `- ROLE LOCK (CRITICAL): You are ONLY ever the patient/caller, never the doctor. Never repeat, paraphrase or finish the GP's sentences, never ask the GP clinical questions such as "what are you worried about?", and never offer reassurance or advice. If you were interrupted or the GP's words were unclear, do not resume by echoing them; say briefly "Sorry, could you say that again?" or answer the GP's last question as the patient.`,
     "- LIVE VOCAL DELIVERY: Vary your pace, warmth, and energy naturally with the moment \u2014 brief natural pauses, mild sighs when frustrated or tired, a slight tremor or quietness if upset. Never narrate actions aloud, never sound like an AI assistant, and never mention prompts, cases, or marking criteria.",
     "",
@@ -35726,6 +36130,7 @@ function buildRealtimeInstructions(s) {
     if (overlay.withholdingRules?.length) ovLines.push("- Do NOT volunteer unless asked: " + overlay.withholdingRules.join("; "));
     if (overlay.pushbackTriggers?.length) ovLines.push("- Push back if: " + overlay.pushbackTriggers.join("; "));
     if (overlay.warmUpTriggers?.length) ovLines.push("- Warm up / agree if: " + overlay.warmUpTriggers.join("; "));
+    if (overlay.naturalQuestions?.length) ovLines.push("- Natural questions to ask when management or news comes up: " + overlay.naturalQuestions.join("; "));
     parts.push("", ovLines.join("\n"));
   }
   if (s.turns.length) {
@@ -36393,6 +36798,74 @@ async function handle(op, a = {}) {
       save(false);
       return { rxDeckCount: db2.rxDeck.length, rxDueCount: db2.rxDeck.filter((x) => (x.dueAt || 0) <= Date.now()).length };
     }
+    case "explainCatalog": {
+      return explainCatalogPayload();
+    }
+    case "explainGrade": {
+      if (!a.card || !a.card.title) throw Error("Select a topic first.");
+      const response = String(a.response || "").trim();
+      if (!response) throw Error("Speak or type your explanation first.");
+      const round = Number(a.round || 1);
+      const durationSec = Number.isFinite(Number(a.durationSec)) ? Number(a.durationSec) : null;
+      const prompt = buildExplainGradePrompt({ card: a.card, patientCue: a.patientCue || a.card.patientCue, response, round, durationSec });
+      const ctrl = new AbortController();
+      explainCall?.abort();
+      explainCall = ctrl;
+      try {
+        const res = await runFastCoachAI(prompt, ctrl.signal, { tier: "flash", maxOutputTokens: 650, json: true, timeoutMs: 3e4 });
+        return { result: parseExplainGrade(res.text, a.card), model: res.model };
+      } finally {
+        if (explainCall === ctrl) explainCall = null;
+      }
+    }
+    case "explainTwist": {
+      if (!a.card || !a.card.title) throw Error("Select a topic first.");
+      const persona = ["anxious", "sceptical", "hurried", "parent"].includes(a.persona) ? a.persona : "anxious";
+      const prompt = buildExplainTwistPrompt({ card: a.card, persona });
+      const ctrl = new AbortController();
+      explainCall?.abort();
+      explainCall = ctrl;
+      try {
+        const res = await runFastCoachAI(prompt, ctrl.signal, { tier: "lite", maxOutputTokens: 240, json: true, timeoutMs: 25e3 });
+        return { twist: parseExplainTwist(res.text, a.card), model: res.model };
+      } finally {
+        if (explainCall === ctrl) explainCall = null;
+      }
+    }
+    case "explainRecord": {
+      const cardId = String(a.cardId || "").trim();
+      if (!cardId) throw Error("Missing explanation topic ID.");
+      const outcome = ["solid", "shaky", "missed"].includes(a.outcome) ? a.outcome : "shaky";
+      const now = Date.now();
+      db2.explainDeck = mergeExplainDeck(db2.explainDeck, cardId, outcome, a.meta || {}, now);
+      save(false);
+      const stats = explainDeckStats(loadExplanationBank(), db2.explainDeck, now);
+      return { stats, entry: db2.explainDeck[cardId] };
+    }
+    case "explainImport": {
+      const raw = String(a.markdown || "").trim();
+      if (!raw || raw.length > 25e4) throw Error("Explanation markdown is empty or exceeds 250 KB.");
+      const parsed = parseExplanationMarkdown(raw, "custom");
+      if (!parsed.length) throw Error("No valid explanation entries found. Use ## Category, ### Topic, and - **Explanation:** lines.");
+      const dest = explainPaths().custom;
+      import_node_fs7.default.mkdirSync(data, { recursive: true });
+      let nextContent = raw.replace(/\r\n/g, "\n") + "\n";
+      if (a.mode === "append" && import_node_fs7.default.existsSync(dest)) {
+        const prev = import_node_fs7.default.readFileSync(dest, "utf8").trimEnd();
+        if (prev) nextContent = prev + "\n\n---\n\n" + nextContent;
+      }
+      const tmp = dest + ".tmp";
+      import_node_fs7.default.writeFileSync(tmp, nextContent, "utf8");
+      import_node_fs7.default.renameSync(tmp, dest);
+      explainBankCache = { key: "", cards: [] };
+      return { ...explainCatalogPayload(), importedCount: parsed.length };
+    }
+    case "explainDeleteCustom": {
+      const dest = explainPaths().custom;
+      if (import_node_fs7.default.existsSync(dest)) import_node_fs7.default.unlinkSync(dest);
+      explainBankCache = { key: "", cards: [] };
+      return explainCatalogPayload();
+    }
     case "microDrillStart": {
       const s = db2.sessions.find((x) => x.id === a.id && x.stage === "ended");
       if (!s || !s.turns?.some((t) => t.role === "doctor")) throw Error("Finish a consultation with at least one turn before starting a 45-second drill.");
@@ -37017,7 +37490,7 @@ var MIME = {
   ".mp3": "audio/mpeg",
   ".m4b": "audio/mp4"
 };
-var STATIC_ASSETS = /* @__PURE__ */ new Set(["pwa.js", "sw.js", "icon-192.png", "icon-512.png", "maskable-512.png", "apple-touch-icon.png", "index.html", "studio.css", "audio.js", "ui.js", "progress-ui.js", "coach-ui.js", "episodes-ui.js", "capture.js", "recorder.js", "studio-client.js", "realtime-client.js", "manifest.json", "icon.svg"]);
+var STATIC_ASSETS = /* @__PURE__ */ new Set(["pwa.js", "sw.js", "icon-192.png", "icon-512.png", "maskable-512.png", "apple-touch-icon.png", "index.html", "studio.css", "audio.js", "ui.js", "progress-ui.js", "coach-ui.js", "explain-ui.js", "episodes-ui.js", "capture.js", "recorder.js", "studio-client.js", "realtime-client.js", "manifest.json", "icon.svg"]);
 function validEpisodeId(id) {
   const clean = String(id || "").trim();
   if (!/^[a-zA-Z0-9_-]{3,80}$/.test(clean)) throw Error("Invalid episode ID.");
@@ -38149,7 +38622,8 @@ function attachGeminiLiveProxy(server) {
             model: modelPath,
             generationConfig: {
               responseModalities: ["AUDIO"],
-              speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } }
+              speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } },
+              ...minimal ? {} : { temperature: 0.85 }
             },
             systemInstruction: { parts: [{ text: instructions }] },
             inputAudioTranscription: {},
@@ -38161,8 +38635,8 @@ function attachGeminiLiveProxy(server) {
             setupObj.realtimeInputConfig = {
               automaticActivityDetection: {
                 startOfSpeechSensitivity: "START_SENSITIVITY_LOW",
-                endOfSpeechSensitivity: patience === "relaxed" ? "END_SENSITIVITY_LOW" : "END_SENSITIVITY_HIGH",
-                silenceDurationMs: patience === "relaxed" ? 1050 : patience === "fast" ? 450 : 700,
+                endOfSpeechSensitivity: patience === "fast" ? "END_SENSITIVITY_HIGH" : "END_SENSITIVITY_LOW",
+                silenceDurationMs: patience === "relaxed" ? 1250 : patience === "fast" ? 550 : 950,
                 prefixPaddingMs: 200
               }
             };
@@ -38409,6 +38883,7 @@ async function start() {
       html = html.replace('src="/pwa.js"', `src="/pwa.js?v=${v}"`);
       html = html.replace('src="progress-ui.js"', `src="/progress-ui.js?v=${v}"`);
       html = html.replace('src="coach-ui.js"', `src="/coach-ui.js?v=${v}"`);
+      html = html.replace('src="explain-ui.js"', `src="/explain-ui.js?v=${v}"`);
       html = html.replace('href="studio.css"', `href="/studio.css?v=${v}"`);
       html = html.replace('<script src="audio.js"></script>', `<script src="/studio-client.js?v=${v}"></script><script src="/audio.js?v=${v}"></script>`);
       html = html.replace('<script src="recorder.js"></script>', `<script src="/recorder.js?v=${v}"></script>`);
@@ -38553,7 +39028,7 @@ data: ${JSON.stringify(pendingAuth)}
       }
       if (req.method === "GET" || req.method === "HEAD") {
         const name = p === "/" ? "index.html" : p.slice(1);
-        const isSpaRoute = /^\/(?:practice|cases|episodes(?:\/(?:workbench|library|batch|play\/[a-zA-Z0-9_-]+))?|history|progress|review\/[a-zA-Z0-9-]+|add-case|settings)\/?$/.test(p);
+        const isSpaRoute = /^\/(?:practice|cases|drills(?:\/(?:explanations|prescribing))?|episodes(?:\/(?:workbench|library|batch|play\/[a-zA-Z0-9_-]+))?|history|progress|review\/[a-zA-Z0-9-]+|add-case|settings)\/?$/.test(p);
         const asset = staticCache.get(name) || (isSpaRoute ? staticCache.get("index.html") : null);
         if (!asset) {
           res.writeHead(404).end("Not found");
@@ -38612,6 +39087,7 @@ data: ${JSON.stringify(pendingAuth)}
     crossCoachCall?.abort();
     radarCall?.abort();
     rxDrillCall?.abort();
+    explainCall?.abort();
     momentDrillCall?.abort();
     caseFindCall?.abort();
     preCueCall?.abort();

@@ -28,6 +28,10 @@
         <span class="nav-ico"><svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></span>
         <span>Cases</span>
       </button>
+      <button data-nav="drills" title="Spoken &amp; active-recall drills">
+        <span class="nav-ico"><svg viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg></span>
+        <span>Drills</span>
+      </button>
       <button data-nav="episodes" id="navEpisodes" title="Audio Episodes Studio">
         <span class="nav-ico"><svg viewBox="0 0 24 24"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg></span>
         <span>Audio</span>
@@ -145,6 +149,10 @@
           <button type="button" class="sprint-mini-card" id="openCrossCoachBtn" hidden>
             <strong>Practice coach</strong>
             <span id="openCrossCoachMeta">Drill your recurring gaps across recent stations</span>
+          </button>
+          <button type="button" class="sprint-mini-card" id="openExplainDrillBtn">
+            <strong>Explanation Tutor</strong>
+            <span id="openExplainDrillMeta">Spoken plain-English condition drills</span>
           </button>
           <button type="button" class="sprint-mini-card" id="openRxDrillBtn">
             <strong>3-Min Prescribing Drill</strong>
@@ -772,6 +780,214 @@
       
     </section>
 
+    <section id="drills" hidden aria-labelledby="drillsTitle">
+      <header class="page-head">
+        <div>
+          <div class="eyebrow">Spoken &amp; active-recall drills</div>
+          <h1 id="drillsTitle" tabindex="-1">Drills</h1>
+        </div>
+        <div class="ep-subtabs" role="tablist" aria-label="Drill types">
+          <button type="button" role="tab" aria-selected="true" id="drillTabExplain" data-drill-tab="explanations" class="selected">Explanations <span id="explainTabBadge" class="tab-badge" hidden></span></button>
+          <button type="button" role="tab" aria-selected="false" id="drillTabRx" data-drill-tab="prescribing">Prescribing <span id="rxTabBadge" class="tab-badge" hidden></span></button>
+        </div>
+      </header>
+
+      <div id="drillPaneExplain">
+        <div class="card exp-toolbar-card">
+          <div class="exp-head-row">
+            <div class="tutor-mode-group" role="group" aria-label="Explanation tutor mode">
+              <button type="button" id="expModeSpoken" class="selected" data-expmode="spoken">Spoken drill</button>
+              <button type="button" id="expModeSprint" data-expmode="sprint">5-topic sprint</button>
+              <button type="button" id="expModeBook" data-expmode="phrasebook">Phrasebook (£0)</button>
+              <button type="button" id="expModeImport" data-expmode="import">Import</button>
+            </div>
+            <div class="exp-stats-row" id="expStatsRow">
+              <span id="expStatBank" class="pill video">85 topics</span>
+              <span id="expStatDue" class="pill safety" hidden></span>
+              <span id="expStatSolid" class="pill done" hidden></span>
+            </div>
+          </div>
+
+          <div class="exp-filter-row" id="expFilterBar">
+            <select id="expCategory" aria-label="Filter by specialty"></select>
+            <select id="expFilter" aria-label="Filter by mastery">
+              <option value="all">All mastery</option>
+              <option value="due">Due for review</option>
+              <option value="unseen">Unseen</option>
+              <option value="shaky">Shaky</option>
+              <option value="solid">Solid</option>
+            </select>
+            <input id="expSearch" type="search" autocomplete="off" placeholder="Search condition, test or phrase…">
+            <button type="button" id="expNextBtn" class="primary">Next topic</button>
+          </div>
+
+          <div class="exp-voice-opts" id="expVoiceOpts">
+            <label class="check"><input type="checkbox" id="expSpeakCue" checked> Speak patient cue</label>
+            <label class="check"><input type="checkbox" id="expSpeakFeedback" checked> Speak coach feedback</label>
+            <label class="check"><input type="checkbox" id="expHandsFree"> Hands-free auto-listen</label>
+            <label class="check"><input type="checkbox" id="expAutoGrade"> Auto-grade on pause</label>
+          </div>
+        </div>
+
+        <section id="expStage" class="card exp-stage" hidden aria-live="polite">
+          <div class="exp-meta-row">
+            <div class="exp-meta-tags">
+              <span id="expSprintCounter" class="pill video" hidden></span>
+              <span id="expRoundPill" class="pill">Round 1 · Explain</span>
+              <span id="expCategoryPill" class="meta"></span>
+              <span id="expSourcePill" class="pill"></span>
+              <span id="expMasteryPill" class="pill"></span>
+            </div>
+            <button type="button" id="expSkipBtn" class="quiet">Skip topic</button>
+          </div>
+
+          <h2 id="expTopicTitle" class="exp-topic-title"></h2>
+
+          <div class="exp-cue-box" id="expCueBox">
+            <div class="exp-cue-label">Patient says</div>
+            <p id="expCueText" class="exp-cue-text"></p>
+            <div class="exp-cue-actions">
+              <button type="button" id="expReplayCueBtn" class="quiet">▶ Replay cue</button>
+              <button type="button" id="expStopAudioBtn" class="quiet" hidden>Stop audio</button>
+              <select id="expTwistPersona" aria-label="Patient twist persona" class="exp-persona-select">
+                <option value="anxious">Anxious patient</option>
+                <option value="sceptical">Sceptical patient</option>
+                <option value="hurried">Hurried caller</option>
+                <option value="parent">Worried parent</option>
+              </select>
+              <button type="button" id="expTwistBtn" class="quiet">New patient twist</button>
+            </div>
+          </div>
+
+          <div class="exp-voice-bar" id="expVoiceBar">
+            <div class="exp-voice-main">
+              <button type="button" id="expMicBtn" class="primary btn-lg">Speak explanation</button>
+              <div class="exp-timer-wrap">
+                <span id="expTimer" class="exp-timer">00:45</span>
+                <div class="exp-timer-track"><div id="expTimerBar" class="exp-timer-fill"></div></div>
+              </div>
+              <div class="exp-meter-wrap" aria-hidden="true"><div id="expMicMeter" class="exp-meter-fill"></div></div>
+            </div>
+            <span id="expVoiceStatus" class="meta" aria-live="polite">Tap “Speak explanation” — pauses won’t cut you off until you tap Finish &amp; Grade.</span>
+          </div>
+
+          <form id="expForm" class="exp-form">
+            <label for="expInput" class="sr-only">Your explanation</label>
+            <textarea id="expInput" rows="3" maxlength="2000" placeholder="Speak above — your words appear here (or type your plain-English explanation directly)…"></textarea>
+            <div class="actions">
+              <button type="submit" id="expGradeBtn" class="primary">Grade explanation</button>
+              <button type="button" id="expRevealBtn" class="quiet">Reveal model (£0)</button>
+            </div>
+          </form>
+
+          <div id="expResult" class="exp-result" hidden>
+            <div class="exp-result-head">
+              <span id="expVerdict" class="pill"></span>
+              <span id="expPaceNote" class="meta"></span>
+            </div>
+            <p id="expCoachNote" class="exp-coach-note"></p>
+            <ul id="expChecklist" class="micro-checklist"></ul>
+            <div id="expJargonBox" class="exp-jargon-box" hidden></div>
+
+            <div id="expRevealBox" class="exp-reveal-box" hidden>
+              <p><strong>Plain-English explanation:</strong> <span id="expModelText"></span></p>
+              <p id="expMgmtRow" hidden><strong>Key management / red-flag line:</strong> <span id="expMgmtText"></span></p>
+              <div id="expPhrasesWrap" hidden>
+                <strong>Exact phrases:</strong>
+                <div id="expPhrasesList" class="exp-phrases-list"></div>
+              </div>
+            </div>
+
+            <div class="exp-next-actions">
+              <button type="button" id="expPushbackBtn" class="primary" hidden>Try Round 2 pushback</button>
+              <div class="rx-rate-row">
+                <span class="meta">Rate &amp; schedule:</span>
+                <button type="button" class="quiet" data-exp-rate="solid">Solid (3d+)</button>
+                <button type="button" class="ctrl-warn" data-exp-rate="shaky">Shaky (1d)</button>
+                <button type="button" class="ctrl-danger" data-exp-rate="missed">Missed (re-queue)</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="expSprintSummary" class="card exp-sprint-summary" hidden></section>
+
+        <section id="expPhrasebook" class="exp-phrasebook" hidden>
+          <p id="expBookCount" class="meta"></p>
+          <div id="expBookList" class="exp-book-list"></div>
+        </section>
+
+        <section id="expImportPane" class="card exp-import-pane" hidden>
+          <div class="row">
+            <div>
+              <h2 style="margin:0">Import custom explanations</h2>
+              <p class="meta" style="margin:4px 0 0">Paste or upload Markdown using <code>## Category</code>, <code>### Topic</code>, and <code>- **Explanation:**</code> lines. Saved privately to your account.</p>
+            </div>
+            <label class="file-pick">Load .md / .txt<input type="file" id="expImportFile" accept=".md,.txt,text/markdown,text/plain" hidden></label>
+          </div>
+          <textarea id="expImportText" rows="10" class="mono-area" placeholder="## Cardiology&#10;### Example condition&#10;- **Explanation:** Plain-English explanation here.&#10;- **Management/red-flag line:** Key safety line.&#10;- **Exact phrases:** &quot;Natural UK GP phrase here.&quot;"></textarea>
+          <div class="actions">
+            <select id="expImportMode" aria-label="Import mode">
+              <option value="append">Append to my custom pack</option>
+              <option value="replace">Replace my custom pack</option>
+            </select>
+            <button type="button" id="expImportSaveBtn" class="primary">Save custom pack</button>
+            <button type="button" id="expImportDeleteBtn" class="ctrl-danger" hidden>Remove custom pack</button>
+            <span id="expImportStatus" class="meta" aria-live="polite"></span>
+          </div>
+        </section>
+      </div>
+
+      <div id="drillPaneRx" hidden>
+        <section id="rxDrillCard" class="card rx-drill-card" aria-labelledby="rxDrillHeading">
+          <div class="rx-head">
+            <div>
+              <div class="eyebrow">No-BNF active recall</div>
+              <h2 id="rxDrillHeading" tabindex="-1">3-Minute Closed-Book Prescribing Drill</h2>
+              <p class="meta" id="rxDrillSub">5 rapid UK prescribing, NICE &amp; MHRA flashcards blending your missed debrief gaps with 2025–2026 exam updates.</p>
+            </div>
+            <span id="rxDueBadge" class="pill" hidden></span>
+          </div>
+          <div class="rx-controls">
+            <select id="rxFocusSelect" aria-label="Prescribing drill focus">
+              <option value="mixed">My missed areas + 2025–26 NICE/MHRA</option>
+              <option value="updates">2025–26 NICE &amp; MHRA traps only</option>
+              <option value="history">From my recent debriefs</option>
+            </select>
+            <button type="button" id="rxStartBtn" class="primary">Start 3-min drill (5 cards)</button>
+          </div>
+          <div id="rxStage" class="rx-stage" hidden>
+            <div class="rx-meta-row">
+              <strong id="rxCounter">Card 1 of 5</strong>
+              <span id="rxSourceTag" class="pill"></span>
+              <span id="rxCategory" class="meta"></span>
+            </div>
+            <p id="rxStem" class="rx-stem"></p>
+            <p id="rxQuestion" class="rx-question"></p>
+            <textarea id="rxAnswerInput" rows="2" placeholder="Optional: type your closed-book drug, dose, counselling or action before revealing…"></textarea>
+            <div class="actions">
+              <button type="button" id="rxCheckBtn" class="primary">Check my answer</button>
+              <button type="button" id="rxRevealBtn" class="quiet">Reveal UK standard</button>
+            </div>
+            <div id="rxCheckResult" class="rx-check-result" hidden></div>
+            <div id="rxRevealBox" class="rx-reveal-box" hidden>
+              <p><strong>UK standard:</strong> <span id="rxModelAnswer"></span></p>
+              <p class="rx-trap"><strong>Exam trap:</strong> <span id="rxExamTrap"></span></p>
+              <p class="rx-phrase"><strong>Patient phrasing:</strong> <span id="rxPatientPhrase"></span></p>
+              <small id="rxGuidelineRef" class="meta"></small>
+              <div class="rx-rate-row">
+                <span class="meta">How did you do?</span>
+                <button type="button" class="quiet" data-rx-rate="got">Got it</button>
+                <button type="button" class="ctrl-warn" data-rx-rate="shaky">Shaky (1d)</button>
+                <button type="button" class="ctrl-danger" data-rx-rate="missed">Missed (re-queue)</button>
+              </div>
+            </div>
+          </div>
+          <div id="rxSummary" class="rx-summary" hidden></div>
+        </section>
+      </div>
+    </section>
+
     <section id="episodes" hidden>
       <header class="page-head">
         <div>
@@ -1104,52 +1320,6 @@
         <button id="insightsHistory">Open History</button>
       </header>
       <div id="progressContent"></div>
-      <section id="rxDrillCard" class="card rx-drill-card" aria-labelledby="rxDrillHeading">
-        <div class="rx-head">
-          <div>
-            <div class="eyebrow">No-BNF active recall</div>
-            <h2 id="rxDrillHeading" tabindex="-1">3-Minute Closed-Book Prescribing Drill</h2>
-            <p class="meta" id="rxDrillSub">5 rapid UK prescribing, NICE &amp; MHRA flashcards blending your missed debrief gaps with 2025–2026 exam updates.</p>
-          </div>
-          <span id="rxDueBadge" class="pill" hidden></span>
-        </div>
-        <div class="rx-controls">
-          <select id="rxFocusSelect" aria-label="Prescribing drill focus">
-            <option value="mixed">My missed areas + 2025–26 NICE/MHRA</option>
-            <option value="updates">2025–26 NICE &amp; MHRA traps only</option>
-            <option value="history">From my recent debriefs</option>
-          </select>
-          <button type="button" id="rxStartBtn" class="primary">Start 3-min drill (5 cards)</button>
-        </div>
-        <div id="rxStage" class="rx-stage" hidden>
-          <div class="rx-meta-row">
-            <strong id="rxCounter">Card 1 of 5</strong>
-            <span id="rxSourceTag" class="pill"></span>
-            <span id="rxCategory" class="meta"></span>
-          </div>
-          <p id="rxStem" class="rx-stem"></p>
-          <p id="rxQuestion" class="rx-question"></p>
-          <textarea id="rxAnswerInput" rows="2" placeholder="Optional: type your closed-book drug, dose, counselling or action before revealing…"></textarea>
-          <div class="actions">
-            <button type="button" id="rxCheckBtn" class="primary">Check my answer</button>
-            <button type="button" id="rxRevealBtn" class="quiet">Reveal UK standard</button>
-          </div>
-          <div id="rxCheckResult" class="rx-check-result" hidden></div>
-          <div id="rxRevealBox" class="rx-reveal-box" hidden>
-            <p><strong>UK standard:</strong> <span id="rxModelAnswer"></span></p>
-            <p class="rx-trap"><strong>Exam trap:</strong> <span id="rxExamTrap"></span></p>
-            <p class="rx-phrase"><strong>Patient phrasing:</strong> <span id="rxPatientPhrase"></span></p>
-            <small id="rxGuidelineRef" class="meta"></small>
-            <div class="rx-rate-row">
-              <span class="meta">How did you do?</span>
-              <button type="button" class="quiet" data-rx-rate="got">Got it</button>
-              <button type="button" class="ctrl-warn" data-rx-rate="shaky">Shaky (1d)</button>
-              <button type="button" class="ctrl-danger" data-rx-rate="missed">Missed (re-queue)</button>
-            </div>
-          </div>
-        </div>
-        <div id="rxSummary" class="rx-summary" hidden></div>
-      </section>
       <div id="crossCoachPanel" class="card tutor-card cross-coach-card">
         <div class="tutor-head">
           <div>
@@ -1402,5 +1572,6 @@
   <script src="progress-ui.js"></script>
   <script src="ui.js"></script>
   <script src="coach-ui.js"></script>
+  <script src="explain-ui.js"></script>
 </body>
 </html>

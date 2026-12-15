@@ -116,6 +116,11 @@
       badge.textContent = due ? `${due} missed ${due === 1 ? 'card' : 'cards'} due` : `${total} in recall deck`;
       badge.className = 'pill ' + (due ? 'safety' : 'done');
     }
+    const rxTabBadge = $('rxTabBadge');
+    if (rxTabBadge) {
+      rxTabBadge.hidden = !due;
+      rxTabBadge.textContent = String(due);
+    }
     const quickMeta = $('openRxDrillMeta');
     if (quickMeta) {
       quickMeta.textContent = due
@@ -237,9 +242,9 @@
   }
 
   function openRxDrill(){
-    showTab('insights');
+    showTab('drills');
+    window.explainUI?.setSubTab?.('prescribing');
     setTimeout(() => {
-      $('rxDrillCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       $('rxDrillHeading')?.focus?.();
     }, 60);
   }

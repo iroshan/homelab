@@ -585,6 +585,7 @@ function buildCasesUrl(){
 function buildTabUrl(name){
   if(name==='insights')return '/progress';
   if(name==='library')return buildCasesUrl();
+  if(name==='drills')return window.explainUI?.currentUrl?.()||'/drills';
   if(name==='episodes')return window.studioEpisodes?.currentUrl?.()||'/episodes';
   if(name==='history')return histFilter&&histFilter!=='all'?`/history?filter=${encodeURIComponent(histFilter)}`:'/history';
   if(name==='ingest')return '/add-case';
@@ -624,6 +625,7 @@ function showTab(name,opts={}){
   if(name!=='setup'){stopTest();sampleVersion++;stopPreview();}
   if(name!=='practice'){stopTutorVoice();document.body.classList.remove('focus-mode');if($('focusModeBtn')){$('focusModeBtn').setAttribute('aria-pressed','false');$('focusModeBtn').textContent='Focus';}}
   if(name!=='insights'){stopCrossCoachVoice();}
+  if(name!=='drills'){window.explainUI?.stopVoice?.();}
   if(name!=='practice'&&tab==='practice'&&state?.current?.stage==='live'){stopMic();micStoppedByTab=true;}
   reviewRouteMessage=opts.reviewMessage||'';
   if(name==='practice'){
@@ -631,9 +633,9 @@ function showTab(name,opts={}){
     overviewBriefId=opts.includeBrief&&state?.current?.stage==='brief'?state.current.id:null;
     updatePracticeView();
   }
-  tab=name;for(const s of ['practice','library','episodes','ingest','history','insights','setup']){if($(s))$(s).hidden=s!==name;}
+  tab=name;for(const s of ['practice','library','drills','episodes','ingest','history','insights','setup']){if($(s))$(s).hidden=s!==name;}
   document.querySelectorAll('[data-nav]').forEach(b=>{b.classList.toggle('selected',b.dataset.nav===name);if(b.dataset.nav===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
-  const titles={practice:'Practice',library:'Cases',episodes:'Audio Episodes',ingest:'Add Case',history:'History',insights:'Progress',setup:'Settings'};
+  const titles={practice:'Practice',library:'Cases',drills:'Drills',episodes:'Audio Episodes',ingest:'Add Case',history:'History',insights:'Progress',setup:'Settings'};
   document.title=`SCA Studio · ${titles[name]||'Practice'}`;
   if(!opts.fromRoute)syncUrl(opts.url||buildTabUrl(name),!!opts.replace);
   if(name!=='library'&&showTopics)setTopics(false);
@@ -669,6 +671,7 @@ function showTab(name,opts={}){
   syncReviewContent();
   window.studioEpisodes?.syncMiniPlayer?.();
   if(name==='episodes')window.studioEpisodes?.onOpen();
+  if(name==='drills'){window.explainUI?.onOpen?.();$('drillsTitle')?.focus();}
   if(name==='practice'&&micStoppedByTab&&state?.current?.stage==='live'&&!mic){
     micStoppedByTab=false;
     warn('Microphone was muted while you left the Practice room. Click Enable microphone to resume speaking.');
@@ -688,6 +691,12 @@ async function applyRouteFromLocation(){
       }
       if(!bankPosition&&$('libsearch'))$('libsearch').value=/^#?\d+$/.test(params.get('q'))?params.get('q'):'';
       showTab('library',{fromRoute:true});
+      return;
+    }
+    if(p==='/drills'||p.startsWith('/drills/')){
+      const rest=p.slice('/drills'.length).replace(/^\/+/,'');
+      showTab('drills',{fromRoute:true});
+      window.explainUI?.setSubTab?.(rest==='prescribing'?'prescribing':'explanations',{fromRoute:true});
       return;
     }
     if(p==='/episodes'||p.startsWith('/episodes/')){
@@ -3474,6 +3483,7 @@ function render(next){
   window.studioEpisodes?.syncMiniPlayer?.();
   if(tab==='episodes')window.studioEpisodes?.onStateChange(state);
   window.coachUI?.onRender?.(state);
+  window.explainUI?.onRender?.(state);
 }
 function updatePacing(s,sec){
   if(!$('dgBar')||!$('cmBar'))return;
