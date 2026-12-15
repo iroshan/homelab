@@ -184,7 +184,8 @@
             </div>
 
             <div class="command-clock">
-              <strong id="timer">12:00</strong>
+              <strong id="timer">Reading · 3 min · Consultation · 12 min</strong>
+              <span id="phaseAnnounce" class="sr-only" aria-live="polite" aria-atomic="true"></span>
             </div>
 
             <div class="command-controls">
@@ -1206,10 +1207,12 @@
         <div class="history-toolbar-top">
           <div class="m3-search-pill">
             <svg class="search-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            <input type="search" id="histSearch" name="stationHistoryQuery" readonly aria-label="Search completed stations by topic, patient or drill" autocomplete="off" placeholder="Search consultations…">
+            <input type="search" id="histSearch" name="stationHistoryQuery" readonly aria-label="Search completed stations by topic, patient or drill" autocomplete="off" placeholder="Search attempts…">
           </div>
-          <button type="button" id="histFilterToggle" class="quiet hist-filter-toggle" aria-expanded="false" aria-controls="histFilterDrawer">Filters</button>
-          <button type="button" id="histResetBtn" class="quiet" hidden>Reset</button>
+          <div class="history-toolbar-controls">
+            <button type="button" id="histFilterToggle" class="quiet hist-filter-toggle" aria-expanded="false" aria-controls="histFilterDrawer">Filters</button>
+            <button type="button" id="histResetBtn" class="quiet" hidden>Reset</button>
+          </div>
         </div>
         <div id="histFilterDrawer" class="hist-filter-drawer">
           <div id="histChips" class="m3-chip-row" style="margin-top:8px">
@@ -1339,6 +1342,14 @@
       <h2 id="modeHeading"></h2>
       <p class="meta" id="modeMeta"></p>
       <div id="modeOptions"></div>
+    </dialog>
+    <dialog id="studioConfirmDialog" class="confirm-dialog" aria-labelledby="confirmTitle" aria-describedby="confirmMessage">
+      <h2 id="confirmTitle">Confirm</h2>
+      <p id="confirmMessage" class="meta"></p>
+      <div class="actions confirm-dialog-actions">
+        <button type="button" id="confirmCancel" class="quiet">Cancel</button>
+        <button type="button" id="confirmOk" class="primary">Continue</button>
+      </div>
     </dialog>
     <div id="cmdModal" class="cmd-modal" hidden role="dialog" aria-modal="true" aria-label="Quick jump to station">
       <div class="cmd-sheet">

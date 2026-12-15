@@ -53,7 +53,7 @@ function renderProgress(){
   const practise=(c,caption)=>{
     const btn=learningButton(caption,async()=>{
       if(plan.resume&&plan.pick.file===c.file){showTab('practice');$('begin').focus();return;}
-      if(plan.resume&&!confirm('Replace your open briefing?'))return;
+      if(plan.resume&&!(await (window.studioConfirm?window.studioConfirm({title:'Replace open briefing?',message:'Replace your open briefing with this station?',confirmLabel:'Replace briefing',cancelLabel:'Keep briefing'}):Promise.resolve(confirm('Replace your open briefing?')))))return;
       await openBrief(c);
     });
     btn.disabled=locked;
@@ -174,6 +174,9 @@ function renderProgress(){
       const strip=element('p','meta longitudinal-strip',`Trajectory (first ${lg.earlierCount} vs latest ${lg.recentCount} marked): `+parts.join(' · '));
       domainBody.append(strip);
     }
+  }
+  if(allMarked.length>0&&allMarked.length<3){
+    domainBody.append(meta(`Small sample (${allMarked.length} marked) — treat domain trends cautiously until you have at least 6–8 marked stations.`));
   }
   domainBody.append(meta('Only recognised grades count. AI practice ratings only — not an exam score prediction.'));
   if(viewIds.length){

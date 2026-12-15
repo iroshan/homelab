@@ -3030,8 +3030,8 @@ h2 {
 }
 
 /* History compact toolbar & summary strip */
-.history-toolbar-card { padding: 14px 16px; }
-.history-summary-host { margin-top: 10px; }
+.history-toolbar-card { padding: 10px 14px; }
+.history-summary-host { margin-top: 6px; }
 .history-summary-strip {
   display: flex;
   align-items: center;
@@ -3169,16 +3169,32 @@ h2 {
 .history-toolbar-top {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
 }
 .history-toolbar-top .m3-search-pill {
-  flex: 1 1 auto;
+  flex: 1 1 220px;
   min-width: 0;
+}
+.history-toolbar-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex-shrink: 0;
 }
 .hist-filter-toggle {
   display: none;
   flex-shrink: 0;
   min-height: 44px;
+  height: auto;
+  white-space: nowrap;
+}
+#histResetBtn {
+  flex-shrink: 0;
+  min-height: 44px;
+  height: auto;
+  white-space: nowrap;
 }
 .history-meta-row {
   display: flex;
@@ -3186,26 +3202,41 @@ h2 {
   flex-wrap: wrap;
   gap: 6px;
 }
+.history-meta-row .history-spend-disclosure {
+  margin-top: 0;
+  border-top: none;
+  padding-top: 0;
+  margin-inline-start: auto;
+}
 .hist-row {
-  padding: 10px 14px !important;
+  padding: 6px 14px !important;
   align-items: center;
+  gap: 10px;
 }
 .hist-row-main {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
+  flex: 1 1 auto;
 }
 .hist-row-title {
-  font-size: 15px;
+  flex: 0 0 auto;
+  font-size: 15.5px;
   font-weight: 650;
   color: var(--text);
   line-height: 1.3;
   width: 100%;
+  cursor: pointer;
+}
+.hist-row-title:hover {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .hist-row-meta {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--text-muted);
   line-height: 1.35;
 }
@@ -3214,6 +3245,29 @@ h2 {
   flex-wrap: wrap;
   gap: 5px;
   margin-top: 2px;
+}
+#past .hist-row-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  margin-bottom: 0;
+  padding: 6px 12px;
+  min-height: 38px;
+  border-radius: var(--radius-pill);
+}
+.hist-debrief-btn {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--primary);
+  border-color: var(--outline-strong);
+  background: var(--surface-low);
+}
+.hist-debrief-btn:hover {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  border-color: var(--primary);
 }
 .hist-row-target {
   display: block;
@@ -3227,8 +3281,8 @@ h2 {
 .hist-note-fold {
   display: none;
   width: 100%;
-  margin-top: 6px;
-  padding-top: 6px;
+  margin-top: 3px;
+  padding-top: 3px;
   border-top: 1px solid var(--outline-variant);
 }
 .hist-note-fold summary {
@@ -3343,10 +3397,18 @@ h2 {
   .hist-filter-toggle { display: inline-flex; align-items: center; }
   .hist-filter-drawer { display: none; margin-top: 8px; }
   .hist-filter-drawer.is-open { display: block; }
+  .history-meta-row .history-spend-disclosure {
+    margin-inline-start: 0;
+    width: 100%;
+    margin-top: 4px;
+    padding-top: 4px;
+    border-top: 1px solid var(--outline-variant);
+  }
   .hist-row {
     flex-wrap: wrap;
     align-items: flex-start;
-    padding: 12px 14px !important;
+    padding: 8px 12px !important;
+    gap: 2px;
   }
   .hist-row-main {
     flex: 1 1 100%;
@@ -3355,8 +3417,129 @@ h2 {
   .hist-row-target { display: none; }
   .hist-row-actions {
     width: 100%;
-    justify-content: flex-end;
-    margin-top: 8px;
+    justify-content: flex-start;
+    margin-top: 4px;
+    gap: 6px;
   }
   .hist-note-fold { display: block; }
+}
+@media (max-width: 600px) {
+  .history-toolbar-top .m3-search-pill {
+    flex: 1 1 100%;
+  }
+  .history-toolbar-controls {
+    width: 100%;
+  }
+}
+
+/* ---------- Final Polish: Screen-Reader Utility, Confirm Dialog, Phase Clock & Evidence Context ---------- */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.confirm-dialog {
+  width: min(440px, calc(100vw - 32px));
+  border: 1px solid var(--outline-strong);
+  border-radius: 22px;
+  padding: 22px;
+  background: var(--surface-container);
+  color: var(--text);
+  box-shadow: var(--shadow-lg);
+}
+.confirm-dialog::backdrop {
+  background: rgba(16, 25, 22, 0.56);
+  backdrop-filter: blur(2px);
+}
+.confirm-dialog h2 {
+  margin: 0 0 8px;
+  font-size: 19px;
+  line-height: 1.3;
+}
+.confirm-dialog p {
+  margin: 0 0 18px;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+.confirm-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+}
+.confirm-dialog-actions button {
+  min-height: 44px;
+  padding: 8px 16px;
+}
+.stage-pill.reading {
+  background: var(--tertiary-container);
+  color: var(--tertiary);
+  border-color: var(--tertiary);
+}
+#timer.timer-schedule {
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: 0;
+  padding: 6px 12px;
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.3;
+}
+.turn-context {
+  border-left: 3px solid var(--tertiary);
+  background: var(--tertiary-container);
+  color: var(--text);
+  border-radius: 10px;
+}
+.turn-context-label,
+.turn-match-label {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  margin-bottom: 6px;
+  margin-inline-end: 8px;
+}
+.turn-context-label {
+  background: var(--surface-container);
+  color: var(--tertiary);
+  border: 1px solid var(--tertiary);
+}
+.turn-match-label {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.repeat-compare-box {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--surface-container);
+  color: var(--text);
+  border: 1px solid var(--outline-variant);
+}
+.repeat-compare-box strong {
+  display: block;
+  font-size: 14px;
+  margin-bottom: 4px;
+}
+.repeat-compare-box .meta {
+  margin: 4px 0;
+  color: var(--text-muted);
+}
+#brief {
+  font-size: 15.5px;
+  line-height: 1.55;
+  max-width: 68ch;
 }

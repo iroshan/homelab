@@ -706,12 +706,15 @@
     if (summary) {
       const readyCount = episodes.filter(e => e.files?.m4b || e.files?.mp3).length;
       const attemptReadyCount = episodes.filter(e => (e.files?.m4b || e.files?.mp3) && e.sessionId).length;
+      const distinctAttemptsWithAudio = new Set(episodes.filter(e => (e.files?.m4b || e.files?.mp3) && e.sessionId).map(e => e.sessionId)).size;
       const standaloneReadyCount = Math.max(0, readyCount - attemptReadyCount);
       const scriptOnlyCount = Math.max(0, episodes.length - readyCount);
       const prefix = items.length !== episodes.length ? `${items.length} shown of ` : '';
       const breakdown = [];
-      if (attemptReadyCount > 0 && standaloneReadyCount > 0) {
-        breakdown.push(`${readyCount} playable (${attemptReadyCount} from attempts · ${standaloneReadyCount} standalone)`);
+      if (distinctAttemptsWithAudio > 0 && standaloneReadyCount > 0) {
+        breakdown.push(`${readyCount} playable (${distinctAttemptsWithAudio} ${distinctAttemptsWithAudio === 1 ? 'attempt' : 'attempts'} with audio · ${standaloneReadyCount} standalone)`);
+      } else if (distinctAttemptsWithAudio > 0) {
+        breakdown.push(`${readyCount} playable across ${distinctAttemptsWithAudio} ${distinctAttemptsWithAudio === 1 ? 'attempt' : 'attempts'}`);
       } else {
         breakdown.push(`${readyCount} playable`);
       }
@@ -769,7 +772,7 @@
         const share=el('button',ep.published?'Unpublish':'Share with members','quiet');
         share.type='button';
         share.onclick=async()=>{
-          if(!ep.published&&!confirm('Publish this educational audio to all members? Check that it contains no personal material.'))return;
+          if(!ep.published&&!(await (window.studioConfirm?window.studioConfirm({title:'Share audio with members?',message:'Publish this educational audio to all members? Check that it contains no personal material.',confirmLabel:'Share audio',cancelLabel:'Cancel'}):Promise.resolve(confirm('Publish this educational audio to all members? Check that it contains no personal material.')))))return;
           try{
             const result=await api('episodePublish',{id:ep.id,publish:!ep.published});
             ep.published=result.published;
@@ -811,7 +814,7 @@
       const del = el('button', 'Delete', 'quiet ctrl-danger');
       del.type = 'button';
       del.onclick = async () => {
-        if (!confirm(`Delete episode "${ep.title}"? (Original station files are never touched.)`)) return;
+        if (!(await (window.studioConfirm ? window.studioConfirm({ title: 'Delete episode?', message: `Delete episode “${ep.title}”? Original station files are never touched.`, confirmLabel: 'Delete episode', cancelLabel: 'Cancel', danger: true }) : Promise.resolve(confirm(`Delete episode "${ep.title}"? (Original station files are never touched.)`))))) return;
         warn('');
         try {
           const res = await api('episodeDelete', { id: ep.id });
