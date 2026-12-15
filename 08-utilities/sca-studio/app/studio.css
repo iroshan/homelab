@@ -1099,6 +1099,9 @@ table.brief-table tr:last-child td { border-bottom: 0; }
 .autopsy-h4 { margin: 10px 0 2px; font-size: 13.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
 .autopsy-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
 .score-card, .keep-card, .eight-pt-cell { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-soft); }
+.score-card .row, .keep-card .row, .eight-pt-cell .row { align-items: flex-start; gap: 8px; }
+.score-card .row > strong, .eight-pt-cell .row > strong { min-width: 0; flex: 1 1 auto; }
+.score-card .pill, .keep-card .pill, .eight-pt-cell .pill, .ep-lib-title-row .pill { white-space: nowrap; flex-shrink: 0; overflow-wrap: normal; word-break: normal; }
 .score-card p, .keep-card p, .eight-pt-cell p { margin: 5px 0 0; font-size: 13px; }
 .micro-card { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border); border-left: 4px solid var(--dg); background: var(--bg-soft); display: flex; flex-direction: column; gap: 7px; }
 .micro-card.sev-critical { border-left-color: var(--danger); }

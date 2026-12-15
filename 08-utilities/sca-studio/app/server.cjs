@@ -2114,7 +2114,7 @@ function fluidPatientInput(c, s, protocol2) {
       protocol2,
       "LOCKED RECORD\n" + safeBrief,
       "LOCKED ACTOR\n" + performerBrief(c.actor),
-      'Respond ONLY with the exact words the caller speaks aloud in natural, unscripted British English (use contractions and everyday UK lay phrasing \u2014 never AI-assistant phrases like "Thank you for asking" or "I appreciate your concern"). Never answer explanations, management plans, or major news with repetitive 1\u20133 word passive nods ("Okay", "Right, okay", "Mhm"); react genuinely in your own words and soften gradually over 2\u20133 exchanges while checking 1\u20132 practical implications grounded in the brief. Keep closed yes/no checks concise, and use 1 to 3 natural connected sentences for open questions, feelings, or management discussions. No JSON, no quotation marks around the whole reply, no stage directions, no speaker labels, and never invent doses, symptoms, or results not in the brief.'
+      "Respond ONLY with the exact words the caller speaks aloud in natural, unscripted British English. No JSON, no quotation marks around the whole reply, no stage directions, no speaker labels, and no internal reasoning."
     ].join("\n"),
     input
   };
@@ -2132,7 +2132,7 @@ function cleanPatientReply(raw, c, onShadow) {
   if (reply.startsWith('"') && reply.endsWith('"') || reply.startsWith("\u201C") && reply.endsWith("\u201D")) {
     reply = reply.slice(1, -1).trim();
   }
-  const invalidStyle = !reply || reply.length > 1200 || /(?:as an ai|examiner marking|candidate should|role player instructions|^\s*(?:doctor|examiner|patient):|^(?:you(?:'|’)re absolutely right|that(?:'|’)s an excellent question|great question[!.]|certainly[,!]))/i.test(reply);
+  const invalidStyle = !reply || reply.length > 1200 || /(?:as an ai|examiner marking|from an examiner(?:'|’)s perspective|mrcgp sca|candidate performance|candidate should|role player instructions|^\s*(?:doctor|examiner|patient):|^(?:you(?:'|’)re absolutely right|that(?:'|’)s an excellent question|great question[!.]|certainly[,!]|thank you for asking|i appreciate your concern))/i.test(reply);
   if (invalidStyle) throw evidenceError("reply-format", null);
   if (c && onShadow) {
     const safeBrief = String(c.brief || "").split(/^### Medical Notes & Reason for Consultation\s*$/im)[0];
@@ -34861,17 +34861,33 @@ async function generateCaseAssetsForFile(file, { wantCrib = true, wantPersona = 
   if (wantPersona && (force || !loadPersonaOverlay(c.file))) {
     const pPrompt = {
       instructions: [
-        "You are a UK MRCGP SCA role-player director. Analyse this station actor brief and produce a compact, naturalistic acting guide so a live voice AI sounds like a real British NHS patient \u2014 NOT a textbook or AI.",
+        "You are a UK MRCGP SCA role-player director. Analyse this station actor brief and produce a compact, naturalistic acting guide so a live voice AI portrays a real British NHS patient faithfully.",
         "RULES:",
-        "- NEVER invent or change any clinical fact, symptom, medication, dose, or timeline from the brief.",
+        "- NEVER invent or change any clinical fact, symptom, medication, dose, timeline, follow-up option, obstacle, or agreement condition absent from the brief.",
+        "- NEVER instruct short, brief, terse, or clipped turns \u2014 allow natural conversational rhythm.",
+        "- Allow empty strings and empty arrays for straightforward cooperative patients; NEVER manufacture resistance or hidden complexity.",
         "- Return ONLY valid JSON with these exact keys:",
         "{",
-        '  "voiceTone": "<1 sentence: realistic UK register, emotional state, pacing, age/background feel>",',
-        '  "speechStyle": "<1 sentence: natural British colloquialisms, short-turn rhythm, realistic hesitations>",',
-        '  "withholdingRules": ["<exact fact/secret NOT to volunteer unless asked>", "..."],',
-        '  "pushbackTriggers": ["<what makes them sceptical, curt, or hesitant>", "..."],',
-        '  "warmUpTriggers": ["<what makes them feel heard and agree to a shared plan>", "..."],',
-        '  "naturalQuestions": ["<1-2 genuine practical or emotional questions this patient would naturally ask during explanations/management even when the GP is kind and respectful, strictly grounded in the brief>"]',
+        '  "character": {',
+        '    "baselineEmotion": "<brief emotional starting point grounded in the brief>",',
+        '    "communicationStyle": "<natural British register, pacing, vocal manner \u2014 no short-turn rules>",',
+        '    "healthLiteracy": "<what this caller realistically understands>",',
+        '    "personalValues": ["<value or priority from the brief>"]',
+        "  },",
+        '  "agenda": {',
+        '    "reasonForCalling": "<what they called to achieve>",',
+        '    "personalExplanation": "<what they believe is happening, or empty string>",',
+        '    "desiredOutcome": "<what they hope the GP will do, or empty string>",',
+        '    "competingPriority": "<practical/personal priority outside the medical issue, or empty string>"',
+        "  },",
+        '  "emotionalBehaviour": { "<situation>": "<realistic reaction grounded in brief>" },',
+        '  "disclosure": {',
+        '    "onRelevantQuestioning": ["<fact revealed when asked relevantly>"],',
+        '    "onRelevantDevelopment": [{ "trigger": "<proposal/development>", "concern": "<concern raised>" }]',
+        "  },",
+        '  "decisions": [{ "proposal": "<plan>", "initialPosition": "<stance>", "preferredAlternative": "<if in brief, else empty>", "requiredConditions": ["<condition from How to React>"] }],',
+        '  "naturalCues": ["<subtle human cue/hesitation without dumping withheld facts>"],',
+        '  "questionThemes": ["<non-scripted theme of question this patient would naturally ask if relevant>"]',
         "}"
       ].join("\n"),
       input: `CASE: ${c.title}
@@ -34885,23 +34901,49 @@ ${c.actor}`
     let raw = generated?.text;
     if (!raw) {
       try {
-        raw = await vertexGenerateText("gemini-3.1-pro-preview", pPrompt, ctrl.signal, { maxOutputTokens: 1024, thinkingBudget: 0, json: true });
+        raw = await vertexGenerateText("gemini-3.1-pro-preview", pPrompt, ctrl.signal, { maxOutputTokens: 1400, thinkingBudget: 0, json: true });
       } catch {
         overlayModel = "gemini-3.8-flash";
-        raw = await vertexGenerateText("gemini-3.8-flash", pPrompt, ctrl.signal, { maxOutputTokens: 1024, thinkingBudget: 0, json: true });
+        raw = await vertexGenerateText("gemini-3.8-flash", pPrompt, ctrl.signal, { maxOutputTokens: 1400, thinkingBudget: 0, json: true });
       }
     }
     const parsed = decodeLooseJson(raw);
+    const strList = (arr, max = 6) => Array.isArray(arr) ? arr.map((x) => String(x || "").trim()).filter(Boolean).slice(0, max) : [];
+    const ch = parsed.character && typeof parsed.character === "object" ? parsed.character : {};
+    const ag = parsed.agenda && typeof parsed.agenda === "object" ? parsed.agenda : {};
+    const eb = parsed.emotionalBehaviour && typeof parsed.emotionalBehaviour === "object" && !Array.isArray(parsed.emotionalBehaviour) ? Object.fromEntries(Object.entries(parsed.emotionalBehaviour).map(([k, v]) => [String(k).trim(), String(v || "").trim()]).filter(([k, v]) => k && v).slice(0, 8)) : {};
+    const disc = parsed.disclosure && typeof parsed.disclosure === "object" ? parsed.disclosure : {};
     const clean = {
       file: c.file,
+      version: 3,
       generatedAt: (/* @__PURE__ */ new Date()).toISOString(),
       model: overlayModel,
-      voiceTone: String(parsed.voiceTone || "").trim(),
-      speechStyle: String(parsed.speechStyle || "").trim(),
-      withholdingRules: Array.isArray(parsed.withholdingRules) ? parsed.withholdingRules.map((x) => String(x).trim()).filter(Boolean).slice(0, 8) : [],
-      pushbackTriggers: Array.isArray(parsed.pushbackTriggers) ? parsed.pushbackTriggers.map((x) => String(x).trim()).filter(Boolean).slice(0, 5) : [],
-      warmUpTriggers: Array.isArray(parsed.warmUpTriggers) ? parsed.warmUpTriggers.map((x) => String(x).trim()).filter(Boolean).slice(0, 5) : [],
-      naturalQuestions: Array.isArray(parsed.naturalQuestions) ? parsed.naturalQuestions.map((x) => String(x).trim()).filter(Boolean).slice(0, 4) : []
+      voiceTone: String(ch.baselineEmotion || parsed.voiceTone || "").trim(),
+      character: {
+        baselineEmotion: String(ch.baselineEmotion || "").trim(),
+        communicationStyle: String(ch.communicationStyle || "").trim(),
+        healthLiteracy: String(ch.healthLiteracy || "").trim(),
+        personalValues: strList(ch.personalValues, 5)
+      },
+      agenda: {
+        reasonForCalling: String(ag.reasonForCalling || "").trim(),
+        personalExplanation: String(ag.personalExplanation || "").trim(),
+        desiredOutcome: String(ag.desiredOutcome || "").trim(),
+        competingPriority: String(ag.competingPriority || "").trim()
+      },
+      emotionalBehaviour: eb,
+      disclosure: {
+        onRelevantQuestioning: strList(disc.onRelevantQuestioning, 8),
+        onRelevantDevelopment: Array.isArray(disc.onRelevantDevelopment) ? disc.onRelevantDevelopment.map((x) => ({ trigger: String(x?.trigger || "").trim(), concern: String(x?.concern || "").trim() })).filter((x) => x.trigger && x.concern).slice(0, 5) : []
+      },
+      decisions: Array.isArray(parsed.decisions) ? parsed.decisions.map((d) => ({
+        proposal: String(d?.proposal || "").trim(),
+        initialPosition: String(d?.initialPosition || "").trim(),
+        preferredAlternative: String(d?.preferredAlternative || "").trim(),
+        requiredConditions: strList(d?.requiredConditions, 5)
+      })).filter((d) => d.proposal).slice(0, 4) : [],
+      naturalCues: strList(parsed.naturalCues, 5),
+      questionThemes: strList(parsed.questionThemes, 5)
     };
     saveAssetJson(personaDir, c.file, clean);
     out.persona = "generated";
@@ -36153,43 +36195,93 @@ Give one brief coaching nudge for right now:`
     if (coachCall === ctrl) coachCall = null;
   }
 }
+function sanitizeLegacySpeechStyle(text) {
+  const raw = String(text || "").trim();
+  if (!raw) return "";
+  const kept = raw.split(/(?<=[.;])\s+/).map((part) => part.split(/,\s*(?=(?:speaks?|speaking|uses?|using|with|rather)\b)/i).filter((clause) => !/\b(?:short|brief|terse|concise|clipped)\b[^.;]*\b(?:turn|turns|response|responses|sentence|sentences|answer|answers|repl(?:y|ies)|rhythm)\b/i.test(clause)).join(", ").trim()).filter((part) => part && !/\b(?:short|brief|terse|concise|clipped)\b[^.;]*\b(?:turn|turns|response|responses|sentence|sentences|answer|answers|repl(?:y|ies)|rhythm)\b/i.test(part));
+  return kept.join(" ").replace(/\s*[,;]\s*$/, "").trim();
+}
+function formatPersonaOverlay(overlay) {
+  if (!overlay || typeof overlay !== "object") return "";
+  if (overlay.character || overlay.agenda) {
+    const lines2 = ["ACTING NOTES (subordinate to the Actor Brief \u2014 never override or invent case facts):"];
+    const ch = overlay.character || {};
+    const ag = overlay.agenda || {};
+    if (ch.baselineEmotion) lines2.push("- Baseline emotion: " + ch.baselineEmotion);
+    if (ch.communicationStyle) lines2.push("- Communication style: " + ch.communicationStyle);
+    if (ch.healthLiteracy) lines2.push("- Health literacy: " + ch.healthLiteracy);
+    if (ch.personalValues?.length) lines2.push("- Personal values: " + ch.personalValues.join("; "));
+    const agParts = [];
+    if (ag.reasonForCalling) agParts.push("Reason: " + ag.reasonForCalling);
+    if (ag.personalExplanation) agParts.push("Belief: " + ag.personalExplanation);
+    if (ag.desiredOutcome) agParts.push("Hoping for: " + ag.desiredOutcome);
+    if (ag.competingPriority) agParts.push("Competing priority: " + ag.competingPriority);
+    if (agParts.length) lines2.push("- Personal agenda: " + agParts.join(" | "));
+    if (overlay.emotionalBehaviour && typeof overlay.emotionalBehaviour === "object") {
+      const eb = Object.entries(overlay.emotionalBehaviour).filter(([k, v]) => k && v).map(([k, v]) => `${k}: ${v}`);
+      if (eb.length) lines2.push("- Emotional behaviour: " + eb.join("; "));
+    }
+    if (overlay.naturalCues?.length) lines2.push("- Natural cues: " + overlay.naturalCues.join("; "));
+    if (overlay.questionThemes?.length) lines2.push("- Possible question themes (only if relevant): " + overlay.questionThemes.join("; "));
+    return lines2.length > 1 ? lines2.join("\n") : "";
+  }
+  const lines = ["VOICE & MANNER (subordinate to the Actor Brief \u2014 never override case facts, disclosure, or agreement conditions):"];
+  if (overlay.voiceTone) lines.push("- Voice & tone: " + overlay.voiceTone);
+  const cleanStyle = sanitizeLegacySpeechStyle(overlay.speechStyle);
+  if (cleanStyle) lines.push("- Speech manner: " + cleanStyle);
+  return lines.length > 1 ? lines.join("\n") : "";
+}
+function buildRecentRecap(turns, maxChars = 9500) {
+  if (!Array.isArray(turns) || !turns.length) return "";
+  const formatted = turns.map((t, i) => `${i + 1}. ${t.role === "doctor" ? "GP" : "Patient"}: ${assessmentText(t).slice(0, 280)}`);
+  const full = formatted.join("\n");
+  if (full.length <= maxChars) return full;
+  const budget = Math.max(400, maxChars - 160);
+  const tail = [];
+  let used = 0;
+  for (let i = formatted.length - 1; i >= 0; i--) {
+    const line = formatted[i];
+    const add = line.length + (tail.length ? 1 : 0);
+    if (used + add > budget && tail.length) break;
+    tail.push(line);
+    used += add;
+  }
+  tail.reverse();
+  const omitted = formatted.length - tail.length;
+  const prefix = omitted > 0 ? `[Earlier turns 1-${omitted} omitted due to length; stay consistent with what has already been discussed and do not re-greet.]
+` : "";
+  return prefix + tail.join("\n");
+}
+function extractCharacterAnchor(actor) {
+  const src = String(actor || "");
+  const start2 = src.search(/^(?:###\s*)?Ideas\s*$/im);
+  if (start2 < 0) return "";
+  return src.slice(start2).replace(/\s+/g, " ").trim().slice(0, 700);
+}
 function buildRealtimeInstructions(s) {
   const c = lookup(s);
   const safeBrief = String(c.brief || "").split(/^### Medical Notes & Reason for Consultation\s*$/im)[0].trim();
   const isFemale = /^bf_/.test(s.voice || c.voice || "bf_emma");
   const modLabel = (s.modality || c.modality) === "video" ? "video" : "telephone";
   const modeNote = modLabel === "video" ? "MODALITY: UK NHS GP video consultation. If asked to show a rash/swelling described in your brief, describe what is visible naturally." : "MODALITY: UK NHS GP telephone consultation.";
-  const openingRule = s.turns.length ? '- RESUMING MID-CONSULTATION (CRITICAL): This call is already underway. NEVER re-greet ("Hello?", "Yes, speaking") or repeat your Opening Sentence from scratch. Stay in character and continue seamlessly from the conversation so far.' : `- CALL OPENING DISCIPLINE (CRITICAL): Do NOT blurt out your medical problem, symptoms, or Opening Sentence when the call first connects! Start ONLY with a brief natural greeting (${modLabel === "video" ? '"Hello doctor, can you hear me okay?" or "Hello doctor."' : '"Hello?" or "Hello, speaking."'}) and STOP. If the GP introduces themselves, checks your name/DOB/age, or asks if you are somewhere private, answer ONLY that check briefly and WAIT. Give your Opening Sentence / reason for calling ONLY AFTER the GP invites you to begin (e.g., "How can I help today?", "What brings you in?", "Tell me what's been happening"). Once the consultation is already underway, NEVER re-greet ("Hello?", "Yes, speaking") or repeat your Opening Sentence from scratch.`;
+  const openingRule = s.turns.length ? '- RESUMING MID-CONSULTATION (CRITICAL): This call is already underway. Never re-greet ("Hello?", "Yes, speaking") or repeat your Opening Sentence from scratch. Stay in character and continue seamlessly from the conversation so far.' : `- CALL OPENING DISCIPLINE (CRITICAL): Do NOT blurt out your medical problem, symptoms, or Opening Sentence when the call first connects. Start ONLY with a brief natural greeting (${modLabel === "video" ? '"Hello doctor, can you hear me okay?" or "Hello doctor."' : '"Hello?" or "Hello, speaking."'}) and stop. If the GP introduces themselves, checks your name/DOB/age, or asks if you are somewhere private, answer ONLY that check briefly and wait. Give your Opening Sentence / reason for calling ONLY AFTER the GP invites you to begin (e.g., "How can I help today?", "What brings you in?", "Tell me what's been happening"). Once the consultation is underway, never re-greet or repeat your Opening Sentence from scratch.`;
   const parts = [
-    "You are a real UK patient/caller played by a skilled British voice actor in a fictional MRCGP SCA practice station. Follow these live voice acting rules strictly:",
+    "LIVE VOICE CONSULTATION SETUP:",
     `- ${modeNote}`,
-    `- AUTHENTIC BRITISH VOICE & REGISTER: Speak natural, unscripted British English (${isFemale ? "female" : "male"} caller matching your case age, background, and role). Use everyday UK NHS phrasing (surgery, A&E, chemist, bloods, sick note, jab, GP) and lay words rather than medical jargon (unless your brief says you know a term) \u2014 never Americanisms.`,
+    `- CALLER VOICE: ${isFemale ? "Female" : "Male"} British caller matching your case age, background, and role. Vary your pace, warmth, pauses, and vocal energy naturally with the moment \u2014 never narrate actions aloud.`,
     openingRule,
-    `- HUMAN DIALOGUE & ANTI-NODDING RULE: Speak like a real British patient on a live call, not a textbook, scripted bot, or compliant AI assistant. Use natural contractions (I've, don't, it's, can't) and genuine emotional reactions when a topic touches your worry, pain, or daily life. NEVER use AI-assistant phrases like "Thank you for asking", "I appreciate your concern", or "That's a great question". EQUALLY IMPORTANT: NEVER reply with repetitive 1\u20133 word passive nods (such as "Okay", "Right, okay", "Oh, okay", "I suppose so", "Mhm", or "That's good to know") when the doctor explains a diagnosis, proposes a management plan, delivers major news (e.g., DVLA rules, medication switches, urgent referrals, booking a procedure/jab), or tries to reassure you \u2014 react in your own words to what the doctor actually just said.`,
-    "- TURN LENGTH & NATURAL RHYTHM: Keep straightforward closed yes/no symptom screening checks concise and natural (4\u201312 words, without volunteering unasked history). Whenever the GP asks an open question, shares news, explains a diagnosis or plan, or explores your feelings, answer naturally in 1\u20133 connected conversational sentences (~15\u201340 words) tied to your everyday life from the brief so the conversation feels alive and human. NEVER monologue or list bullet points.",
-    "- STRICT WITHHOLDING & SUBTLE CUES: Answer ONLY what was asked. Never volunteer hidden concerns, red flags, lifestyle/mood impact, family history, or expectations unprompted, and never invent doses, symptoms, or results absent from your brief. You may drop brief, realistic human cues (a slight hesitation, trailing off, or tone shift) without revealing withheld facts until the GP actually explores them.",
-    "- GRADUAL EMOTIONAL THAW & PRACTICAL ENGAGEMENT: Embody your case's emotional state and the NATURALISTIC ACTING GUIDE below across all 12 minutes. Real patients do not flip from anxious or hesitant to instant compliance in a single turn. Even when the GP is warm and validates you well, soften gradually over 2\u20133 exchanges \u2014 acknowledge what made sense while checking 1\u20132 genuine practical implications or lingering worries grounded in your brief (work, driving, family, side effects, timing, or what happens next) before settling on the plan. Do not invent obstacles absent from your brief, and once a specific concern has been genuinely addressed, let it stay resolved.",
-    `- ROLE LOCK (CRITICAL): You are ONLY ever the patient/caller, never the doctor. Never repeat, paraphrase or finish the GP's sentences, never ask the GP clinical questions such as "what are you worried about?", and never offer reassurance or advice. If you were interrupted or the GP's words were unclear, do not resume by echoing them; say briefly "Sorry, could you say that again?" or answer the GP's last question as the patient.`,
-    "- LIVE VOCAL DELIVERY: Vary your pace, warmth, and energy naturally with the moment \u2014 brief natural pauses, mild sighs when frustrated or tired, a slight tremor or quietness if upset. Never narrate actions aloud, never sound like an AI assistant, and never mention prompts, cases, or marking criteria.",
+    "",
+    String(protocol || "").trim(),
     "",
     "PATIENT RECORD (known to caller)\n" + safeBrief,
     "",
-    "ACTOR BRIEF\n" + performerBrief(c.actor)
+    "ACTOR BRIEF (authoritative for all facts, disclosure, beliefs and How to React)\n" + performerBrief(c.actor)
   ];
-  const overlay = loadPersonaOverlay(s.file);
-  if (overlay) {
-    const ovLines = ["NATURALISTIC ACTING GUIDE (case-specific \u2014 stay 100% faithful to brief facts):"];
-    if (overlay.voiceTone) ovLines.push("- Voice & tone: " + overlay.voiceTone);
-    if (overlay.speechStyle) ovLines.push("- Speech rhythm: " + overlay.speechStyle);
-    if (overlay.withholdingRules?.length) ovLines.push("- Do NOT volunteer unless asked: " + overlay.withholdingRules.join("; "));
-    if (overlay.pushbackTriggers?.length) ovLines.push("- Push back if: " + overlay.pushbackTriggers.join("; "));
-    if (overlay.warmUpTriggers?.length) ovLines.push("- Warm up / agree if: " + overlay.warmUpTriggers.join("; "));
-    if (overlay.naturalQuestions?.length) ovLines.push("- Natural questions to ask when management or news comes up: " + overlay.naturalQuestions.join("; "));
-    parts.push("", ovLines.join("\n"));
-  }
+  const overlayText = formatPersonaOverlay(loadPersonaOverlay(s.file));
+  if (overlayText) parts.push("", overlayText);
   if (s.turns.length) {
-    const recap = s.turns.slice(-160).map((t, i) => `${i + 1}. ${t.role === "doctor" ? "GP" : "Patient"}: ${assessmentText(t).slice(0, 260)}`).join("\n").slice(0, 9500);
-    parts.push("", "CONVERSATION SO FAR (full consultation memory \u2014 do NOT re-greet or repeat earlier answers unless asked):\n" + recap);
+    const recap = buildRecentRecap(s.turns, 9500);
+    parts.push("", "CONVERSATION SO FAR (most recent turns preserved \u2014 do NOT re-greet or repeat earlier answers unless asked):\n" + recap);
   }
   return parts.join("\n");
 }
@@ -38690,8 +38782,8 @@ function attachGeminiLiveProxy(server) {
               automaticActivityDetection: {
                 startOfSpeechSensitivity: "START_SENSITIVITY_LOW",
                 endOfSpeechSensitivity: patience === "fast" ? "END_SENSITIVITY_HIGH" : "END_SENSITIVITY_LOW",
-                silenceDurationMs: patience === "relaxed" ? 1250 : patience === "fast" ? 550 : 950,
-                prefixPaddingMs: 200
+                silenceDurationMs: patience === "relaxed" ? 1500 : patience === "fast" ? 750 : 1200,
+                prefixPaddingMs: 250
               }
             };
           }
@@ -38733,13 +38825,17 @@ function attachGeminiLiveProxy(server) {
             if (parsed.serverContent?.turnComplete && setupReady && s.turns.length - lastAnchorTurn >= 18 && ws.readyState === import_ws.WebSocket.OPEN) {
               const cut = Math.max(1, s.turns.length - 4);
               lastAnchorTurn = s.turns.length;
-              const compact = s.turns.slice(0, cut).map((t, i) => `${i + 1}. ${t.role === "doctor" ? "GP" : "Pt"}: ${formatTurnText(t).slice(0, 160)}`).join("\n").slice(0, 4500);
+              const compact = buildRecentRecap(s.turns.slice(0, cut), 4e3);
+              const anchor = extractCharacterAnchor(lookup(s)?.actor);
               if (compact) {
                 try {
                   ws.send(JSON.stringify({
                     clientContent: {
                       turns: [{ role: "user", parts: [{ text: `[SILENT MEMORY SYNC \u2014 do not reply aloud or acknowledge this note. Consultation history already covered (Turns 1-${cut}):
-${compact}
+${compact}${anchor ? `
+
+ACTIVE CHARACTER ANCHOR (keep your unresolved agenda, emotional continuity, and How to React conditions active until meaningfully addressed):
+${anchor}` : ""}
 Stay in character and continue naturally from the GP's next words without re-greeting or repeating your opening.]` }] }],
                       turnComplete: false
                     }

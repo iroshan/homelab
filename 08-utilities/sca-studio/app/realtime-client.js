@@ -711,10 +711,10 @@
       const sentences = text.match(/[^.?!]+[.?!]*\s*/g) || [text];
       const kept = sentences.filter((s) => {
         const w = normWords(s);
-        if (w.length < 5) return true;
+        if (w.length < 10) return true;
         let hits = 0;
         for (let i = 0; i + 2 < w.length; i++) if (ref.includes(w.slice(i, i + 3).join(' '))) hits++;
-        return hits / Math.max(1, w.length - 2) < 0.6;
+        return hits / Math.max(1, w.length - 2) < 0.75;
       });
       return kept.join('').trim();
     };
