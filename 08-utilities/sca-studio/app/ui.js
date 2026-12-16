@@ -642,8 +642,12 @@ function showTab(name,opts={}){
   if(name==='insights'){
     renderProgress();
     renderCrossCoach();
+    window.adviceUI?.onTabOpen?.();
     $('insightsTitle').focus();
-  }else $('progressContent').replaceChildren();
+  }else{
+    $('progressContent').replaceChildren();
+    window.adviceUI?.onTabLeave?.();
+  }
   if(name==='library'){
     const pos=bankPosition;
     renderLibrary(pos?.limit);
@@ -3474,7 +3478,7 @@ function render(next){
     }
     if(live&&!mic&&!window.studioRealtime?.isActive()&&$('micstatus'))$('micstatus').textContent=s.waiting?'Question saved (no reply yet)':'Microphone off';
   }
-  if(tab==='insights'){renderProgress();renderCrossCoach();}
+  if(tab==='insights'){renderProgress();renderCrossCoach();window.adviceUI?.onStateChange?.();}
   if(tab==='history')renderHistory();
   if(tab==='library'&&!openingBrief)renderLibrary(libRenderLimit);
   buttons();clock();

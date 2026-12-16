@@ -1335,6 +1335,68 @@
         <button id="insightsHistory">Open History</button>
       </header>
       <div id="progressContent"></div>
+      <section id="portfolioAdvicePanel" class="card advice-panel" aria-labelledby="advicePanelHeading">
+        <div class="tutor-head">
+          <div>
+            <div class="eyebrow">Customised coaching</div>
+            <h2 id="advicePanelHeading" tabindex="-1">Multi-consult advice (5–10 consults)</h2>
+            <p class="meta">Deep forensic review across your full transcripts and saved debriefs — spotting recurring habits, missed cues, UK phrasing upgrades, and an optional personalised audio episode in My audio.</p>
+          </div>
+        </div>
+
+        <div class="advice-controls">
+          <div class="advice-control-row">
+            <div class="tutor-mode-group" role="group" aria-label="Consultation scope">
+              <button type="button" id="adviceScope5" class="selected" data-advice-scope="last5">Last 5</button>
+              <button type="button" id="adviceScope10" data-advice-scope="last10">Last 10</button>
+              <button type="button" id="adviceScopeCustom" data-advice-scope="custom">Pick consults</button>
+            </div>
+            <label class="check" style="margin:0"><input type="checkbox" id="adviceIncludeUnmarked"> Include unmarked attempts</label>
+            <div class="advice-provider-wrap">
+              <label for="adviceProvider" class="sr-only">Coaching AI provider</label>
+              <select id="adviceProvider" aria-label="Coaching AI provider">
+                <option value="vertex">Vertex AI · Gemini 3.1 Pro (GCP Credits)</option>
+                <option value="auto">Auto (Vertex → ChatGPT → OpenAI → Gemini)</option>
+                <option value="chatgpt">ChatGPT Subscription ($0 extra)</option>
+                <option value="openai">OpenAI API</option>
+                <option value="gemini">Google AI Studio Gemini API</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="advice-focus-row">
+            <input id="adviceCustomFocus" type="text" autocomplete="off" maxlength="240" placeholder="Optional custom focus (e.g. 6-minute transition, closed questions, Master structure)…">
+            <div class="advice-focus-chips" role="group" aria-label="Quick focus suggestions">
+              <button type="button" class="chip" data-advice-chip="Audit my Master Handbook structure (PATIENT -> DOCTOR -> HINGE -> SHARE -> COMPLETE) and where I lose sequence">Master structure &amp; sequence</button>
+              <button type="button" class="chip" data-advice-chip="Audit my closed vs open questions, scattergun topic-jumping, and how to ask cleaner focused questions">Closed Qs &amp; scattergun</button>
+              <button type="button" class="chip" data-advice-chip="Focus on my 6-minute hinge summary, Plan A -> barrier -> adapt, and 8-point closing loop">6-min hinge &amp; close</button>
+              <button type="button" class="chip" data-advice-chip="Focus on picking up subtle patient cues, specific empathy, and avoiding generic filler phrases">Cues &amp; empathy</button>
+            </div>
+          </div>
+
+          <div id="adviceCustomPicker" class="advice-picker" hidden>
+            <div class="advice-picker-head">
+              <strong id="advicePickerCount">Selected 0 of 10</strong>
+              <button type="button" id="advicePickerClear" class="quiet">Clear selection</button>
+            </div>
+            <div id="advicePickerList" class="advice-picker-list"></div>
+          </div>
+
+          <div class="advice-run-row">
+            <button type="button" id="adviceGenerateBtn" class="primary">Generate customised advice</button>
+            <span id="adviceScopePreview" class="meta" style="margin:0"></span>
+          </div>
+          <p id="adviceStatus" class="meta" style="margin:4px 0 0" aria-live="polite"></p>
+        </div>
+
+        <div id="adviceSavedBar" class="advice-saved-bar" hidden>
+          <label for="adviceSavedSelect">Saved reviews</label>
+          <select id="adviceSavedSelect"></select>
+          <button type="button" id="adviceDeleteBtn" class="quiet ctrl-danger">Delete</button>
+        </div>
+
+        <div id="adviceReportView" class="advice-report-view" hidden></div>
+      </section>
       <div id="crossCoachPanel" class="card tutor-card cross-coach-card">
         <div class="tutor-head">
           <div>
@@ -1588,5 +1650,6 @@
   <script src="ui.js"></script>
   <script src="coach-ui.js"></script>
   <script src="explain-ui.js"></script>
+  <script src="advice-ui.js"></script>
 </body>
 </html>

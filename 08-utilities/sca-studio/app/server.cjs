@@ -28722,6 +28722,8 @@ function autoCleanScript(rawScript) {
 }
 function validateEpisodeScript(rawScript, { expectedGender = null, expectedTag = null, engine = "gemini_flash", mode = null } = {}) {
   const isForensic = mode === "forensic" || mode === "upgrade_forensic" || /^#\s*MODE\s*:\s*forensic\b/im.test(String(rawScript || ""));
+  const isAdvice = mode === "advice_portfolio" || /^#\s*MODE\s*:\s*advice_portfolio\b/im.test(String(rawScript || ""));
+  const isStructuredCoach = isForensic || isAdvice;
   const errors = [];
   const warnings = [];
   let parsedMeta = { stem: "SCA Practice", metadata: { title: "SCA Practice" }, body: "" };
@@ -28749,7 +28751,8 @@ function validateEpisodeScript(rawScript, { expectedGender = null, expectedTag =
         chapters: [],
         charCount: 0,
         estCostUsd: 0,
-        isForensic
+        isForensic,
+        isAdvice
       }
     };
   }
@@ -28777,7 +28780,7 @@ function validateEpisodeScript(rawScript, { expectedGender = null, expectedTag =
       continue;
     }
     if (ev.type === "PAUSE") {
-      if (!isForensic && /part\s*b|consultation/i.test(currentChapter)) partBPauseMs += ev.value;
+      if (!isStructuredCoach && /part\s*b|consultation/i.test(currentChapter)) partBPauseMs += ev.value;
       else outsidePauseMs += ev.value;
       continue;
     }
@@ -28785,9 +28788,9 @@ function validateEpisodeScript(rawScript, { expectedGender = null, expectedTag =
     const words = spokenWordCount(ev.text);
     charCount += ev.text.length;
     speakerSet.add(ev.speaker);
-    const inPartB = !isForensic && /\bpart\s*b\b|\bconsultation\b/i.test(currentChapter);
-    const inPartC = !isForensic && /\bpart\s*c\b|\bexaminer\s+feedback\b/i.test(currentChapter);
-    const inPartD = !isForensic && /\bpart\s*d\b|\bclinical\s+pearls\b|\bpivots\b/i.test(currentChapter);
+    const inPartB = !isStructuredCoach && /\bpart\s*b\b|\bconsultation\b/i.test(currentChapter);
+    const inPartC = !isStructuredCoach && /\bpart\s*c\b|\bexaminer\s+feedback\b/i.test(currentChapter);
+    const inPartD = !isStructuredCoach && /\bpart\s*d\b|\bclinical\s+pearls\b|\bpivots\b/i.test(currentChapter);
     if (inPartB) partBWords += words;
     else outsidePartBWords += words;
     const isPatientTag = ev.speaker.startsWith("PATIENT_") || ev.speaker.startsWith("CARER_");
@@ -28805,7 +28808,7 @@ function validateEpisodeScript(rawScript, { expectedGender = null, expectedTag =
           warnings.push(`Line ${ev.line}: [DOCTOR] has ${qCount} question marks (violates One Breath, One Question).`);
         }
       }
-      if (words > 100 && (isForensic || inPartB || inPartD)) {
+      if (words > 100 && (isStructuredCoach || inPartB || inPartD)) {
         longDoctorTurns++;
         if (longDoctorTurns <= 4) {
           warnings.push(`Line ${ev.line}: [DOCTOR] turn is ${words} words (>100 word limit).`);
@@ -28819,13 +28822,13 @@ function validateEpisodeScript(rawScript, { expectedGender = null, expectedTag =
         warnings.push(`Line ${ev.line}: ALL-CAPS emphasis "${capsMatch[0]}" (Gemini TTS overstresses capitalised words).`);
       }
     }
-    if (isForensic || inPartB || inPartC || inPartD) {
+    if (isStructuredCoach || inPartB || inPartC || inPartD) {
       const metaHit = inPartB || inPartD ? META_LABEL_RE.exec(ev.text) : null;
       const codeHit = GUIDELINE_CODE_RE.exec(ev.text);
       if (metaHit || codeHit) {
         metaLeakHits++;
         if (metaLeakHits <= 4) {
-          const where = isForensic ? "forensic" : inPartB ? "Part B" : inPartC ? "Part C" : "Part D";
+          const where = isAdvice ? "coaching audio" : isForensic ? "forensic" : inPartB ? "Part B" : inPartC ? "Part C" : "Part D";
           warnings.push(`Line ${ev.line}: Spoken meta/code label "${(metaHit || codeHit)[0]}" inside ${where} dialogue.`);
         }
       }
@@ -28835,16 +28838,19 @@ function validateEpisodeScript(rawScript, { expectedGender = null, expectedTag =
   if (longDoctorTurns > 4) warnings.push(`+${longDoctorTurns - 4} more [DOCTOR] turns exceeding 100 words.`);
   if (capsHits > 4) warnings.push(`+${capsHits - 4} more ALL-CAPS emphasis hits.`);
   if (metaLeakHits > 4) warnings.push(`+${metaLeakHits - 4} more spoken meta-label / code hits.`);
-  if (!isForensic && !chapters.some((c) => /part\s*b|consultation/i.test(c))) {
+  if (!isStructuredCoach && !chapters.some((c) => /part\s*b|consultation/i.test(c))) {
     warnings.push('No "# CHAPTER: Part B - Consultation" header found.');
   }
   if (isForensic && chapters.length < 3) {
     warnings.push('Forensic episode is missing "# CHAPTER:" headers (expected 6 chapter markers).');
   }
-  if (!isForensic && partCPatients.size) {
+  if (isAdvice && chapters.length < 3) {
+    warnings.push('Coaching audio script is missing "# CHAPTER:" headers (expected at least 3 chapters).');
+  }
+  if (!isStructuredCoach && partCPatients.size) {
     errors.push(`Part C must use ONLY [HOST_1], [HOST_2], and [DOCTOR] \u2014 found ${[...partCPatients].join(", ")}.`);
   }
-  const allPatientTags = isForensic ? [...anyPatients] : [.../* @__PURE__ */ new Set([...partBPatients, ...partDPatients])];
+  const allPatientTags = isStructuredCoach ? [...anyPatients] : [.../* @__PURE__ */ new Set([...partBPatients, ...partDPatients])];
   if (allPatientTags.length > 1) {
     errors.push(`Patient/caller voice tag drifted across script (${allPatientTags.join(" vs ")}). Keep the exact same locked patient/caller tag throughout.`);
   }
@@ -28856,7 +28862,7 @@ function validateEpisodeScript(rawScript, { expectedGender = null, expectedTag =
       }
     }
   }
-  const refPatients = isForensic ? anyPatients : partBPatients;
+  const refPatients = isStructuredCoach ? anyPatients : partBPatients;
   if (expectedTag && refPatients.size && !refPatients.has(expectedTag)) {
     warnings.push(`Expected [${expectedTag}] from station metadata, script uses [${[...refPatients].join(", ")}].`);
   }
@@ -28868,7 +28874,7 @@ function validateEpisodeScript(rawScript, { expectedGender = null, expectedTag =
   const totalWords = partBWords + outsidePartBWords;
   const estPartBMin = Number((partBWords / 150 + partBPauseMs / 6e4).toFixed(1));
   const estTotalMin = Number((totalWords / 150 + (partBPauseMs + outsidePauseMs) / 6e4).toFixed(1));
-  if (!isForensic && estPartBMin > 11.8) {
+  if (!isStructuredCoach && estPartBMin > 11.8) {
     warnings.push(`Estimated Part B length is ~${estPartBMin} min (risk of exceeding 12-minute SCA limit).`);
   }
   const estCostUsd = Number(speechUsd(engine, charCount, totalWords * 60 / 150).toFixed(3));
@@ -28890,7 +28896,8 @@ function validateEpisodeScript(rawScript, { expectedGender = null, expectedTag =
       chapters,
       charCount,
       estCostUsd,
-      isForensic
+      isForensic,
+      isAdvice
     }
   };
 }
@@ -30525,6 +30532,765 @@ function parseExplainTwist(raw, card = null) {
   };
 }
 
+// studio/portfolio-advice.mjs
+var PASS_BANDS2 = /* @__PURE__ */ new Set(["clear_pass", "pass", "borderline_pass", "bare_pass"]);
+var FAIL_BANDS2 = /* @__PURE__ */ new Set(["clear_fail", "fail", "borderline_fail", "bare_fail"]);
+var isGradedBand = (b) => PASS_BANDS2.has(b) || FAIL_BANDS2.has(b);
+function clip(text, max = 240) {
+  const clean = String(text || "").replace(/\s+/g, " ").trim();
+  if (!clean) return "";
+  return clean.length > max ? clean.slice(0, max - 1).trimEnd() + "\u2026" : clean;
+}
+function cleanTitle(session, caseObj) {
+  if (caseObj?.title) return String(caseObj.title).trim();
+  if (caseObj?.topic) return String(caseObj.topic).trim();
+  return String(session?.file || "Station").replace(/\.md$/i, "").replace(/_/g, " ").trim();
+}
+var PORTFOLIO_ADVICE_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    title: { type: "STRING" },
+    executiveSummary: { type: "STRING" },
+    customFocusAnswer: { type: "STRING" },
+    structureAudit: {
+      type: "OBJECT",
+      properties: {
+        overallStructureRating: { type: "STRING", enum: ["strong", "partial", "weak"] },
+        adherenceSummary: { type: "STRING" },
+        questioningStyleDiagnosis: { type: "STRING" },
+        structureBreakdowns: {
+          type: "ARRAY",
+          items: {
+            type: "OBJECT",
+            properties: {
+              stage: { type: "STRING" },
+              issue: { type: "STRING" },
+              errorType: { type: "STRING", enum: ["Prioritisation", "Reasoning", "Communication", "Knowledge"] },
+              frequency: { type: "STRING" },
+              whatHappens: { type: "STRING" },
+              simpleFix: { type: "STRING" },
+              bridgePhrase: { type: "STRING" },
+              sessionId: { type: "STRING" },
+              stationNumber: { type: "INTEGER" },
+              turn: { type: "INTEGER" }
+            },
+            required: ["stage", "issue", "errorType", "frequency", "whatHappens", "simpleFix", "bridgePhrase", "sessionId", "stationNumber", "turn"]
+          }
+        },
+        simpleNextCallBlueprint: {
+          type: "ARRAY",
+          items: {
+            type: "OBJECT",
+            properties: {
+              stage: { type: "STRING" },
+              aim: { type: "STRING" },
+              phrase: { type: "STRING" }
+            },
+            required: ["stage", "aim", "phrase"]
+          }
+        }
+      },
+      required: ["overallStructureRating", "adherenceSummary", "questioningStyleDiagnosis", "structureBreakdowns", "simpleNextCallBlueprint"]
+    },
+    handbookScorecard: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          phase: { type: "STRING" },
+          rating: { type: "STRING", enum: ["strong", "partial", "weak"] },
+          consistency: { type: "STRING" },
+          verdict: { type: "STRING" }
+        },
+        required: ["phase", "rating", "consistency", "verdict"]
+      }
+    },
+    strengthsToKeep: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          habit: { type: "STRING" },
+          sessionId: { type: "STRING" },
+          stationNumber: { type: "INTEGER" },
+          turn: { type: "INTEGER" },
+          quote: { type: "STRING" },
+          whyItWorks: { type: "STRING" }
+        },
+        required: ["habit", "sessionId", "stationNumber", "turn", "quote", "whyItWorks"]
+      }
+    },
+    priorityPatterns: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          rank: { type: "INTEGER" },
+          title: { type: "STRING" },
+          domain: { type: "STRING" },
+          severity: { type: "STRING", enum: ["critical", "high", "polish"] },
+          frequency: { type: "STRING" },
+          rootCause: { type: "STRING" },
+          exactRule: { type: "STRING" },
+          evidence: {
+            type: "ARRAY",
+            items: {
+              type: "OBJECT",
+              properties: {
+                sessionId: { type: "STRING" },
+                stationNumber: { type: "INTEGER" },
+                stationTitle: { type: "STRING" },
+                turn: { type: "INTEGER" },
+                patientCue: { type: "STRING" },
+                whatYouSaid: { type: "STRING" },
+                upgradedLine: { type: "STRING" }
+              },
+              required: ["sessionId", "stationNumber", "stationTitle", "turn", "patientCue", "whatYouSaid", "upgradedLine"]
+            }
+          }
+        },
+        required: ["rank", "title", "domain", "severity", "frequency", "rootCause", "exactRule", "evidence"]
+      }
+    },
+    phrasingUpgrades: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          habitLabel: { type: "STRING" },
+          sessionId: { type: "STRING" },
+          stationNumber: { type: "INTEGER" },
+          turn: { type: "INTEGER" },
+          whatYouSaid: { type: "STRING" },
+          sayThisInstead: { type: "STRING" },
+          whyBetter: { type: "STRING" }
+        },
+        required: ["habitLabel", "sessionId", "stationNumber", "turn", "whatYouSaid", "sayThisInstead", "whyBetter"]
+      }
+    },
+    clinicalAndSafetyGaps: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          topic: { type: "STRING" },
+          sessionId: { type: "STRING" },
+          stationNumber: { type: "INTEGER" },
+          gap: { type: "STRING" },
+          ukStandard: { type: "STRING" }
+        },
+        required: ["topic", "sessionId", "stationNumber", "gap", "ukStandard"]
+      }
+    },
+    actionPlan: {
+      type: "OBJECT",
+      properties: {
+        nextConsultFocus: { type: "STRING" },
+        singleHabitForNext3Calls: { type: "STRING" },
+        microDrills: { type: "ARRAY", items: { type: "STRING" } },
+        suggestedFocusAreas: { type: "ARRAY", items: { type: "STRING" } }
+      },
+      required: ["nextConsultFocus", "singleHabitForNext3Calls", "microDrills", "suggestedFocusAreas"]
+    }
+  },
+  required: [
+    "title",
+    "executiveSummary",
+    "customFocusAnswer",
+    "structureAudit",
+    "handbookScorecard",
+    "strengthsToKeep",
+    "priorityPatterns",
+    "phrasingUpgrades",
+    "clinicalAndSafetyGaps",
+    "actionPlan"
+  ]
+};
+function hasMarkedReport(s) {
+  const r = s?.report;
+  if (!r || typeof r !== "object") return false;
+  return Boolean(r.version || r.overallBand || r.globalJudgement || r.bands);
+}
+function selectAdviceSessions(sessions, { scope = "last5", sessionIds = [], includeUnmarked = false } = {}) {
+  const allEnded = (Array.isArray(sessions) ? sessions : []).filter(
+    (s) => s?.stage === "ended" && s.id && s.file && Array.isArray(s.turns) && s.turns.some((t) => t.role === "doctor")
+  );
+  const markedEnded = allEnded.filter(hasMarkedReport);
+  const unmarkedSkipped = Math.max(0, allEnded.length - markedEnded.length);
+  const pool = includeUnmarked ? allEnded : markedEnded;
+  const cleanScope = ["last5", "last10", "custom"].includes(scope) ? scope : "last5";
+  if (cleanScope === "custom") {
+    const wanted = new Set((Array.isArray(sessionIds) ? sessionIds : []).map((x) => String(x || "").trim()).filter(Boolean));
+    if (!wanted.size) throw Error("Select between 1 and 10 consultations to analyse.");
+    if (wanted.size > 10) throw Error("Select at most 10 consultations per customised coaching review.");
+    const selected = pool.filter((s) => wanted.has(s.id));
+    if (!selected.length) {
+      throw Error(
+        !includeUnmarked && unmarkedSkipped > 0 ? 'None of the selected consultations are marked. Tick "Include unmarked attempts" to include them.' : "Selected consultations were not found or have no doctor turns."
+      );
+    }
+    if (selected.length > 10) throw Error("Select at most 10 consultations per customised coaching review.");
+    return { sessions: selected, eligibleCount: pool.length, unmarkedSkipped };
+  }
+  if (!pool.length) {
+    throw Error(
+      !includeUnmarked && unmarkedSkipped > 0 ? `No marked consultations found yet (${unmarkedSkipped} unmarked available). Tick "Include unmarked attempts" or debrief a station first.` : "Complete at least one consultation with doctor turns before generating customised advice."
+    );
+  }
+  const limit3 = cleanScope === "last10" ? 10 : 5;
+  return {
+    sessions: pool.slice(-limit3),
+    eligibleCount: pool.length,
+    unmarkedSkipped
+  };
+}
+var OPEN_Q_RE = /\b(?:tell me|talk me through|walk me through|what(?:'s| is| has) been|how has (?:this|that|it)|how are you|what worries|what concerns|what are you hoping|what were you hoping|what do you think|what(?:'s| is) the biggest|what has been the hardest|where would you like to start|anything on your mind|how does (?:this|that) affect|what part of)\b/i;
+var GREETING_ONLY_RE = /^(?:hello|hi|good morning|good afternoon|good evening|dr\b|doctor\b|am i speaking|can you confirm|date of birth|your name|can you hear me)/i;
+var SIGNPOST_RE = /\b(?:can i ask a few|let me recap|just to make sure i(?:'ve| have) got this right|putting this together|from what you(?:'ve| have) told me|this sounds most like|the part i need to take seriously|can i summarise|let me summarise)\b/i;
+var SHARED_PLAN_Q_RE = /\b(?:how would that work|what do you think|make sense|any questions|difficult to carry out|ok(?:ay)? with that|sound ok(?:ay)?|prefer|manage|help|barrier|worry|concern|understand|work for you|feel about that)\b/i;
+var HISTORY_Q_RE = /\b(?:have you had|do you have|did you|how long|when did|any fever|any bleeding|any pain|any allergies|what medications|do you smoke|do you drink|family history|any chest|any shortness|any weight|any rash|any nausea|any vomiting|any diarrhoea)\b/i;
+function computeStructureMetrics(session, baseTelemetry = null) {
+  const turns = Array.isArray(session?.turns) ? session.turns : [];
+  const t = baseTelemetry || computeTranscriptTelemetry(session);
+  const pivotTurn = Number(t?.estimatedPivotTurn || 0) || null;
+  let doctorQuestionTurns = 0;
+  let openQuestionTurns = 0;
+  let seenOpen = false;
+  let earlyClinicalDoctorTurns = 0;
+  let earlyClosedJump = false;
+  let signpostedTransition = false;
+  const lateHistoryReturnTurns = [];
+  for (let i = 0; i < turns.length; i++) {
+    const turnNum = i + 1;
+    const tr = turns[i];
+    if (tr?.role !== "doctor") continue;
+    const text = String(tr.text || "").replace(/\s+/g, " ").trim();
+    const words = text ? text.split(/\s+/).length : 0;
+    const hasQ = text.includes("?");
+    const isOpen = OPEN_Q_RE.test(text);
+    if (SIGNPOST_RE.test(text)) signpostedTransition = true;
+    if (isOpen) seenOpen = true;
+    if (hasQ || isOpen) {
+      doctorQuestionTurns++;
+      if (isOpen) openQuestionTurns++;
+    }
+    const isPureGreeting = words <= 8 && GREETING_ONLY_RE.test(text) && !HISTORY_Q_RE.test(text);
+    if (!isPureGreeting && earlyClinicalDoctorTurns < 3) {
+      earlyClinicalDoctorTurns++;
+      if (hasQ && !isOpen && !seenOpen) {
+        earlyClosedJump = true;
+      }
+    }
+    if (pivotTurn && turnNum > pivotTurn + 2 && hasQ && !SHARED_PLAN_Q_RE.test(text) && HISTORY_Q_RE.test(text)) {
+      lateHistoryReturnTurns.push(turnNum);
+    }
+  }
+  const closedQuestionTurns = Math.max(0, doctorQuestionTurns - openQuestionTurns);
+  const closedQuestionPct = doctorQuestionTurns ? Math.round(closedQuestionTurns / doctorQuestionTurns * 100) : 0;
+  return {
+    doctorQuestionTurns,
+    openQuestionTurns,
+    closedQuestionTurns,
+    closedQuestionPct,
+    earlyClosedJump,
+    signpostedTransition,
+    lateHistoryReturnTurns
+  };
+}
+function aggregatePortfolioTelemetry(sessions, lookupCase = null) {
+  const list = Array.isArray(sessions) ? sessions : [];
+  const perSession = [];
+  const fillerTotals = /* @__PURE__ */ new Map();
+  let talkSum = 0;
+  let talkCount = 0;
+  let pivotSum = 0;
+  let pivotCount = 0;
+  let latePivotCount = 0;
+  let totalStackedQuestionTurns = 0;
+  let totalMonologueTurns = 0;
+  let totalClosedPingPongRuns = 0;
+  let totalOpenQuestions = 0;
+  let totalClosedQuestions = 0;
+  let totalDoctorQuestions = 0;
+  let earlyClosedJumpCount = 0;
+  let signpostedTransitionCount = 0;
+  let totalLateHistoryReturns = 0;
+  let teachBackCount = 0;
+  let safetyFlagCount = 0;
+  const safetySessionIds = [];
+  const domainPassRates = {
+    d1: { passed: 0, graded: 0 },
+    d2: { passed: 0, graded: 0 },
+    d3: { passed: 0, graded: 0 }
+  };
+  for (const s of list) {
+    const t = computeTranscriptTelemetry(s);
+    const sm = computeStructureMetrics(s, t);
+    const caseObj = typeof lookupCase === "function" ? lookupCase(s) : null;
+    const rep = s.report ? studyReport(s) : null;
+    const bands = rep?.bands || s.report?.bands || null;
+    const overallBand = rep?.globalJudgement || rep?.overallBand || s.report?.globalJudgement || s.report?.overallBand || null;
+    const safety2 = Boolean(s.report?.safetyCap || s.report?.safetyId);
+    if (Number.isFinite(t.doctorTalkPct)) {
+      talkSum += t.doctorTalkPct;
+      talkCount++;
+    }
+    if (Number.isFinite(t.estimatedPivotPct)) {
+      pivotSum += t.estimatedPivotPct;
+      pivotCount++;
+    }
+    const pa = s.report?.pacingAudit;
+    const latePivot = Boolean(
+      Number.isFinite(t.estimatedPivotPct) && t.estimatedPivotPct >= 60 || pa && typeof pa === "object" && (pa.squeezedEnding === true || Number(pa.percentBeforeManagement) >= 60)
+    );
+    if (latePivot) latePivotCount++;
+    const stackedCount = Array.isArray(t.stackedQuestionTurns) ? t.stackedQuestionTurns.length : 0;
+    const monologueCount = Array.isArray(t.monologueTurns) ? t.monologueTurns.length : 0;
+    const closedRunsCount = Array.isArray(t.closedPingPongRuns) ? t.closedPingPongRuns.length : 0;
+    totalStackedQuestionTurns += stackedCount;
+    totalMonologueTurns += monologueCount;
+    totalClosedPingPongRuns += closedRunsCount;
+    totalDoctorQuestions += sm.doctorQuestionTurns;
+    totalOpenQuestions += sm.openQuestionTurns;
+    totalClosedQuestions += sm.closedQuestionTurns;
+    if (sm.earlyClosedJump) earlyClosedJumpCount++;
+    if (sm.signpostedTransition) signpostedTransitionCount++;
+    totalLateHistoryReturns += sm.lateHistoryReturnTurns.length;
+    if (t.teachBackDetected) teachBackCount++;
+    if (safety2) {
+      safetyFlagCount++;
+      safetySessionIds.push(s.id);
+    }
+    if (bands) {
+      for (const d of ["d1", "d2", "d3"]) {
+        const b = bands[d];
+        if (isGradedBand(b)) {
+          domainPassRates[d].graded++;
+          if (PASS_BANDS2.has(b)) domainPassRates[d].passed++;
+        }
+      }
+    }
+    if (t.fillerCounts && typeof t.fillerCounts === "object") {
+      for (const [phrase, info] of Object.entries(t.fillerCounts)) {
+        const c = Number(info?.count || 0);
+        if (c <= 0) continue;
+        const prev = fillerTotals.get(phrase) || { phrase, totalCount: 0, sessionCount: 0 };
+        prev.totalCount += c;
+        prev.sessionCount += 1;
+        fillerTotals.set(phrase, prev);
+      }
+    }
+    perSession.push({
+      sessionId: s.id,
+      number: Number(caseObj?.number ?? s.number ?? 0) || 0,
+      title: cleanTitle(s, caseObj),
+      created: Number(s.created || 0),
+      modality: s.modality || (caseObj?.telephone ? "telephone" : "video"),
+      overallBand,
+      bands,
+      safety: safety2,
+      doctorTalkPct: Number.isFinite(t.doctorTalkPct) ? t.doctorTalkPct : null,
+      estimatedPivotPct: Number.isFinite(t.estimatedPivotPct) ? t.estimatedPivotPct : null,
+      stackedCount,
+      monologueCount,
+      closedRunsCount,
+      doctorQuestionTurns: sm.doctorQuestionTurns,
+      openQuestionTurns: sm.openQuestionTurns,
+      closedQuestionTurns: sm.closedQuestionTurns,
+      closedQuestionPct: sm.closedQuestionPct,
+      earlyClosedJump: sm.earlyClosedJump,
+      signpostedTransition: sm.signpostedTransition,
+      lateHistoryReturnCount: sm.lateHistoryReturnTurns.length,
+      teachBackDetected: Boolean(t.teachBackDetected),
+      turnCount: Array.isArray(s.turns) ? s.turns.length : 0
+    });
+  }
+  const topFillers = [...fillerTotals.values()].filter((x) => x.totalCount >= 2).sort((a, b) => b.totalCount - a.totalCount || b.sessionCount - a.sessionCount).slice(0, 6);
+  const overallClosedQuestionPct = totalDoctorQuestions ? Math.round(totalClosedQuestions / totalDoctorQuestions * 100) : null;
+  return {
+    consultCount: list.length,
+    avgDoctorTalkPct: talkCount ? Math.round(talkSum / talkCount) : null,
+    avgPivotPct: pivotCount ? Math.round(pivotSum / pivotCount) : null,
+    latePivotCount,
+    totalStackedQuestionTurns,
+    totalMonologueTurns,
+    totalClosedPingPongRuns,
+    totalOpenQuestions,
+    totalClosedQuestions,
+    overallClosedQuestionPct,
+    earlyClosedJumpCount,
+    signpostedTransitionCount,
+    totalLateHistoryReturns,
+    teachBackCount,
+    domainPassRates,
+    safetyFlagCount,
+    safetySessionIds,
+    topFillers,
+    perSession
+  };
+}
+function formatNumberedTranscript(turns, maxChars = 12e3) {
+  const list = Array.isArray(turns) ? turns : [];
+  if (!list.length) return "(No transcript turns recorded.)";
+  const lines = list.map((t, idx) => {
+    const role = t.role === "doctor" ? "Doctor" : "Patient";
+    const text = String(t.text || "").replace(/\s+/g, " ").trim();
+    return `[T${idx + 1}] ${role}: ${text}`;
+  });
+  const full = lines.join("\n");
+  if (full.length <= maxChars) return full;
+  const head = full.slice(0, 4500).trimEnd();
+  const tail = full.slice(-7e3).trimStart();
+  return `${head}
+[... middle turns condensed to stay within context budget ...]
+${tail}`;
+}
+function summarizeDebrief(session) {
+  if (!session?.report) return "Unmarked consultation (no saved debrief).";
+  const r = studyReport(session) || session.report;
+  const parts = [];
+  const overall = r.globalJudgement || r.overallBand;
+  if (overall) parts.push(`Overall: ${overall}`);
+  if (r.bands) {
+    parts.push(`Domains: D1=${r.bands.d1 || "n/a"}, D2=${r.bands.d2 || "n/a"}, D3=${r.bands.d3 || "n/a"}`);
+  }
+  if (session.report.safetyCap || session.report.safetyId) {
+    parts.push(`SAFETY FLAG: ${session.report.safetyReason || session.report.safetyId || "Triggered"}`);
+  }
+  if (r.pacingAudit && typeof r.pacingAudit === "object") {
+    const pct = r.pacingAudit.percentBeforeManagement;
+    const sq = r.pacingAudit.squeezedEnding ? "squeezed ending" : "balanced ending";
+    parts.push(`Pacing: ${Number.isFinite(Number(pct)) ? `${pct}% before management` : "n/a"} (${sq})`);
+  }
+  if (r.drill) parts.push(`Saved drill: ${clip(r.drill, 200)}`);
+  if (r.summary) parts.push(`Debrief summary: ${clip(r.summary, 320)}`);
+  if (Array.isArray(r.priorityImprovements) && r.priorityImprovements.length) {
+    parts.push("Priority gaps: " + r.priorityImprovements.slice(0, 3).map((x) => clip(typeof x === "string" ? x : x?.point || x?.title || "", 140)).filter(Boolean).join(" | "));
+  }
+  return parts.join("\n") || "Debrief present.";
+}
+function buildPortfolioAdvicePrompt({
+  feedbackName: feedbackName2 = "Doctor",
+  sessions = [],
+  lookupCase = null,
+  telemetry = null,
+  customFocus = "",
+  examDate = ""
+} = {}) {
+  const tel = telemetry || aggregatePortfolioTelemetry(sessions, lookupCase);
+  const name = String(feedbackName2 || "Doctor").trim() || "Doctor";
+  const focus = clip(customFocus, 320);
+  const instructions = [
+    `You are a senior UK MRCGP SCA Examiner & Clinical Coach producing a deep, customised multi-consultation coaching review for ${name} across ${sessions.length} saved practice consultations.`,
+    "",
+    "THE TRAINEE\u2019S PERSONAL MASTER HANDBOOK OPERATING SYSTEM (AUDIT AGAINST THIS EXPLICITLY):",
+    '- One-line sequence: PRIME (3-min pre-read) -> 1. PATIENT (0:00\u20132:00: broad invitation, story, impact, fear, hope, cues) -> 2. DOCTOR (2:00\u20136:00: signposted focused diagnostic & safety questions passing the Utility Test; One Question Then Listen) -> 3. HINGE (~6:00: synthesise aloud \u2014 working impression, what remains uncertain, urgency) -> 4. SHARE (6:00\u201310:00: Plan A + why -> pause/hear response -> find real barrier/dilemma -> adapt safely; never pseudo-sharing "Is that OK?") -> 5. COMPLETE (10:00\u201312:00: 8-point loop \u2014 today, owner, when, results, interim, follow-up, failure plan, specific safety net).',
+    "- Safety override: RISK APPEARS -> STOP -> CLARIFY -> DECIDE (never wait to finish routine history; never let one reassuring answer cancel an unresolved danger).",
+    `- Recovery anchor when blank: "Just to make sure I've got this right, let me recap what you've told me."`,
+    "- Priority order: SAFETY -> RESPONSIVENESS -> MANAGEMENT -> COMPLEXITY -> FLUENCY -> STAMINA.",
+    '- Utility Test for every question: "Could the answer change my diagnosis, urgency, prescribing, management or understanding of this person?"',
+    "- Four Error Types: Prioritisation (structure/pacing), Reasoning (missed clinical meaning/hinge), Communication (unheard/unclear/ritual ICE), Knowledge (guideline/prescribing gap).",
+    "- Current 2025\u20132026 UK NICE/CKS/MHRA primary care standards.",
+    "",
+    "MANDATORY STRUCTURE & QUESTIONING AUDIT (ALWAYS EMPHASISED IN structureAudit):",
+    "- Diagnose honestly whether the trainee actually followed their own simple 5-stage Master Structure or abandoned it under pressure.",
+    '- Specifically audit: (1) jumping into closed questions too early before completing 1. PATIENT, (2) closed-question ping-pong / interrogation vs open invitations, (3) scattergun / jumping "all ways" across unrelated topics without signposting or clinical hypothesis (failing the Utility Test), (4) looping back to random history questions AFTER starting management, (5) double-barrelled / stacked questions, and (6) missing transition or hinge signposts.',
+    "- Give 2\u20135 concrete structureBreakdowns classified by stage and Four Error Types, each with a dead-simple fix and one reusable natural UK GP bridge phrase from the handbook.",
+    "- Provide simpleNextCallBlueprint: exactly 5 ultra-simple, low-cognitive-load rows (1. PATIENT, 2. DOCTOR, 3. HINGE, 4. SHARE, 5. COMPLETE) tailored specifically to fix THIS trainee\u2019s structural leaks so they can actually follow it on their very next 12-minute call.",
+    "",
+    "CRITICAL GROUNDING & ANTI-HALLUCINATION RULES:",
+    "- Every quote, stationNumber, sessionId, and turn integer MUST be copied verbatim from the supplied transcripts below. NEVER invent quotes, station numbers, sessionIds, or turn numbers.",
+    "- NEVER claim the doctor omitted a question, red flag, or test unless you have verified the full transcript does not contain it.",
+    "- Prioritise: (1) patient safety / red-flag gaps, (2) consultation structure & questioning discipline + weighted Domain 2 (CM&C \u2014 42.9% of SCA marks), (3) missed patient cues & phrasing.",
+    "- Look for RECURRING cross-station habits (appearing in 2+ consultations) rather than isolated one-off slips \u2014 except critical safety flags, which must always be highlighted.",
+    "- Use natural, spoken UK GP British English for all upgraded lines (no Americanisms, no robotic textbook jargon).",
+    "- Maintain an encouraging, direct, educational tone. Never claim to predict an actual MRCGP exam score or pass/fail outcome.",
+    focus ? `- CUSTOM FOCUS REQUEST FROM TRAINEE: "${focus}". Answer this directly in customFocusAnswer AND weight your structureAudit, priorityPatterns, phrasingUpgrades, and actionPlan to address it.` : '- No custom focus request was supplied, so return "" for customFocusAnswer.',
+    "",
+    "OUTPUT REQUIREMENTS:",
+    "- Return ONLY valid JSON matching the exact schema.",
+    "- structureAudit: overallStructureRating, adherenceSummary, questioningStyleDiagnosis, 2\u20135 structureBreakdowns, and 5-row simpleNextCallBlueprint.",
+    "- handbookScorecard: provide all 5 Master Handbook phases:",
+    "  1. Opening, Patient's Part & Cues",
+    "  2. Focused History, Differentials & Red Flags",
+    "  3. Decision Hinge, Urgency & Explanation",
+    "  4. Shared Plan, Barriers & Prescribing",
+    "  5. 8-Point Completion & Safety-Netting",
+    "- strengthsToKeep: 2\u20134 concrete strengths with verbatim quotes.",
+    "- priorityPatterns: 3\u20135 highest-yield patterns ranked 1..N, each with 1\u20133 verbatim evidence moments (patientCue, whatYouSaid, upgradedLine).",
+    '- phrasingUpgrades: 4\u20136 concrete "whatYouSaid" -> "sayThisInstead" UK GP phrasing upgrades.',
+    "- clinicalAndSafetyGaps: 0\u20135 specific UK NICE/CKS/MHRA or safety-netting gaps actually seen in these transcripts.",
+    "- actionPlan: 1 crisp nextConsultFocus, 1 singleHabitForNext3Calls, 3 actionable microDrills, and 2 suggestedFocusAreas."
+  ].join("\n");
+  const aggLines = [
+    `PORTFOLIO TELEMETRY (${tel.consultCount} consultations):`,
+    `- Avg GP talk share: ${tel.avgDoctorTalkPct ?? "n/a"}% | Avg management pivot: ${tel.avgPivotPct ?? "n/a"}% | Late pivots (>=60%): ${tel.latePivotCount}/${tel.consultCount}`,
+    `- Questioning structure: Closed questions ${tel.overallClosedQuestionPct ?? "n/a"}% (${tel.totalClosedQuestions} closed vs ${tel.totalOpenQuestions} open) | Early closed jumps (before open story): ${tel.earlyClosedJumpCount}/${tel.consultCount} | Closed ping-pong runs: ${tel.totalClosedPingPongRuns} | Signposted transitions: ${tel.signpostedTransitionCount}/${tel.consultCount} | Late returns to history after pivot: ${tel.totalLateHistoryReturns}`,
+    `- Stacked question turns: ${tel.totalStackedQuestionTurns} | Monologues (>80w): ${tel.totalMonologueTurns} | Teach-back detected: ${tel.teachBackCount}/${tel.consultCount}`,
+    `- Domain pass rates: D1 ${tel.domainPassRates.d1.passed}/${tel.domainPassRates.d1.graded}, D2 ${tel.domainPassRates.d2.passed}/${tel.domainPassRates.d2.graded}, D3 ${tel.domainPassRates.d3.passed}/${tel.domainPassRates.d3.graded}`,
+    `- Safety flags: ${tel.safetyFlagCount}/${tel.consultCount}`,
+    tel.topFillers.length ? `- Recurring verbal fillers: ${tel.topFillers.map((f) => `"${f.phrase}" (${f.totalCount}x across ${f.sessionCount}/${tel.consultCount} consults)`).join(", ")}` : "- Recurring verbal fillers: none notable",
+    examDate ? `- Trainee target exam date: ${examDate}` : "",
+    focus ? `- Trainee custom focus: ${focus}` : ""
+  ].filter(Boolean);
+  const consultBlocks = sessions.map((s, i) => {
+    const caseObj = typeof lookupCase === "function" ? lookupCase(s) : null;
+    const ps = tel.perSession[i] || {};
+    const dateStr = s.created ? new Date(s.created).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "Unknown date";
+    return [
+      `=== CONSULTATION ${i + 1} OF ${sessions.length} ===`,
+      `sessionId: ${s.id}`,
+      `stationNumber: ${ps.number || 0} | title: ${ps.title || cleanTitle(s, caseObj)} | date: ${dateStr} | modality: ${ps.modality || "telephone"}`,
+      `telemetry: GP talk ${ps.doctorTalkPct ?? "n/a"}% | pivot ${ps.estimatedPivotPct ?? "n/a"}% | closed Qs ${ps.closedQuestionPct ?? "n/a"}% (${ps.closedQuestionTurns || 0}c/${ps.openQuestionTurns || 0}o) | early closed jump ${ps.earlyClosedJump ? "YES" : "no"} | signposted ${ps.signpostedTransition ? "yes" : "NO"} | late history returns ${ps.lateHistoryReturnCount || 0} | stacked? ${ps.stackedCount || 0} | closed runs ${ps.closedRunsCount || 0} | teach-back ${ps.teachBackDetected ? "yes" : "no"}`,
+      caseObj?.brief ? `CANDIDATE BRIEF EXCERPT:
+${clip(caseObj.brief, 600)}` : "",
+      `SAVED DEBRIEF:
+${summarizeDebrief(s)}`,
+      `TURN-NUMBERED TRANSCRIPT:
+${formatNumberedTranscript(s.turns, 12e3)}`
+    ].filter(Boolean).join("\n");
+  });
+  return {
+    instructions,
+    input: [aggLines.join("\n"), "", ...consultBlocks].join("\n\n")
+  };
+}
+function sanitizePortfolioAdvice(raw, sessions = [], telemetry = null, meta = {}) {
+  const parsed = raw && typeof raw === "object" ? raw : {};
+  const byId = /* @__PURE__ */ new Map();
+  const perMap = new Map((telemetry?.perSession || []).map((p) => [p.sessionId, p]));
+  for (const s of sessions) {
+    const ps = perMap.get(s.id);
+    byId.set(s.id, {
+      id: s.id,
+      number: Number(ps?.number ?? s.number ?? 0) || 0,
+      title: ps?.title || cleanTitle(s, null),
+      turnCount: Array.isArray(s.turns) ? s.turns.length : 0,
+      created: Number(s.created || 0),
+      overallBand: ps?.overallBand || s.report?.globalJudgement || s.report?.overallBand || null,
+      safety: Boolean(s.report?.safetyCap || s.report?.safetyId)
+    });
+  }
+  const checkRef = (sid, turn) => {
+    const cleanId = typeof sid === "string" && byId.has(sid.trim()) ? sid.trim() : "";
+    const info = cleanId ? byId.get(cleanId) : null;
+    const tNum = Number.isInteger(Number(turn)) ? Number(turn) : null;
+    const validTurn = info && tNum && tNum >= 1 && tNum <= info.turnCount ? tNum : null;
+    return {
+      sessionId: cleanId,
+      stationNumber: info ? info.number : Number(0) || 0,
+      stationTitle: info ? info.title : "",
+      turn: validTurn
+    };
+  };
+  const normRating = (v) => {
+    const s = String(v || "").trim().toLowerCase();
+    return s === "strong" || s === "weak" || s === "partial" ? s : "partial";
+  };
+  const normSeverity = (v) => {
+    const s = String(v || "").trim().toLowerCase();
+    return s === "critical" || s === "high" || s === "polish" ? s : "high";
+  };
+  const normErrorType = (v) => {
+    const s = String(v || "").trim();
+    return ["Prioritisation", "Reasoning", "Communication", "Knowledge"].includes(s) ? s : "Prioritisation";
+  };
+  const rawSa = parsed.structureAudit && typeof parsed.structureAudit === "object" ? parsed.structureAudit : null;
+  const structureAudit = rawSa ? {
+    overallStructureRating: normRating(rawSa.overallStructureRating),
+    adherenceSummary: clip(rawSa.adherenceSummary, 520),
+    questioningStyleDiagnosis: clip(rawSa.questioningStyleDiagnosis, 520),
+    structureBreakdowns: (Array.isArray(rawSa.structureBreakdowns) ? rawSa.structureBreakdowns : []).slice(0, 6).map((b) => {
+      const ref = checkRef(b?.sessionId, b?.turn);
+      return {
+        stage: clip(b?.stage, 48) || "QUESTIONING",
+        issue: clip(b?.issue, 120),
+        errorType: normErrorType(b?.errorType),
+        frequency: clip(b?.frequency, 60),
+        whatHappens: clip(b?.whatHappens, 340),
+        simpleFix: clip(b?.simpleFix, 300),
+        bridgePhrase: clip(b?.bridgePhrase, 240),
+        sessionId: ref.sessionId,
+        stationNumber: ref.stationNumber || Number(b?.stationNumber || 0) || 0,
+        stationTitle: ref.stationTitle,
+        turn: ref.turn
+      };
+    }).filter((b) => b.issue),
+    simpleNextCallBlueprint: (Array.isArray(rawSa.simpleNextCallBlueprint) ? rawSa.simpleNextCallBlueprint : []).slice(0, 5).map((step) => ({
+      stage: clip(step?.stage, 40),
+      aim: clip(step?.aim, 200),
+      phrase: clip(step?.phrase, 240)
+    })).filter((step) => step.stage && (step.aim || step.phrase))
+  } : null;
+  const handbookScorecard = (Array.isArray(parsed.handbookScorecard) ? parsed.handbookScorecard : []).slice(0, 6).map((p) => ({
+    phase: clip(p?.phase, 100),
+    rating: normRating(p?.rating),
+    consistency: clip(p?.consistency, 60),
+    verdict: clip(p?.verdict, 360)
+  })).filter((p) => p.phase);
+  const strengthsToKeep = (Array.isArray(parsed.strengthsToKeep) ? parsed.strengthsToKeep : []).slice(0, 5).map((k) => {
+    const ref = checkRef(k?.sessionId, k?.turn);
+    return {
+      habit: clip(k?.habit, 140),
+      sessionId: ref.sessionId,
+      stationNumber: ref.stationNumber || Number(k?.stationNumber || 0) || 0,
+      stationTitle: ref.stationTitle,
+      turn: ref.turn,
+      quote: clip(k?.quote, 260),
+      whyItWorks: clip(k?.whyItWorks, 280)
+    };
+  }).filter((k) => k.habit);
+  const priorityPatterns = (Array.isArray(parsed.priorityPatterns) ? parsed.priorityPatterns : []).slice(0, 6).map((p, idx) => ({
+    rank: Number(p?.rank) || idx + 1,
+    title: clip(p?.title, 120),
+    domain: clip(p?.domain, 60) || "Clinical Management",
+    severity: normSeverity(p?.severity),
+    frequency: clip(p?.frequency, 60),
+    rootCause: clip(p?.rootCause, 360),
+    exactRule: clip(p?.exactRule, 300),
+    evidence: (Array.isArray(p?.evidence) ? p.evidence : []).slice(0, 4).map((ev) => {
+      const ref = checkRef(ev?.sessionId, ev?.turn);
+      return {
+        sessionId: ref.sessionId,
+        stationNumber: ref.stationNumber || Number(ev?.stationNumber || 0) || 0,
+        stationTitle: ref.stationTitle || clip(ev?.stationTitle, 100),
+        turn: ref.turn,
+        patientCue: clip(ev?.patientCue, 280),
+        whatYouSaid: clip(ev?.whatYouSaid, 320),
+        upgradedLine: clip(ev?.upgradedLine, 340)
+      };
+    }).filter((ev) => ev.whatYouSaid || ev.upgradedLine)
+  })).filter((p) => p.title);
+  const phrasingUpgrades = (Array.isArray(parsed.phrasingUpgrades) ? parsed.phrasingUpgrades : []).slice(0, 8).map((u) => {
+    const ref = checkRef(u?.sessionId, u?.turn);
+    return {
+      habitLabel: clip(u?.habitLabel, 100),
+      sessionId: ref.sessionId,
+      stationNumber: ref.stationNumber || Number(u?.stationNumber || 0) || 0,
+      stationTitle: ref.stationTitle,
+      turn: ref.turn,
+      whatYouSaid: clip(u?.whatYouSaid, 280),
+      sayThisInstead: clip(u?.sayThisInstead, 300),
+      whyBetter: clip(u?.whyBetter, 260)
+    };
+  }).filter((u) => u.whatYouSaid && u.sayThisInstead);
+  const clinicalAndSafetyGaps = (Array.isArray(parsed.clinicalAndSafetyGaps) ? parsed.clinicalAndSafetyGaps : []).slice(0, 6).map((g) => {
+    const ref = checkRef(g?.sessionId, null);
+    return {
+      topic: clip(g?.topic, 120),
+      sessionId: ref.sessionId,
+      stationNumber: ref.stationNumber || Number(g?.stationNumber || 0) || 0,
+      stationTitle: ref.stationTitle,
+      gap: clip(g?.gap, 300),
+      ukStandard: clip(g?.ukStandard, 340)
+    };
+  }).filter((g) => g.topic);
+  const ap = parsed.actionPlan && typeof parsed.actionPlan === "object" ? parsed.actionPlan : {};
+  const actionPlan = {
+    nextConsultFocus: clip(ap.nextConsultFocus, 280),
+    singleHabitForNext3Calls: clip(ap.singleHabitForNext3Calls, 260),
+    microDrills: (Array.isArray(ap.microDrills) ? ap.microDrills : []).map((x) => clip(x, 220)).filter(Boolean).slice(0, 5),
+    suggestedFocusAreas: (Array.isArray(ap.suggestedFocusAreas) ? ap.suggestedFocusAreas : []).map((x) => clip(x, 160)).filter(Boolean).slice(0, 4)
+  };
+  const sessionsSummary = [...byId.values()];
+  const defaultTitle = `Custom Coaching Review (${sessionsSummary.length} ${sessionsSummary.length === 1 ? "Consult" : "Consults"})`;
+  return {
+    id: String(meta.id || `adv-${Date.now().toString(36)}`),
+    createdAt: Number(meta.createdAt || Date.now()),
+    scope: String(meta.scope || "last5"),
+    includeUnmarked: Boolean(meta.includeUnmarked),
+    customFocus: clip(meta.customFocus, 320),
+    sessionIds: sessionsSummary.map((x) => x.id),
+    sessionsSummary,
+    telemetry: telemetry || null,
+    provider: String(meta.provider || ""),
+    model: String(meta.model || ""),
+    episodeId: meta.episodeId || null,
+    title: clip(parsed.title, 120) || defaultTitle,
+    executiveSummary: clip(parsed.executiveSummary, 1e3) || "Coaching review generated from your selected consultations.",
+    customFocusAnswer: clip(parsed.customFocusAnswer, 800),
+    structureAudit,
+    handbookScorecard,
+    strengthsToKeep,
+    priorityPatterns,
+    phrasingUpgrades,
+    clinicalAndSafetyGaps,
+    actionPlan
+  };
+}
+function buildPortfolioAdviceEpisodePrompt({ feedbackName: feedbackName2 = "Doctor", report }) {
+  const name = String(feedbackName2 || "Doctor").trim() || "Doctor";
+  const count = report?.sessionIds?.length || report?.telemetry?.consultCount || 5;
+  const dateStr = report?.createdAt ? new Date(report.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : (/* @__PURE__ */ new Date()).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  const title = `Personal Coaching Review - ${count} Consults (${dateStr})`;
+  const instructions = [
+    `You are the SCA Studio Executive Producer writing a warm, razor-sharp, personalised 10\u201314 minute UK MRCGP SCA Coaching Podcast Episode for ${name}, synthesising their last ${count} consultations.`,
+    "",
+    "CAST & STRICT SPEAKER TAG RULES:",
+    "- Use ONLY these 3 speaker tags: [HOST_1] (Alistair, warm British host), [HOST_2] (Dr Orus, senior UK SCA Examiner & coach), and [DOCTOR] (demonstrating crisp, natural upgraded UK GP lines aloud).",
+    "- NEVER use [PATIENT_*] or [CARER_*] tags in this multi-consult coaching episode (Alistair or Dr Orus briefly paraphrases or reads short patient cues in quotes).",
+    "",
+    "MANDATORY HEADER & 5 CHAPTERS:",
+    `# TITLE: ${title}`,
+    "# MODE: advice_portfolio",
+    "# ALBUM: SCA Studio Personal Coaching",
+    "",
+    "# CHAPTER: 1 - Executive Snapshot and Your Master Structure Score",
+    "# CHAPTER: 2 - Fixing Questioning Order, Closed Questions and Scattergun Habits",
+    "# CHAPTER: 3 - Top Cross-Station Patterns and Live Upgrades",
+    "# CHAPTER: 4 - UK GP Phrasing and Clinical Safety Polish",
+    "# CHAPTER: 5 - Your Simple Five-Step Blueprint for the Next Three Consults",
+    "",
+    "COACHING EMPHASIS:",
+    "- Make consultation structure (PATIENT -> DOCTOR -> HINGE -> SHARE -> COMPLETE) and questioning discipline (open invitations before closed questions, Utility Test, no scattergun jumping, signposting transitions) the core spine of this episode.",
+    "- In Chapter 2 and Chapter 5, have [DOCTOR] speak the exact short, natural UK GP bridge phrases aloud so the trainee can hear and copy the rhythm effortlessly.",
+    "",
+    "STRICT TTS & AUDIO QUALITY RULES:",
+    "- Speak in natural, conversational British English. Keep turns punchy and rhythmic.",
+    "- NEVER use ALL-CAPS words for emphasis (Gemini TTS overstresses capitalised words).",
+    '- NEVER use markdown asterisks, bold, bullet symbols, or robotic guideline codes like NG28 or CG181 (say "the latest NICE diabetes guidance" naturally instead).',
+    "- Keep every [DOCTOR] demonstration turn under 75 words and strictly One Breath, One Question.",
+    '- Use [PAUSE: 1.0s] between major transitions, and include 2\u20133 brief active-recall pauses ("Pause for three seconds and picture how you would phrase that hinge... [PAUSE: 3.0s]") before [DOCTOR] delivers the upgraded UK GP wording.',
+    "- Output ONLY the complete ready-to-render audio script starting with # TITLE:."
+  ].join("\n");
+  const input = [
+    `TRAINEE NAME: ${name}`,
+    `WRITTEN COACHING REPORT TO ADAPT INTO AUDIO:`,
+    JSON.stringify(
+      {
+        title: report?.title,
+        customFocus: report?.customFocus,
+        executiveSummary: report?.executiveSummary,
+        customFocusAnswer: report?.customFocusAnswer,
+        telemetry: report?.telemetry ? {
+          consultCount: report.telemetry.consultCount,
+          avgDoctorTalkPct: report.telemetry.avgDoctorTalkPct,
+          avgPivotPct: report.telemetry.avgPivotPct,
+          latePivotCount: report.telemetry.latePivotCount,
+          overallClosedQuestionPct: report.telemetry.overallClosedQuestionPct,
+          earlyClosedJumpCount: report.telemetry.earlyClosedJumpCount,
+          totalClosedPingPongRuns: report.telemetry.totalClosedPingPongRuns,
+          signpostedTransitionCount: report.telemetry.signpostedTransitionCount,
+          totalLateHistoryReturns: report.telemetry.totalLateHistoryReturns,
+          teachBackCount: report.telemetry.teachBackCount,
+          safetyFlagCount: report.telemetry.safetyFlagCount,
+          topFillers: report.telemetry.topFillers
+        } : null,
+        structureAudit: report?.structureAudit,
+        handbookScorecard: report?.handbookScorecard,
+        strengthsToKeep: report?.strengthsToKeep,
+        priorityPatterns: report?.priorityPatterns,
+        phrasingUpgrades: report?.phrasingUpgrades,
+        clinicalAndSafetyGaps: report?.clinicalAndSafetyGaps,
+        actionPlan: report?.actionPlan
+      },
+      null,
+      2
+    )
+  ].join("\n\n");
+  return { instructions, input };
+}
+
 // studio/operations.mjs
 var hour = 36e5;
 function providerName(input) {
@@ -30996,7 +31762,7 @@ function crossSessionSummary(sessions, { activeFiles = null, mockFiles = null } 
   };
 }
 function crossSessionDigest(sessions, { window: window2 = 12, maxChars = 5400, activeFiles = null, mockFiles = null, catalogNumbers = null } = {}) {
-  const clip = (text, n = 150) => {
+  const clip2 = (text, n = 150) => {
     const clean = String(text || "").replace(/\s+/g, " ").trim();
     return clean.length > n ? clean.slice(0, n - 1).trimEnd() + "\u2026" : clean;
   };
@@ -31024,7 +31790,7 @@ function crossSessionDigest(sessions, { window: window2 = 12, maxChars = 5400, a
     const latest = byId.get(id);
     if (!latest) return null;
     const topic = latest.file.replace(/_/g, " ").replace(/\.md$/, "");
-    const reason = clip(latest.report?.safetyCap || latest.report?.safetyId || "Safety cap triggered", 130);
+    const reason = clip2(latest.report?.safetyCap || latest.report?.safetyId || "Safety cap triggered", 130);
     return `- [${resolveNum(latest)} | attempt:${latest.id}] ${topic}: ${reason}`;
   }).filter(Boolean);
   const activeLines = fmtSafety(safetyScope.inPlan);
@@ -31063,18 +31829,18 @@ ${archivedLines.join("\n")}`);
     const b = r.bands || {};
     const bandStr = `D1:${b.d1 || "?"} D2:${b.d2 || "?"} D3:${b.d3 || "?"} Global:${r.globalJudgement || r.overallBand || "?"}`;
     const paceStr = r.pacingAudit && Number.isFinite(Number(r.pacingAudit.percentBeforeManagement)) ? ` | Mgmt@${Math.round(Number(r.pacingAudit.percentBeforeManagement))}%${r.pacingAudit.squeezedEnding ? "(SQUEEZED)" : ""}` : "";
-    const safetyStr = safety(s) ? ` | SAFETY:${clip(r.safetyCap || r.safetyId, 90)}` : "";
+    const safetyStr = safety(s) ? ` | SAFETY:${clip2(r.safetyCap || r.safetyId, 90)}` : "";
     const parts = [`[${dt}] ${numLabel} | attempt:${s.id} | ${topic} (${s.modality || "remote"}${isArchived ? " \xB7 archived" : ""}) | ${bandStr}${paceStr}${safetyStr}`];
-    if (r.opportunity) parts.push(`  Gap: ${clip(r.opportunity, 150)}`);
-    if (r.drill) parts.push(`  Drill: ${clip(r.drill, 130)}`);
+    if (r.opportunity) parts.push(`  Gap: ${clip2(r.opportunity, 150)}`);
+    if (r.drill) parts.push(`  Drill: ${clip2(r.drill, 130)}`);
     if (Array.isArray(r.missedPreReadItems) && r.missedPreReadItems.length) {
-      parts.push(`  Missed pre-read: ${clip(r.missedPreReadItems.slice(0, 2).join("; "), 110)}`);
+      parts.push(`  Missed pre-read: ${clip2(r.missedPreReadItems.slice(0, 2).join("; "), 110)}`);
     }
     const gaps = [];
     for (const d of domains) {
       const dom = r.domains?.[d];
       const item = dom?.missing?.[0] || dom?.improve?.[0] || dom?.concerns?.[0];
-      if (item) gaps.push(`${d.toUpperCase()}: ${clip(item, 110)}`);
+      if (item) gaps.push(`${d.toUpperCase()}: ${clip2(item, 110)}`);
     }
     if (gaps.length) parts.push(`  Domain notes: ${gaps.slice(0, 2).join(" | ")}`);
     const block = parts.join("\n");
@@ -33962,6 +34728,7 @@ var customCasesDir = import_node_path9.default.join(data, "custom-cases");
 var cribSheetsDir = import_node_path9.default.join(data, "crib-sheets");
 var personaDir = import_node_path9.default.join(data, "persona-overlays");
 var episodesDir = import_node_path9.default.join(data, "episodes");
+var adviceDir = import_node_path9.default.join(data, "advice");
 var episodeItemsDir = import_node_path9.default.join(episodesDir, "items");
 var episodeCacheDir = import_node_path9.default.join(episodesDir, "cache");
 var episodeQueuePath = import_node_path9.default.join(episodesDir, "queue.json");
@@ -33987,6 +34754,8 @@ var explainCall = null;
 var momentDrillCall = null;
 var caseFindCall = null;
 var preCueCall = null;
+var adviceCall = null;
+var adviceJob = null;
 var ingestCall = null;
 var episodeCall = null;
 var activeEpisodeAbort = null;
@@ -36505,8 +37274,8 @@ async function handle(op, a = {}) {
       const allowed = ["liveCaptions", "turnPatience", "noiseReduction", "autoGreet", "coachEnabled", "protectPlayback", "recogniser", "stationMode", "voiceChoice", "tutorVoice", "feedbackName", "examDate"];
       a = Object.fromEntries(Object.entries(a).filter(([key]) => allowed.includes(key)));
     }
-    if (op.startsWith("episode") || a.provider) a.provider = "vertex";
-    if (op.startsWith("episode")) a.engine = memberAI(userId).voice;
+    if (op.startsWith("episode") || op.startsWith("advice") || a.provider) a.provider = "vertex";
+    if (op.startsWith("episode") || op.startsWith("advice")) a.engine = memberAI(userId).voice;
     if (op === "listen") a.backend = "google";
     if (a.tutorVoice && !GOOGLE_GEMINI_TTS_VOICES.includes(a.tutorVoice)) delete a.tutorVoice;
     if (typeof a.voice === "string" && ALL_GOOGLE_TTS_VOICES.includes(a.voice) && !GOOGLE_GEMINI_TTS_VOICES.includes(a.voice)) a.voice = "gemini-tts:Aoede";
@@ -37383,6 +38152,70 @@ async function handle(op, a = {}) {
       save(true);
       return state2();
     }
+    case "adviceList": {
+      return { reports: listAdviceReports(), job: adviceJob };
+    }
+    case "adviceGet": {
+      const report = readAdviceReport(a.id);
+      if (!report) throw Error("Coaching report not found.");
+      return { report, audio: adviceAudioInfo(report), job: adviceJob };
+    }
+    case "adviceGenerate": {
+      if (adviceJob?.status === "running") throw Error("A customised coaching review is already generating. Please wait for it to finish.");
+      const scope = ["last5", "last10", "custom"].includes(a.scope) ? a.scope : "last5";
+      const sessionIds = Array.isArray(a.sessionIds) ? a.sessionIds : [];
+      const includeUnmarked = a.includeUnmarked === true;
+      const customFocus = String(a.customFocus || "").trim().slice(0, 320);
+      const provider = a.provider || "vertex";
+      const preview = selectAdviceSessions(db2.sessions, { scope, sessionIds, includeUnmarked });
+      const jobId = "advjob-" + import_node_crypto9.default.randomUUID().slice(0, 8);
+      adviceJob = { jobId, status: "running", phase: `Analysing ${preview.sessions.length} ${preview.sessions.length === 1 ? "consultation" : "consultations"}\u2026`, sessionCount: preview.sessions.length, startedAt: Date.now(), reportId: null, error: null };
+      broadcast("advice-update", { type: "started", job: adviceJob });
+      const ctrl = new AbortController();
+      adviceCall?.abort();
+      adviceCall = ctrl;
+      runPortfolioAdviceGen({ scope, sessionIds, includeUnmarked, customFocus, provider, signal: ctrl.signal }).then((report) => {
+        if (adviceJob?.jobId === jobId) {
+          adviceJob = { ...adviceJob, status: "done", phase: "Complete", reportId: report.id, error: null, finishedAt: Date.now() };
+        }
+        broadcast("advice-update", { type: "done", job: adviceJob, reportId: report.id, reports: listAdviceReports() });
+      }).catch((e) => {
+        incident("Advice", "Job failed");
+        if (adviceJob?.jobId === jobId) {
+          adviceJob = { ...adviceJob, status: "error", phase: "Failed", error: e.message || "Coaching review generation failed.", finishedAt: Date.now() };
+        }
+        broadcast("advice-update", { type: "error", job: adviceJob, error: e.message || "Coaching review generation failed." });
+      }).finally(() => {
+        if (adviceCall === ctrl) adviceCall = null;
+      });
+      return { started: true, job: adviceJob };
+    }
+    case "adviceRenderAudio": {
+      const report = readAdviceReport(a.id);
+      if (!report) throw Error("Coaching report not found.");
+      const existingJob = episodeQueue.items.find((j) => j.adviceId === report.id && isActiveAudioJob(j));
+      if (existingJob) return { queued: true, job: existingJob, queue: episodeQueueSnapshot() };
+      const provider = a.provider || "vertex";
+      const engine = ["gemini_flash", "gemini_pro", "chirp_hd"].includes(a.engine) ? a.engine : "gemini_flash";
+      const formats = Array.isArray(a.formats) && a.formats.length ? a.formats : ["m4b", "mp3"];
+      const job = enqueueEpisodeJob({
+        adviceId: report.id,
+        episodeId: report.episodeId || null,
+        caseFile: null,
+        title: report.title || "Personal Coaching Review",
+        action: "advice_and_render",
+        mode: "advice_portfolio",
+        provider,
+        engine,
+        formats
+      });
+      broadcast("advice-update", { type: "audio-queued", reportId: report.id, job, reports: listAdviceReports() });
+      return { queued: true, job, queue: episodeQueueSnapshot() };
+    }
+    case "adviceDelete": {
+      deleteAdviceReport(a.id);
+      return { ok: true, reports: listAdviceReports() };
+    }
     case "report": {
       const s = current();
       if (!s || s.stage !== "ended" || !s.turns.some((t) => t.role === "doctor")) throw Error("A completed consultation with a doctor turn is needed.");
@@ -37649,7 +38482,7 @@ var MIME = {
   ".mp3": "audio/mpeg",
   ".m4b": "audio/mp4"
 };
-var STATIC_ASSETS = /* @__PURE__ */ new Set(["pwa.js", "sw.js", "icon-192.png", "icon-512.png", "maskable-512.png", "apple-touch-icon.png", "index.html", "studio.css", "audio.js", "ui.js", "progress-ui.js", "coach-ui.js", "explain-ui.js", "episodes-ui.js", "capture.js", "recorder.js", "studio-client.js", "realtime-client.js", "manifest.json", "icon.svg"]);
+var STATIC_ASSETS = /* @__PURE__ */ new Set(["pwa.js", "sw.js", "icon-192.png", "icon-512.png", "maskable-512.png", "apple-touch-icon.png", "index.html", "studio.css", "audio.js", "ui.js", "progress-ui.js", "coach-ui.js", "explain-ui.js", "advice-ui.js", "episodes-ui.js", "capture.js", "recorder.js", "studio-client.js", "realtime-client.js", "manifest.json", "icon.svg"]);
 function validEpisodeId(id) {
   const clean = String(id || "").trim();
   if (!/^[a-zA-Z0-9_-]{3,80}$/.test(clean)) throw Error("Invalid episode ID.");
@@ -37673,7 +38506,7 @@ function publishEpisode(id, publish) {
     return { published: false };
   }
   const ep = readEpisodeMeta(id);
-  if (!ep || id === withdrawnEpisode || id.startsWith("upg-") || ep.sessionId || ep.isPersonalUpgrade || ep.hasAutopsy || String(ep.mode).startsWith("upgrade") || import_node_fs7.default.existsSync(import_node_path9.default.join(source, "autopsy.json")))
+  if (!ep || id === withdrawnEpisode || id.startsWith("upg-") || id.startsWith("adv-") || ep.sessionId || ep.isPersonalUpgrade || ep.isPortfolioAdvice || ep.hasAutopsy || String(ep.mode).startsWith("upgrade") || ep.mode === "advice_portfolio" || import_node_fs7.default.existsSync(import_node_path9.default.join(source, "autopsy.json")))
     throw Error("Personalised or withdrawn episodes cannot be published.");
   if (!ep.files?.mp3 && !ep.files?.m4b) throw Error("Render the episode first.");
   import_node_fs7.default.mkdirSync(shared("audio"), { recursive: true });
@@ -37867,6 +38700,171 @@ function deleteEpisode(id) {
   if (userId === "owner") publishEpisode(id, false);
   if (import_node_fs7.default.existsSync(dir)) import_node_fs7.default.rmSync(dir, { recursive: true, force: true });
   emitEpisodeUpdate({ type: "episode-deleted", episodeId: id });
+}
+function validAdviceId(id) {
+  const clean = String(id || "").trim();
+  if (!/^[a-z0-9_-]{4,64}$/i.test(clean)) throw Error("Invalid coaching report ID.");
+  return clean;
+}
+function advicePath(id) {
+  return import_node_path9.default.join(adviceDir, validAdviceId(id) + ".json");
+}
+function readAdviceReport(id) {
+  try {
+    const p = advicePath(id);
+    if (!import_node_fs7.default.existsSync(p)) return null;
+    return JSON.parse(import_node_fs7.default.readFileSync(p, "utf8"));
+  } catch {
+    return null;
+  }
+}
+function saveAdviceReport(report) {
+  import_node_fs7.default.mkdirSync(adviceDir, { recursive: true });
+  writeAtomicFile(advicePath(report.id), JSON.stringify(report, null, 2));
+}
+function deleteAdviceReport(id) {
+  const p = advicePath(id);
+  if (import_node_fs7.default.existsSync(p)) import_node_fs7.default.rmSync(p, { force: true });
+}
+function adviceAudioInfo(report) {
+  if (!report) return { episodeId: null, status: "none", pct: 0, message: "", durationMs: 0 };
+  const qJob = episodeQueue.items.find((j) => (j.adviceId === report.id || report.episodeId && j.episodeId === report.episodeId) && isActiveAudioJob(j));
+  if (qJob) {
+    return { episodeId: qJob.episodeId || report.episodeId || null, status: qJob.status, pct: Number(qJob.pct || 0), message: qJob.message || "", durationMs: 0 };
+  }
+  const ep = report.episodeId ? readEpisodeMeta(report.episodeId) : null;
+  if (ep) {
+    const hasAudio = !!(ep.files?.m4b || ep.files?.mp3);
+    return { episodeId: ep.id, status: hasAudio ? "ready" : "script", pct: hasAudio ? 100 : 0, message: hasAudio ? "Ready" : "Script ready", durationMs: ep.durationMs || 0 };
+  }
+  return { episodeId: null, status: "none", pct: 0, message: "", durationMs: 0 };
+}
+function listAdviceReports() {
+  if (!import_node_fs7.default.existsSync(adviceDir)) return [];
+  const out = [];
+  for (const name of import_node_fs7.default.readdirSync(adviceDir)) {
+    if (!name.endsWith(".json")) continue;
+    try {
+      const r = JSON.parse(import_node_fs7.default.readFileSync(import_node_path9.default.join(adviceDir, name), "utf8"));
+      if (!r?.id) continue;
+      out.push({
+        id: r.id,
+        title: r.title || "Custom Coaching Review",
+        createdAt: Number(r.createdAt || 0),
+        scope: r.scope || "last5",
+        customFocus: r.customFocus || "",
+        sessionCount: Array.isArray(r.sessionIds) ? r.sessionIds.length : 0,
+        sessionsSummary: Array.isArray(r.sessionsSummary) ? r.sessionsSummary : [],
+        provider: r.provider || "",
+        model: r.model || "",
+        episodeId: r.episodeId || null,
+        audio: adviceAudioInfo(r),
+        executiveSummary: r.executiveSummary || ""
+      });
+    } catch {
+    }
+  }
+  return out.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+}
+async function runPortfolioAdviceGen({ scope = "last5", sessionIds = [], includeUnmarked = false, customFocus = "", provider = "vertex", signal = null }) {
+  const { sessions: selected } = selectAdviceSessions(db2.sessions, { scope, sessionIds, includeUnmarked });
+  const telemetry = aggregatePortfolioTelemetry(selected, lookup);
+  const base = buildPortfolioAdvicePrompt({
+    feedbackName: feedbackName() || "Doctor",
+    sessions: selected,
+    lookupCase: lookup,
+    telemetry,
+    customFocus,
+    examDate: db2.examDate || ""
+  });
+  let repair = "";
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const prompt = { ...base, instructions: base.instructions + repair };
+    const aiRes = await callEpisodeAI(prompt, provider, signal, { task: "forensic", json: true, responseSchema: PORTFOLIO_ADVICE_SCHEMA, maxOutputTokens: 16384 });
+    try {
+      const parsed = decodeLooseJson(aiRes.text);
+      if (!parsed || typeof parsed !== "object" || !parsed.executiveSummary) {
+        throw Error("Coaching advice JSON missing executiveSummary.");
+      }
+      const report = sanitizePortfolioAdvice(parsed, selected, telemetry, {
+        id: `adv-${Date.now().toString(36)}-${import_node_crypto9.default.randomUUID().slice(0, 6)}`,
+        createdAt: Date.now(),
+        scope,
+        includeUnmarked,
+        customFocus,
+        provider: aiRes.provider,
+        model: aiRes.model
+      });
+      saveAdviceReport(report);
+      return report;
+    } catch (e) {
+      if (attempt === 1) throw Error("Could not parse coaching review JSON: " + e.message);
+      const snippet = String(aiRes.text || "").slice(0, 1500);
+      repair = `
+Return ONLY complete valid JSON matching the schema (use single quotes inside string values, never unescaped double quotes). Previous parse error: ${e.message}
+Broken snippet:
+${snippet}`;
+    }
+  }
+}
+async function runAdviceEpisodeGen({ adviceId, provider = "vertex", episodeId = null, signal = null, onStage = null }) {
+  const report = readAdviceReport(adviceId);
+  if (!report) throw Error("Coaching report not found.");
+  const id = episodeId ? validEpisodeId(episodeId) : `adv-${import_node_crypto9.default.randomUUID().slice(0, 8)}`;
+  const existing = readEpisodeMeta(id);
+  const ctrl = new AbortController();
+  const useSig = signal ? AbortSignal.any([signal, ctrl.signal]) : ctrl.signal;
+  if (!signal) {
+    episodeCall?.abort();
+    episodeCall = ctrl;
+  }
+  try {
+    onStage?.(10, "Writing personalised multi-consult coaching podcast script\u2026");
+    const prompt = buildPortfolioAdviceEpisodePrompt({ feedbackName: feedbackName() || "Doctor", report });
+    const aiRes = await callEpisodeAI(prompt, provider, useSig, { task: "script", maxOutputTokens: 16384 });
+    const { script: rawScript, producerNotes } = splitProducerOutput(aiRes.text);
+    const script = autoCleanScript(rawScript);
+    const engine = member ? memberAI(userId).voice : existing?.engine || "gemini_flash";
+    const audit = validateEpisodeScript(script, { engine, mode: "advice_portfolio" });
+    const now = Date.now();
+    const dir = episodeDir(id);
+    writeAtomicFile(import_node_path9.default.join(dir, "script.txt"), script);
+    writeAtomicFile(import_node_path9.default.join(dir, "producer-notes.md"), producerNotes || "");
+    const meta = {
+      id,
+      isPersonalUpgrade: true,
+      isPortfolioAdvice: true,
+      adviceId: report.id,
+      sessionId: null,
+      caseFile: null,
+      caseNumber: null,
+      title: audit.stats?.title || report.title || "Personal Coaching Review",
+      modality: "podcast",
+      mode: "advice_portfolio",
+      provider: aiRes.provider,
+      model: aiRes.model,
+      patientVoiceTag: null,
+      engine,
+      status: existing?.files && Object.keys(existing.files).length ? "ready" : "script",
+      files: existing?.files || {},
+      chapters: existing?.chapters || [],
+      durationMs: existing?.durationMs || 0,
+      stats: audit.stats,
+      auditOk: audit.ok,
+      warningCount: audit.warnings.length,
+      errorCount: audit.errors.length,
+      createdAt: existing?.createdAt || now,
+      updatedAt: now
+    };
+    writeAtomicFile(import_node_path9.default.join(dir, "meta.json"), JSON.stringify(meta, null, 2));
+    report.episodeId = id;
+    saveAdviceReport(report);
+    emitEpisodeUpdate({ type: "script-ready", episodeId: id, meta });
+    broadcast("advice-update", { type: "audio-script-ready", reportId: report.id, episodeId: id, reports: listAdviceReports() });
+    return { meta, script, producerNotes, audit };
+  } finally {
+    if (!signal && episodeCall === ctrl) episodeCall = null;
+  }
 }
 var episodeQueue = { paused: false, items: [], logs: [] };
 var episodeWorkerRunning = false;
@@ -38336,6 +39334,7 @@ function enqueueEpisodeJob(job) {
   const item = {
     jobId: "job-" + import_node_crypto9.default.randomUUID().slice(0, 8),
     episodeId: job.episodeId || null,
+    adviceId: job.adviceId || null,
     sessionId: job.sessionId || null,
     caseFile: job.caseFile || null,
     title: job.title || "Episode",
@@ -38444,7 +39443,31 @@ async function processEpisodeQueue() {
       try {
         let epId = job.episodeId;
         const isUpgradeJob = job.action === "upgrade_and_render" || job.action === "upgrade_only";
-        if (isUpgradeJob) {
+        const isAdviceJob = job.action === "advice_and_render";
+        if (isAdviceJob) {
+          pushProgress(5, `Writing personalised coaching podcast for ${job.title}\u2026`);
+          pushQueueLog(`Generating coaching audio: ${job.title} (${job.provider})`);
+          const gen = await runAdviceEpisodeGen({
+            adviceId: job.adviceId,
+            provider: job.provider,
+            episodeId: epId,
+            signal: ctrl.signal,
+            onStage: (pct, msg) => {
+              pushProgress(pct, msg);
+              pushQueueLog(msg);
+            }
+          });
+          epId = gen.meta.id;
+          job.episodeId = epId;
+          job.title = gen.meta.title;
+          let curAudit = gen.audit;
+          for (let fixTry = 0; fixTry < 2 && !curAudit.ok; fixTry++) {
+            pushProgress(35 + fixTry * 2, `Audit errors found \u2014 running AI auto-fix (pass ${fixTry + 1})\u2026`);
+            pushQueueLog(`Auto-fixing audit errors for ${job.title} (pass ${fixTry + 1})`);
+            const fixed = await runEpisodeAutoFix({ episodeId: epId, provider: job.provider, signal: ctrl.signal });
+            curAudit = fixed.audit;
+          }
+        } else if (isUpgradeJob) {
           pushProgress(5, `Upgrading consultation (${job.upgradeLength || "forensic"}) for ${job.title}\u2026`);
           pushQueueLog(`Upgrading consult (${job.upgradeLength || "forensic"}): ${job.title} (${job.provider})`);
           const gen = await runEpisodeUpgradeGen({
@@ -38490,7 +39513,7 @@ async function processEpisodeQueue() {
           }
         }
         if (job.action !== "script_only" && job.action !== "upgrade_only") {
-          const twoStage = job.action === "script_and_render" || job.action === "upgrade_and_render";
+          const twoStage = job.action === "script_and_render" || job.action === "upgrade_and_render" || job.action === "advice_and_render";
           pushQueueLog(`Rendering ${job.formats.join("+").toUpperCase()} (${job.engine}): ${job.title}`);
           await runEpisodeRenderJob({
             episodeId: epId,
@@ -38990,7 +40013,7 @@ async function start() {
   if (userId) process.on("message", (message2) => {
     if (message2.reloadCases) bank = studioBank();
     if (message2.preflight) {
-      const busy = Boolean(activeCall || coachCall || tutorCall || crossCoachCall || ingestCall || episodeCall || activeEpisodeAbort || comparing || reportJob?.status === "running" || [...assetJobs.values()].some((j) => j.status === "running") || db2.sessions.some((x) => x.stage !== "ended") || episodeQueue.items.some((j) => ["running", "queued"].includes(j.status)));
+      const busy = Boolean(activeCall || coachCall || tutorCall || crossCoachCall || adviceCall || ingestCall || episodeCall || activeEpisodeAbort || comparing || reportJob?.status === "running" || adviceJob?.status === "running" || [...assetJobs.values()].some((j) => j.status === "running") || db2.sessions.some((x) => x.stage !== "ended") || episodeQueue.items.some((j) => ["running", "queued"].includes(j.status)));
       process.send({ preflight: message2.preflight, busy });
     }
   });
@@ -39053,6 +40076,7 @@ async function start() {
       html = html.replace('src="progress-ui.js"', `src="/progress-ui.js?v=${v}"`);
       html = html.replace('src="coach-ui.js"', `src="/coach-ui.js?v=${v}"`);
       html = html.replace('src="explain-ui.js"', `src="/explain-ui.js?v=${v}"`);
+      html = html.replace('src="advice-ui.js"', `src="/advice-ui.js?v=${v}"`);
       html = html.replace('href="studio.css"', `href="/studio.css?v=${v}"`);
       html = html.replace('<script src="audio.js"></script>', `<script src="/studio-client.js?v=${v}"></script><script src="/audio.js?v=${v}"></script>`);
       html = html.replace('<script src="recorder.js"></script>', `<script src="/recorder.js?v=${v}"></script>`);
@@ -39260,6 +40284,7 @@ data: ${JSON.stringify(pendingAuth)}
     momentDrillCall?.abort();
     caseFindCall?.abort();
     preCueCall?.abort();
+    adviceCall?.abort();
     ingestCall?.abort();
     episodeCall?.abort();
     activeEpisodeAbort?.abort();

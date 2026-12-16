@@ -20,8 +20,9 @@
     }
     if(account!=='owner'){
       document.getElementById('advancedSettings').hidden=true;
-      for(const id of ['epProvider','epTtsEngine','ingestProvider']){
-        document.getElementById(id).parentElement.hidden=true;
+      for(const id of ['epProvider','epTtsEngine','ingestProvider','adviceProvider']){
+        const node=document.getElementById(id);
+        if(node?.parentElement)node.parentElement.hidden=true;
       }
       document.getElementById('tutorStt').hidden=true;
       const tutor=document.getElementById('tutorVoice');
@@ -32,6 +33,7 @@
   }
   const expiredListeners = new Set();
   const episodeListeners = new Set();
+  const adviceListeners = new Set();
   let authBanner = null;
 
   function hideAuthBanner() {
@@ -110,6 +112,12 @@
         for (const fn of episodeListeners) { try { fn(info); } catch {} }
       } catch {}
     });
+    es.addEventListener('advice-update', (ev) => {
+      try {
+        const info = JSON.parse(ev.data);
+        for (const fn of adviceListeners) { try { fn(info); } catch {} }
+      } catch {}
+    });
   }
   connectEvents();
 
@@ -121,6 +129,10 @@
     onEpisodeEvent(fn) {
       episodeListeners.add(fn);
       return () => episodeListeners.delete(fn);
+    },
+    onAdviceEvent(fn) {
+      adviceListeners.add(fn);
+      return () => adviceListeners.delete(fn);
     },
     async call(op, args = {}) {
       if (op === 'audioChunk') {

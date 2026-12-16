@@ -796,7 +796,7 @@
         list.append(row);
         continue;
       }
-      if(document.body.dataset.account==='owner' && hasAudio && !ep.isPersonalUpgrade && !ep.sessionId && !ep.hasAutopsy && !ep.id.startsWith('upg-')){
+      if(document.body.dataset.account==='owner' && hasAudio && !ep.isPersonalUpgrade && !ep.isPortfolioAdvice && !ep.sessionId && !ep.hasAutopsy && !ep.id.startsWith('upg-') && !ep.id.startsWith('adv-')){
         const share=el('button',ep.published?'Unpublish':'Share with members','quiet');
         share.type='button';
         share.onclick=async()=>{
@@ -1546,6 +1546,19 @@
     onStateChange() {
       populateStationSelect();
       populateAttemptSelect();
+    },
+    async openEpisode(episodeId) {
+      window.studioUI?.showTab('episodes');
+      if (!loadedOnce) { loadedOnce = true; await refreshEpisodes(); }
+      else { await refreshEpisodes(); }
+      if (episodeId) {
+        const found = episodes.find(e => e.id === episodeId);
+        if (found && (found.files?.m4b || found.files?.mp3)) {
+          await openPlayer(episodeId);
+          return;
+        }
+      }
+      showSubTab('library');
     },
     async openForCase(caseFile, epInfo = null) {
       window.studioUI?.showTab('episodes');
