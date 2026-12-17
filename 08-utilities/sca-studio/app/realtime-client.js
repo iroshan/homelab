@@ -468,6 +468,7 @@
     const dc = pc.createDataChannel('oai-events');
     let userStopped = false;
     let patientDraft = '';
+    const pendingUsage = new Set();
     let lastManualCommitAt = 0;
     let protectPlayback = sess.protectPlayback === true;
     let audioPlaying = false;
@@ -591,12 +592,29 @@
           const inText = Math.max(0, Number(id.text_tokens || 0) - inTextCached);
           const outAudio = Number(od.audio_tokens || 0);
           const outText = Number(od.text_tokens || 0);
-          call('realtimeUsage', {
+          const usageEvent = {
+            responseId: msg.response.id,
             id: station.id, engine: 'openai-realtime', model: sess.model,
             inputAudioTokens: inAudio, inputAudioCachedTokens: inAudioCached,
             inputTextTokens: inText, inputTextCachedTokens: inTextCached,
             outputAudioTokens: outAudio, outputTextTokens: outText,
-          }).catch(() => {});
+          };
+          // Reuse the provider ID if the acknowledgement was lost. Never
+          // retry a legacy event that the server cannot deduplicate.
+          const task = (async () => {
+            for (let attempt = 0; attempt < 3; attempt++) {
+              try {
+                await call('realtimeUsage', usageEvent);
+                return;
+              } catch {
+                if (!usageEvent.responseId || attempt === 2) break;
+                await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)));
+              }
+            }
+            console.warn('Realtime usage acknowledgement unavailable');
+          })();
+          pendingUsage.add(task);
+          task.finally(() => pendingUsage.delete(task));
         }
         if (patientDraft.trim()) {
           const leftover = patientDraft;
@@ -636,8 +654,8 @@
       throw Error(`OpenAI WebRTC handshake failed (${sdpRes.status}): ${errBody.slice(0, 200)}`);
     }
     const answerSdp = await sdpRes.text();
-    await pc.setRemoteDescription({ type: 'answer', sdp: answerSdp });
     hooks.attachMic?.(stream);
+    await pc.setRemoteDescription({ type: 'answer', sdp: answerSdp });
 
     return {
       engine: 'openai-realtime',
@@ -679,6 +697,7 @@
       },
       async flush() {
         await flushTurns();
+        if (pendingUsage.size) await Promise.allSettled([...pendingUsage]);
       },
       stop() {
         userStopped = true;
@@ -1012,7 +1031,6 @@
       },
       stop() {
         userStopped = true;
-        clearUnmuteTimer();
         if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
         flushDoctor();
         flushPatient();

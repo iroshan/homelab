@@ -34,6 +34,39 @@ function usage(db3) {
     FROM deepseek_usage WHERE day>=date('now','start of month') GROUP BY model`).all();
 }
 
+// studio/model-policy.mjs
+var initialAI = {
+  paused: false,
+  quality: "standard",
+  allowEconomy: true,
+  allowPlatinum: true,
+  starterPence: 1e3,
+  economy: {
+    feedback: "deepseek-v4-pro",
+    script: "deepseek-v4-pro",
+    coach: "deepseek-flash",
+    voice: "gemini_flash"
+  },
+  standard: {
+    feedback: "gemini-3.8-flash",
+    script: "gemini-3.8-flash",
+    coach: "gemini-3.8-flash",
+    voice: "gemini_flash"
+  },
+  enhanced: {
+    feedback: "gemini-3.1-pro-preview",
+    script: "gemini-3.1-pro-preview",
+    coach: "gemini-3.1-pro-preview",
+    voice: "gemini_flash"
+  },
+  platinum: {
+    feedback: "gpt-5.4",
+    script: "gemini-3.1-pro-preview",
+    coach: "gpt-5.4",
+    voice: "gemini_pro"
+  }
+};
+
 // studio/accounts.mjs
 var import_node_fs = __toESM(require("node:fs"), 1);
 var import_node_path = __toESM(require("node:path"), 1);
@@ -73,8 +106,14 @@ function database() {
       voice BLOB, voiceType TEXT, resolved INTEGER, UNIQUE(author,requestId))`,
     "CREATE TABLE IF NOT EXISTS submissions(id TEXT PRIMARY KEY, author TEXT, filename TEXT, content TEXT, status TEXT, UNIQUE(author,filename))",
     "CREATE TABLE IF NOT EXISTS credit_ledger(id INTEGER PRIMARY KEY AUTOINCREMENT, user TEXT NOT NULL REFERENCES users(id), units INTEGER NOT NULL, kind TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', actor TEXT NOT NULL DEFAULT 'system', created INTEGER NOT NULL)",
+    // The receipt and the debit commit together, including across worker restarts.
+    "CREATE TABLE IF NOT EXISTS realtime_receipts(user TEXT REFERENCES users(id), station TEXT, response TEXT, created INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(user,station,response))",
     "CREATE TABLE IF NOT EXISTS wallet_spent(user TEXT PRIMARY KEY REFERENCES users(id), units INTEGER NOT NULL DEFAULT 0)"
   ].join(";"));
+  if (!db.prepare("PRAGMA table_info(realtime_receipts)").all().some((col) => col.name === "created")) {
+    db.exec("ALTER TABLE realtime_receipts ADD COLUMN created INTEGER NOT NULL DEFAULT 0");
+  }
+  pruneRealtimeReceipts(db);
   const unmigrated = db.prepare("SELECT id FROM users WHERE id!='owner' AND id NOT IN (SELECT DISTINCT user FROM credit_ledger)").all();
   if (unmigrated.length) {
     const starterPence = aiDefaults().starterPence ?? 1e3;
@@ -86,6 +125,10 @@ function database() {
     }
   }
   return db;
+}
+function pruneRealtimeReceipts(dbConn, maxAgeMs = 90 * 24 * 60 * 60 * 1e3, now = Date.now()) {
+  const conn = dbConn || database();
+  return conn.prepare("DELETE FROM realtime_receipts WHERE created > 0 AND created < ?").run(now - maxAgeMs).changes;
 }
 function transaction(fn) {
   database().exec("BEGIN IMMEDIATE");
@@ -104,28 +147,15 @@ function requireValid(condition, message) {
 function day() {
   return (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
 }
-var initialAI = {
-  paused: false,
-  quality: "standard",
-  allowEconomy: true,
-  allowPlatinum: true,
-  starterPence: 1e3,
-  economy: { feedback: "deepseek-v4-pro", script: "deepseek-v4-pro", coach: "deepseek-flash", voice: "gemini_flash" },
-  standard: { feedback: "gemini-3.8-flash", script: "gemini-3.8-flash", coach: "gemini-3.8-flash", voice: "gemini_flash" },
-  enhanced: { feedback: "gemini-3.1-pro-preview", script: "gemini-3.1-pro-preview", coach: "gemini-3.1-pro-preview", voice: "gemini_flash" },
-  platinum: { feedback: "gpt-5.4", script: "gemini-3.1-pro-preview", coach: "gpt-5.4", voice: "gemini_pro" }
-};
 function aiDefaults() {
   const row = database().prepare("SELECT config FROM ai_defaults WHERE id=1").get();
   const parsed = row ? JSON.parse(row.config) : {};
   return {
-    standardPence: 500,
-    enhancedPence: 1e3,
-    starterPence: 1e3,
-    allowEconomy: true,
-    allowPlatinum: true,
-    ...initialAI,
-    ...parsed,
+    starterPence: parsed.starterPence ?? initialAI.starterPence ?? 1e3,
+    allowEconomy: parsed.allowEconomy ?? initialAI.allowEconomy,
+    allowPlatinum: parsed.allowPlatinum ?? initialAI.allowPlatinum,
+    paused: parsed.paused ?? initialAI.paused,
+    quality: parsed.quality ?? initialAI.quality,
     economy: { ...initialAI.economy, ...parsed.economy || {} },
     standard: { ...initialAI.standard, ...parsed.standard || {} },
     enhanced: { ...initialAI.enhanced, ...parsed.enhanced || {} },
@@ -141,15 +171,11 @@ function setDefaults(config) {
   const plat = config?.platinum ? config.platinum : cur.platinum;
   requireValid(typeof config?.paused === "boolean" && ["standard", "enhanced"].includes(config.quality) && valid(econ) && valid(config.standard) && valid(config.enhanced) && valid(plat), "Check the quality settings.");
   const pick = ({ feedback, script, coach, voice }) => ({ feedback, script, coach: coach || feedback, voice });
-  const newMemberPence = config.newMemberPence === void 0 ? cur.newMemberPence ?? null : config.newMemberPence;
-  requireValid(newMemberPence === null || Number.isSafeInteger(newMemberPence) && newMemberPence >= 0 && newMemberPence <= 1e6, "Check the monthly limit.");
-  const { standardPence = cur.standardPence, enhancedPence = cur.enhancedPence } = config;
-  requireValid([standardPence, enhancedPence].every((n) => Number.isSafeInteger(n) && n >= 0 && n <= 1e6), "Check tier limits.");
   const starterPence = config.starterPence === void 0 ? cur.starterPence : config.starterPence;
   requireValid(Number.isSafeInteger(starterPence) && starterPence >= 0 && starterPence <= 1e6, "Check starter credit.");
   const allowEconomy = config.allowEconomy === void 0 ? cur.allowEconomy : Boolean(config.allowEconomy);
   const allowPlatinum = config.allowPlatinum === void 0 ? cur.allowPlatinum : Boolean(config.allowPlatinum);
-  const safe = { standardPence, enhancedPence, starterPence, allowEconomy, allowPlatinum, newMemberPence, paused: config.paused, quality: config.quality, economy: pick(econ), standard: pick(config.standard), enhanced: pick(config.enhanced), platinum: pick(plat) };
+  const safe = { starterPence, allowEconomy, allowPlatinum, paused: config.paused, quality: config.quality, economy: pick(econ), standard: pick(config.standard), enhanced: pick(config.enhanced), platinum: pick(plat) };
   database().prepare("INSERT OR REPLACE INTO ai_defaults VALUES(1,?)").run(JSON.stringify(safe));
 }
 function walletSummary(dbConn, id) {
@@ -186,10 +212,10 @@ function addCredit(id, pence, { kind = "topup", note = "", actor = "owner" } = {
 }
 function memberAI(id) {
   const settings = aiDefaults();
-  const row = database().prepare("SELECT quality,monthlyPence FROM member_ai WHERE user=?").get(id);
+  const row = database().prepare("SELECT quality FROM member_ai WHERE user=?").get(id);
   const quality = row?.quality || "default";
   const effective = quality === "default" ? settings.quality : quality;
-  return { quality, effective, overridePence: row?.monthlyPence ?? null, monthlyPence: id === "owner" ? null : row?.monthlyPence ?? settings[effective + "Pence"], paused: settings.paused, ...settings[effective] };
+  return { quality, effective, paused: settings.paused, ...settings[effective] };
 }
 function tokenFor(purpose, email, lifetime) {
   const value = (purpose === "invite" && mailEnabled() ? "mail-" : "") + random();
@@ -259,8 +285,6 @@ async function redeem(body) {
       userId = owner ? "owner" : import_node_crypto.default.randomUUID();
       db.prepare("INSERT INTO users(id,username,email,password,daily,verified) VALUES(?,?,?,?,?,?)").run(userId, name, email, digest, null, Number(!owner && String(token).startsWith("mail-")));
       const defaults2 = aiDefaults();
-      const cap = defaults2.newMemberPence;
-      if (!owner && cap != null) db.prepare("INSERT INTO member_ai VALUES(?,'default',?)").run(userId, cap);
       if (!owner && (defaults2.starterPence ?? 1e3) > 0) {
         db.prepare("INSERT INTO credit_ledger(user,units,kind,note,actor,created) VALUES(?,?,'grant',?,?,?)").run(userId, (defaults2.starterPence ?? 1e3) * 1e7, `Starter credit (\xA3${((defaults2.starterPence ?? 1e3) / 100).toFixed(2)})`, "system", Date.now());
       }
@@ -3182,13 +3206,21 @@ var station_numbers_default = {
 // studio/usage-cost.mjs
 var unitsPerPound = 1e9;
 function usageSummary(db3, user, date) {
-  const row = db3.prepare(`SELECT
+  const row = db3.prepare(
+    `SELECT
     SUM(CASE WHEN day=? THEN units ELSE 0 END) AS today,
     SUM(CASE WHEN day>=? THEN units ELSE 0 END) AS month,
     SUM(units) AS total, MIN(day) AS first
-    FROM estimated_charges WHERE user=? AND day<=?`).get(date, date.slice(0, 7) + "-01", user, date);
+    FROM estimated_charges WHERE user=? AND day<=?`
+  ).get(date, date.slice(0, 7) + "-01", user, date);
   const pounds = (units) => (units / unitsPerPound).toFixed(2);
-  return { day: date, first: row.first, today: pounds(row.today), month: pounds(row.month), total: pounds(row.total) };
+  return {
+    day: date,
+    first: row.first,
+    today: pounds(row.today),
+    month: pounds(row.month),
+    total: pounds(row.total)
+  };
 }
 
 // studio/membership.mjs
@@ -3490,8 +3522,8 @@ function dashboard(user) {
   const submissions = db2.prepare("SELECT id,filename,status FROM submissions WHERE author=?").all(user.id);
   const details = { info, submissions, mail: mailEnabled() };
   if (user.id !== "owner") {
-    const { effective, paused, monthlyPence } = memberAI(user.id);
-    info.ai = { effective, paused, monthlyPence, allowPlatinum: aiDefaults().allowPlatinum !== false };
+    const { effective, paused } = memberAI(user.id);
+    info.ai = { effective, paused, allowPlatinum: aiDefaults().allowPlatinum !== false };
     info.wallet = walletSummary(db2, user.id);
     return details;
   }
@@ -3640,9 +3672,9 @@ async function accountAction(req, res, user) {
   }
   if (["invite", "cancelInvite", "manage", "syncAccess"].includes(action)) {
     if (action === "manage") {
-      const { id, daily, plan, disabled, quality, monthlyPence } = body;
-      if (quality !== void 0 || monthlyPence !== void 0) {
-        requireValid(["default", "standard", "enhanced"].includes(quality) && (monthlyPence === null || Number.isSafeInteger(monthlyPence) && monthlyPence >= 0 && monthlyPence <= 1e6), "Check quality and monthly limit.");
+      const { id, daily, plan, disabled, quality } = body;
+      if (quality !== void 0) {
+        requireValid(["default", "standard", "enhanced"].includes(quality), "Check quality setting.");
       }
       requireValid(typeof id === "string" && id !== "owner" && ["free", "premium"].includes(plan) && typeof disabled === "boolean" && (daily === null || Number.isInteger(daily) && daily >= 0 && daily <= 1e4), "Check the account and daily request limit.");
     } else if (action === "syncAccess") {
@@ -3663,7 +3695,7 @@ async function accountAction(req, res, user) {
       transaction(() => {
         const changed = db2.prepare("UPDATE users SET daily=?,plan=?,disabled=? WHERE id=?").run(daily, plan, Number(disabled), id);
         requireValid(changed.changes === 1, "Unknown account.");
-        if (body.quality !== void 0) db2.prepare("INSERT OR REPLACE INTO member_ai VALUES(?,?,?)").run(id, body.quality, body.monthlyPence);
+        if (body.quality !== void 0) db2.prepare("INSERT OR REPLACE INTO member_ai(user,quality,monthlyPence) VALUES(?,?,NULL)").run(id, body.quality);
       });
       if (disabled) {
         revoke(id);

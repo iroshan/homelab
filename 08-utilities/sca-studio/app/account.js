@@ -540,9 +540,8 @@ async function openPage(){
       profile.append(hist);
     }
   }else if(active.ai){
-    const {effective,paused,monthlyPence}=active.ai;
-    profile.append(el('p',(effective==='enhanced'?'Enhanced':'Standard')+' quality'+(paused?' · AI requests paused':'')+
-      (monthlyPence===null?'':' · Monthly limit £'+(monthlyPence/100).toFixed(2)),'meta'));
+    const {effective,paused}=active.ai;
+    profile.append(el('p',(effective==='enhanced'?'Enhanced':'Standard')+' quality'+(paused?' · AI requests paused':''),'meta'));
   }
   if(!active.verified&&data.mail)profile.append(button('Verify my email',async()=>{
     await request({action:'verifyRequest'});

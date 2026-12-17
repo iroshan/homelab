@@ -3862,3 +3862,14 @@ input::placeholder,textarea::placeholder {color:var(--text-muted);opacity:1}
   padding: 5px 10px;
   font-size: 12.5px;
 }
+
+/* Leave space for all seven tabs and the account controls on narrow tablets. */
+@media (min-width: 821px) and (max-width: 960px) {
+  aside .brand span:last-child { display: none; }
+  aside { gap: 8px; padding-inline: max(10px, var(--safe-l)) max(10px, var(--safe-r)); }
+  aside nav { gap: 2px; }
+}
+
+/* A long model name must shrink inside the coach card. */
+.coach-model-pick { min-width: 0; max-width: 100%; flex-wrap: wrap; }
+.coach-model-pick select { min-width: 0; max-width: 100%; }
