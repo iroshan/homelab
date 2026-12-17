@@ -693,7 +693,7 @@ function renderReport(s) {
       panel.append(det);
     }
   }
-  if (r.voiceAudit && typeof r.voiceAudit === 'object') {
+  if (r.audioAnalysed === true && r.voiceAudit && typeof r.voiceAudit === 'object') {
     const va = r.voiceAudit;
     const vaHead = node('h3', 'Voice, tone & pacing audit');
     vaHead.id = 'reportVoiceAudit';

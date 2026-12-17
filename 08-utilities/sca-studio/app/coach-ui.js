@@ -419,25 +419,34 @@
       gradeMicroDrill($('microDrillInput')?.value || '');
     };
   }
+  let microMicPending = false;
   if ($('microDrillMicBtn')) {
     $('microDrillMicBtn').onclick = async () => {
-      if (microMic) {
+      if (microMic || microMicPending) {
+        microMicPending = false;
         stopMicroMic();
         if ($('microDrillStatus')) $('microDrillStatus').textContent = 'Microphone off';
         return;
       }
       if (microBusy || !microDrill || typeof LaptopMic !== 'function') return;
+      const isMicroVisible = () =>
+        !microBusy &&
+        !document.hidden &&
+        !$('practice')?.hidden &&
+        Boolean($('microDrillBox')?.isConnected) &&
+        !$('microDrillBox')?.hidden;
+      if (!isMicroVisible()) return;
       const stt = $('tutorStt')?.value || 'google';
       const device = new LaptopMic(
-        () => !microBusy && !$('microDrillBox')?.hidden,
+        isMicroVisible,
         () => false,
         () => { if ($('microDrillStatus')) $('microDrillStatus').textContent = 'Listening — speak your 45-second GP reply…'; },
         async data => {
-          if (microBusy || microMic !== device) return;
+          if (microBusy || microMic !== device || !isMicroVisible()) return;
           if ($('microDrillStatus')) $('microDrillStatus').textContent = 'Transcribing…';
           try {
             const heard = await call('listen', { data, backend: stt, source: 'tutor' });
-            if (microMic !== device) return;
+            if (microMic !== device || !isMicroVisible()) return;
             if (heard && heard.trim()) {
               $('microDrillInput').value = heard.trim();
               await gradeMicroDrill(heard.trim());
@@ -448,15 +457,28 @@
         },
         () => {}
       );
+      microMicPending = true;
       try {
         await device.open();
+        if (!microMicPending || !isMicroVisible()) {
+          try { device.close(); } catch {}
+          microMicPending = false;
+          return;
+        }
+        microMicPending = false;
         microMic = device;
         $('microDrillMicBtn').textContent = 'Stop mic';
       } catch (e) {
+        microMicPending = false;
+        try { device.close(); } catch {}
         warn(e.message || 'Could not open microphone.');
       }
     };
   }
+  window.stopMicroDrillMic = () => {
+    microMicPending = false;
+    stopMicroMic();
+  };
 
   // ---------- 4A. Spoiler-Free Pre-Case 1-Habit Focus Cue ----------
   let preCueRequestedFp = '';

@@ -824,6 +824,7 @@ function bindRoomAudio() {
     stopInputCheck();
     stopTest();
     stopTutorVoice();
+    window.stopMicroDrillMic?.();
     stopCrossCoachVoice();
     stopMic();
   });

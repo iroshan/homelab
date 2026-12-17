@@ -233,9 +233,15 @@
     if (st.outsidePartBWords) addBadge(`Teaching: ${st.outsidePartBWords}w`);
     if (st.totalWords) addBadge(`Total ~${st.estTotalMin}m · ${st.blocks} blocks`);
     if (Number.isFinite(st.estCostUsd)) addBadge(`Est. TTS ~$${st.estCostUsd.toFixed(3)}`);
+    if (meta?.consultOverLimit && meta?.consultDurationMs) {
+      addBadge(`Consult ${(meta.consultDurationMs / 60000).toFixed(1)}m (≥12m limit)`, 'safety');
+    }
+    if (meta?.audioStale) addBadge('Script changed — re-render audio', 'warn-pill');
     if (document.body.dataset.account==='owner' && meta?.cachedBlocks && meta?.totalBlocks) addBadge(`Cache ${meta.cachedBlocks}/${meta.totalBlocks}`, 'video');
 
     const lines = [
+      ...(meta?.consultOverLimit && meta?.consultDurationMs ? [{ text: `REVIEW: Rendered consultation is ${(meta.consultDurationMs / 60000).toFixed(2)} min (≥ 12.00 min SCA limit). Shorten Chapter 4 and re-render.`, cls: 'audit-err' }] : []),
+      ...(meta?.audioStale ? [{ text: 'WARN: Script changed since the last render. Re-render audio before listening or publishing.', cls: 'audit-warn' }] : []),
       ...(audit.errors || []).map(e => ({ text: 'ERROR: ' + e, cls: 'audit-err' })),
       ...(audit.warnings || []).map(w => ({ text: 'WARN: ' + w, cls: 'audit-warn' })),
     ];

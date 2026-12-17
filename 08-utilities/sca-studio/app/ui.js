@@ -625,7 +625,7 @@ function showTab(name,opts={}){
     historyPosition={y:window.scrollY,attempt:reviewReturnContext?.fromTab==='history'?state.current?.id:null};
   }
   if(name!=='setup'){stopTest();sampleVersion++;stopPreview();}
-  if(name!=='practice'){stopTutorVoice();document.body.classList.remove('focus-mode');if($('focusModeBtn')){$('focusModeBtn').setAttribute('aria-pressed','false');$('focusModeBtn').textContent='Focus';}}
+  if(name!=='practice'){stopTutorVoice();window.stopMicroDrillMic?.();document.body.classList.remove('focus-mode');if($('focusModeBtn')){$('focusModeBtn').setAttribute('aria-pressed','false');$('focusModeBtn').textContent='Focus';}}
   if(name!=='insights'){stopCrossCoachVoice();}
   if(name!=='drills'){window.explainUI?.stopVoice?.();}
   if(name!=='practice'&&tab==='practice'&&state?.current?.stage==='live'){stopMic();micStoppedByTab=true;}
