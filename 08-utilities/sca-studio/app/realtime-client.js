@@ -593,7 +593,7 @@
           const outAudio = Number(od.audio_tokens || 0);
           const outText = Number(od.text_tokens || 0);
           const usageEvent = {
-            responseId: msg.response.id,
+            responseId: msg.response.id, connectionId: sess.connectionId,
             id: station.id, engine: 'openai-realtime', model: sess.model,
             inputAudioTokens: inAudio, inputAudioCachedTokens: inAudioCached,
             inputTextTokens: inText, inputTextCachedTokens: inTextCached,

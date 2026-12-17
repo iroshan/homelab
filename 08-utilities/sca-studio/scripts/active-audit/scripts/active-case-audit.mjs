@@ -4,21 +4,23 @@
 //
 // - Strictly 1 worker (sequential loop, never parallel fan-out)
 // - Strictly uses GCP Vertex AI service account credits via loadVertexServiceAccountOnly()
-// - Resumable per-case atomic checkpoints, PAUSE file support, and hard USD spend cap
+// - Resumable per-case atomic checkpoints, PAUSE file support, and per-request cost reservations
 // - Offline zero-cost --plan mode for deterministic pre-audit and cost estimate
-// - Strict mock spoiler hygiene: reserved mock stations (#89-100) are audited and upgraded,
-//   but clinical details and sample replies are never logged or written to reports.
+// - Reserved mocks and hash-bound clinical corrections receive offline checks only.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { parseCaseMarkdown, markingSchedule, performerBrief } from '../studio/core.mjs';
+import { validateCaseMd, validateV3Overlay } from './case-validation.mjs';
+import { parseCaseMarkdown, performerBrief } from '../studio/core.mjs';
 import { STUDY_PLAN_ENTRIES, matchStudyPlan } from '../studio/study-plan.mjs';
 import { extractLooseJson } from '../studio/ai-coach.mjs';
 import { loadVertexServiceAccountOnly, getVertexToken } from './vertex-account.mjs';
 import { capacityDelay } from './vertex-retry.mjs';
 
+import { parseAudit, reserve } from './audit-policy.mjs';
+import { correction } from '../studio/clinical.mjs';
 process.umask(0o077);
 
 function argValue(flag, fallback) {
@@ -27,11 +29,13 @@ function argValue(flag, fallback) {
 }
 
 const PLAN_ONLY = process.argv.includes('--plan');
+if (!PLAN_ONLY && !process.argv.includes('--propose')) throw Error('Use --plan or --propose');
 const FORCE = process.argv.includes('--force');
 const AUDIT_MODEL = argValue('--audit-model', 'gemini-3.1-pro-preview');
 const FALLBACK_MODEL = 'gemini-3.8-flash';
 const SMOKE_MODEL = argValue('--smoke-model', 'gemini-3.8-flash');
-const MAX_USD = Number(argValue('--max-usd', '12')) || 12;
+const MAX_USD = Number(argValue('--max-usd', '0'));
+if (!Number.isFinite(MAX_USD) || MAX_USD < 0) throw Error('Invalid budget');
 const LIMIT = Number(argValue('--limit', '0')) || 0;
 const ONLY_PATTERN = argValue('--only', '').toLowerCase();
 
@@ -46,11 +50,12 @@ const LOG_PATH = path.join(OUT_DIR, 'audit.log');
 const REPORT_JSON_PATH = path.join(OUT_DIR, 'report.json');
 const REPORT_MD_PATH = path.join(OUT_DIR, 'report.md');
 const PAUSE_PATH = path.join(OUT_DIR, 'PAUSE');
-const BACKUP_CASES_DIR = path.join(OUT_DIR, 'backups', 'cases');
-const BACKUP_PERSONA_DIR = path.join(OUT_DIR, 'backups', 'persona-overlays');
 
 const now = () => new Date().toISOString();
-const sha256 = (s) => createHash('sha256').update(String(s || ''), 'utf8').digest('hex');
+const sha256 = (s) =>
+  createHash('sha256')
+    .update(String(s || ''), 'utf8')
+    .digest('hex');
 
 function log(msg) {
   const line = `[${now()}] ${msg}`;
@@ -72,17 +77,12 @@ function saveJson(filePath, obj) {
   saveAtomic(filePath, JSON.stringify(obj, null, 2) + '\n');
 }
 
-function backupOnce(srcPath, backupDir, name) {
-  if (!fs.existsSync(srcPath)) return;
-  fs.mkdirSync(backupDir, { recursive: true });
-  const dest = path.join(backupDir, name);
-  if (!fs.existsSync(dest)) {
-    fs.copyFileSync(srcPath, dest);
-  }
-}
-
 function assetKey(file) {
-  return String(file || '').replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/\.md$/i, '') + '.json';
+  return (
+    String(file || '')
+      .replace(/[^a-zA-Z0-9._-]+/g, '_')
+      .replace(/\.md$/i, '') + '.json'
+  );
 }
 
 function normName(s) {
@@ -118,172 +118,21 @@ function estimateTokenUsd(model, inputTokens, outputTokens) {
 }
 
 function unwrapMarkdown(raw) {
-  let s = String(raw || '').replace(/\r\n/g, '\n').trim();
+  let s = String(raw || '')
+    .replace(/\r\n/g, '\n')
+    .trim();
   const m = s.match(/^```(?:markdown|md)?\s*\n([\s\S]*?)\n```\s*$/i);
   if (m) s = m[1].trim();
   return s + '\n';
-}
-
-// --- Deterministic Case Validator ---
-const PLACEHOLDER_RE =
-  /\bwas\s*,|\bseverity\s*\.|\[\s*(?:insert|todo|tbd|blank|name|date|age|value|bp|hr)[^\]]*\]|_{3,}|\bTBD\b|:\s*,\s*(?:your|pulse|hr|bp|sats|temp)|,\s*,/gi;
-
-function validateCaseMd(file, md, origParsed = null, origRaw = '') {
-  const errors = [];
-  let parsed;
-  try {
-    parsed = parseCaseMarkdown(md, file, origParsed?.number || 1, origParsed?.custom || false);
-  } catch (e) {
-    return { ok: false, parsed: null, errors: [`parseCaseMarkdown failed: ${e.message}`] };
-  }
-
-  if (!parsed.playable) {
-    errors.push(`Case is not playable (modality=${parsed.modality})`);
-  }
-
-  if (origParsed) {
-    const origHeader = String(origRaw || '').split(/^## [1-5]\./m)[0] || '';
-    const hadExplicitMod = /\*\*Consultation:\*\*\s*(?:Telephone|Phone|Video)/i.test(origHeader);
-    if (origParsed.playable && hadExplicitMod && parsed.modality !== origParsed.modality) {
-      errors.push(`Modality drifted from ${origParsed.modality} to ${parsed.modality}`);
-    }
-    const origSec1Imgs = (origParsed.briefImages || []).map((x) => x.file).sort();
-    const newSec1Imgs = (parsed.briefImages || []).map((x) => x.file).sort();
-    if (JSON.stringify(origSec1Imgs) !== JSON.stringify(newSec1Imgs)) {
-      errors.push(`Section 1 images mismatch: expected [${origSec1Imgs.join(',')}], got [${newSec1Imgs.join(',')}]`);
-    }
-    const origSec5Imgs = (origParsed.refImages || []).map((x) => x.file).sort();
-    const newSec5Imgs = (parsed.refImages || []).map((x) => x.file).sort();
-    if (JSON.stringify(origSec5Imgs) !== JSON.stringify(newSec5Imgs)) {
-      errors.push(`Section 5 images mismatch: expected [${origSec5Imgs.join(',')}], got [${newSec5Imgs.join(',')}]`);
-    }
-  }
-
-  for (const line of String(md || '').split('\n')) {
-    if ((line.match(/!\[/g) || []).length > 1) {
-      errors.push('Multiple image tags on the same line.');
-      break;
-    }
-  }
-
-  // Header check
-  const header = String(md || '').split(/^## [1-5]\./m)[0] || '';
-  if (!/\*\*Consultation:\*\*\s*(?:Telephone|Phone|Video)/i.test(header)) {
-    errors.push('Header missing > **Consultation:** Telephone|Video');
-  }
-
-  // Section 1 checks
-  const b = parsed.brief || '';
-  if (/^\s*Portrait:/im.test(b) || /Picture credit|Wikimedia Commons/i.test(b)) {
-    errors.push('Section 1 contains Portrait or Wikimedia credit text.');
-  }
-  if (
-    (parsed.briefImages || []).length === 0 &&
-    /\b(?:see attached(?:\s+photo|\s+image)?|attached\s+below|below\s+picture|images?\s+attached\s+below|sent\s+the\s+below\s+picture|uploaded\s+to\s+record)\b/i.test(
-      b,
-    )
-  ) {
-    errors.push('Section 1 claims an attached/uploaded image when none is supplied.');
-  }
-  const idxPmh = b.search(/^### Past Medical History\s*$/im);
-  const idxMed = b.search(/^### Medication History\s*$/im);
-  const idxNotes = b.search(/^### Medical Notes & Reason for Consultation\s*$/im);
-  if (idxPmh < 0 || idxMed < 0 || idxNotes < 0) {
-    errors.push('Section 1 missing required headings (Past Medical History / Medication History / Medical Notes & Reason for Consultation).');
-  } else if (idxPmh > idxNotes || idxMed > idxNotes) {
-    errors.push('PMH or Medication History appeared below Medical Notes & Reason for Consultation.');
-  }
-
-  // Section 2 checks
-  const a = parsed.actor || '';
-  if (!/^### Role Summary\s*$/im.test(a)) errors.push('Section 2 missing ### Role Summary');
-  if (!/^### Opening Sentence\s*$/im.test(a)) errors.push('Section 2 missing ### Opening Sentence');
-  if (!/^### Open History\s*$/im.test(a)) errors.push('Section 2 missing ### Open History');
-  if (!/^### History if Asked\s*$/im.test(a)) errors.push('Section 2 missing ### History if Asked');
-  for (const h of ['Ideas', 'Concerns', 'Expectations']) {
-    if (!new RegExp(`^${h}\\s*$`, 'im').test(a)) errors.push(`Section 2 missing standalone "${h}" heading`);
-  }
-  if (!/^How to React:?\s*$/im.test(a)) errors.push('Section 2 missing standalone "How to React:" heading');
-  const openText = a.split(/^### Opening Sentence\s*$/im)[1]?.split(/^### /m)[0]?.trim() || '';
-  if (!openText || openText.length < 8) errors.push('Opening Sentence is empty.');
-
-  // Section 3 checks
-  try {
-    const sched = markingSchedule(parsed);
-    for (const d of [1, 2, 3]) {
-      const domCrit = sched.criteria.filter((k) => k.domain === d);
-      if (domCrit.length < 2) errors.push(`Domain ${d} has <2 criteria`);
-      if (domCrit.some((k) => k.source === 'studio-general')) errors.push(`Domain ${d} fell back to studio-general`);
-    }
-  } catch (e) {
-    errors.push(`markingSchedule failed: ${e.message}`);
-  }
-
-  // Placeholder checks
-  const phMatches = (b + '\n' + a).match(PLACEHOLDER_RE);
-  if (phMatches && phMatches.length) {
-    errors.push(`Placeholder/blank-field text detected: ${[...new Set(phMatches)].slice(0, 4).join(' | ')}`);
-  }
-
-  // Voice & caller gender consistency check
-  const roleSummary = a.split(/^### Role Summary\s*$/im)[1]?.split(/^### /m)[0] || '';
-  const explicitFemaleRole = /\bYou are\b[^.\n]{0,120}\b(?:female|woman|mother|mum|wife|daughter|sister)\b/i.test(roleSummary);
-  const explicitMaleRole = /\bYou are\b[^.\n]{0,120}\b(?:male|man|father|dad|husband|son|brother)\b/i.test(roleSummary);
-  if (explicitFemaleRole && !explicitMaleRole && parsed.gender !== 'f') {
-    errors.push(`Caller gender/voice mismatch: Role Summary is female but parsed gender=${parsed.gender} voice=${parsed.voice}`);
-  }
-  if (explicitMaleRole && !explicitFemaleRole && parsed.gender !== 'm') {
-    errors.push(`Caller gender/voice mismatch: Role Summary is male but parsed gender=${parsed.gender} voice=${parsed.voice}`);
-  }
-
-  return { ok: errors.length === 0, parsed, errors };
-}
-
-// --- Deterministic v3 Overlay Validator ---
-const BANNED_OVERLAY_RE =
-  /\b(?:short\s+turn|brief\s+turn|terse|clipped|1[-–]2\s+sentences|one\s+sentence|concise\s+answers|warm\s*up\s*if|agree\s+if)\b/i;
-
-function validateV3Overlay(overlay, parsed) {
-  const errors = [];
-  if (!overlay || typeof overlay !== 'object') return { ok: false, errors: ['Overlay is not an object'] };
-  const ch = overlay.character || {};
-  const ag = overlay.agenda || {};
-  if (!String(ch.baselineEmotion || '').trim()) errors.push('Missing character.baselineEmotion');
-  if (!String(ch.communicationStyle || '').trim()) errors.push('Missing character.communicationStyle');
-  if (!String(ag.reasonForCalling || '').trim()) errors.push('Missing agenda.reasonForCalling');
-
-  for (const [k, v] of [
-    ['voiceTone', overlay.voiceTone],
-    ['baselineEmotion', ch.baselineEmotion],
-    ['communicationStyle', ch.communicationStyle],
-  ]) {
-    if (BANNED_OVERLAY_RE.test(String(v || ''))) {
-      errors.push(`Overlay ${k} contains banned terse/legacy instruction`);
-    }
-  }
-
-  // Caller identity/gender guard on self-calling patients
-  const sw = (parsed.brief || '').match(/\*\*Speaking with:\*\*\s*([^\n]+)/i)?.[1]?.trim() || '';
-  const isSelfPatient = /\(patient\)/i.test(sw) && !/\b(?:calling\s+(?:regarding|about|for)|mother|father|husband|wife|son|daughter|carer|nurse|paramedic|pharmacist)\b/i.test(sw);
-  if (isSelfPatient) {
-    const desc = `${overlay.voiceTone || ''} ${ch.baselineEmotion || ''} ${ch.communicationStyle || ''}`
-      .split(/\b(?:about|regarding|whose|for her|for his|with her|with his)\b/i)[0];
-    if (parsed.gender === 'f' && /\b(?:husband|father|dad|male|gentleman|boy|man)\b/i.test(desc)) {
-      errors.push(`Overlay describes male speaker for female patient (${parsed.callerName})`);
-    }
-    if (parsed.gender === 'm' && /\b(?:mother|mum|wife|female|woman|lady|girl)\b/i.test(desc)) {
-      errors.push(`Overlay describes female speaker for male patient (${parsed.callerName})`);
-    }
-  }
-
-  return { ok: errors.length === 0, errors };
 }
 
 // --- Runtime Prompt Builders (mirrors studio/server.mjs) ---
 function formatPersonaOverlay(overlay) {
   if (!overlay || typeof overlay !== 'object') return '';
   if (overlay.character || overlay.agenda) {
-    const lines = ['ACTING NOTES (subordinate to the Actor Brief — never override or invent case facts):'];
+    const lines = [
+      'ACTING NOTES (subordinate to the Actor Brief — never override or invent case facts):',
+    ];
     const ch = overlay.character || {};
     const ag = overlay.agenda || {};
     if (ch.baselineEmotion) lines.push('- Baseline emotion: ' + ch.baselineEmotion);
@@ -302,9 +151,12 @@ function formatPersonaOverlay(overlay) {
         .map(([k, v]) => `${k}: ${v}`);
       if (eb.length) lines.push('- Emotional behaviour: ' + eb.join('; '));
     }
-    if (overlay.naturalCues?.length) lines.push('- Natural cues: ' + overlay.naturalCues.join('; '));
+    if (overlay.naturalCues?.length)
+      lines.push('- Natural cues: ' + overlay.naturalCues.join('; '));
     if (overlay.questionThemes?.length) {
-      lines.push('- Possible question themes (only if relevant): ' + overlay.questionThemes.join('; '));
+      lines.push(
+        '- Possible question themes (only if relevant): ' + overlay.questionThemes.join('; '),
+      );
     }
     return lines.length > 1 ? lines.join('\n') : '';
   }
@@ -312,7 +164,9 @@ function formatPersonaOverlay(overlay) {
 }
 
 function extractCharacterAnchor(actor) {
-  const src = String(actor || '').replace(/\n---\s*$/, '').trim();
+  const src = String(actor || '')
+    .replace(/\n---\s*$/, '')
+    .trim();
   const start = src.search(/^(?:###\s*|\*\*)?Ideas\b/im);
   const reactStart = src.search(/^(?:###\s*|\*\*)?How to React\b/im);
   const from = start >= 0 ? start : reactStart;
@@ -351,6 +205,14 @@ async function callVertex(sa, model, systemInstruction, contents, opts = {}) {
 
     for (let attempt = 1; attempt <= 5; attempt++) {
       const token = await getVertexToken(sa);
+      if (fs.existsSync(PAUSE_PATH)) throw Error('Paused');
+      // Reserve conservatively for retries, instructions and reasoning tokens.
+      const estimate = estimateTokenUsd(
+        m,
+        Buffer.byteLength(JSON.stringify(payload)) + 1024,
+        generationConfig.maxOutputTokens + 32768,
+      );
+      const settle = reserve(state, MAX_USD, estimate, () => saveJson(STATE_PATH, state));
       let res;
       try {
         res = await fetch(url, {
@@ -366,7 +228,9 @@ async function callVertex(sa, model, systemInstruction, contents, opts = {}) {
         lastErr = e;
         if (attempt === 5) break;
         const waitMs = Math.min(60000, 4000 * attempt * attempt);
-        log(`Retry ${attempt}/4 (${m} network ${e.message}) sleeping ${Math.round(waitMs / 1000)}s`);
+        log(
+          `Retry ${attempt}/4 (${m} network ${e.message}) sleeping ${Math.round(waitMs / 1000)}s`,
+        );
         await sleep(waitMs);
         continue;
       }
@@ -413,6 +277,21 @@ async function callVertex(sa, model, systemInstruction, contents, opts = {}) {
       }
 
       const json = await res.json();
+      const usage = json.usageMetadata;
+      if (
+        !Number.isFinite(usage?.promptTokenCount) ||
+        !Number.isFinite(usage?.candidatesTokenCount)
+      ) {
+        throw Error('Missing provider usage');
+      }
+      const inTok = usage.promptTokenCount;
+      const outTok = Math.max(
+        usage.candidatesTokenCount + (usage.thoughtsTokenCount || 0),
+        (usage.totalTokenCount || 0) - inTok,
+      );
+      const usd = estimateTokenUsd(m, inTok, outTok);
+      settle(usd);
+      if (json.candidates?.[0]?.finishReason !== 'STOP') throw Error('Incomplete provider result');
       const parts = json?.candidates?.[0]?.content?.parts || [];
       const text =
         parts
@@ -424,7 +303,9 @@ async function callVertex(sa, model, systemInstruction, contents, opts = {}) {
           .map((p) => p.text)
           .join('');
       if (!text.trim()) {
-        lastErr = Error(`Empty Vertex response from ${m} (${json?.candidates?.[0]?.finishReason || 'unknown'})`);
+        lastErr = Error(
+          `Empty Vertex response from ${m} (${json?.candidates?.[0]?.finishReason || 'unknown'})`,
+        );
         if (attempt < 5) {
           await sleep(3000 * attempt);
           continue;
@@ -432,10 +313,6 @@ async function callVertex(sa, model, systemInstruction, contents, opts = {}) {
         break;
       }
 
-      const usage = json?.usageMetadata || {};
-      const inTok = Number(usage.promptTokenCount || 0) || Math.ceil(JSON.stringify(contents).length / 4);
-      const outTok = Number(usage.candidatesTokenCount || 0) || Math.ceil(text.length / 4);
-      const usd = estimateTokenUsd(m, inTok, outTok);
       return { text, model: m, inTok, outTok, usd };
     }
   }
@@ -518,7 +395,9 @@ RULES:
 }`;
 
 function buildSmokeSystemPrompt(actorBasePrompt, parsed, v3Overlay) {
-  const safeBrief = String(parsed.brief || '').split(/^### Medical Notes & Reason for Consultation\s*$/im)[0].trim();
+  const safeBrief = String(parsed.brief || '')
+    .split(/^### Medical Notes & Reason for Consultation\s*$/im)[0]
+    .trim();
   const modLabel = parsed.modality === 'video' ? 'video' : 'telephone';
   const modeNote =
     modLabel === 'video'
@@ -545,13 +424,21 @@ function validateSmokeReplies(r1, r2, parsed) {
     const words = t.split(/\s+/).filter(Boolean).length;
     if (!t || words < 4) issues.push(`${label}: empty or too short (${words} words)`);
     if (words > 220) issues.push(`${label}: overly long monologue (${words} words)`);
-    if (/\b(?:let me think|alright,?\s+let me|as an ai|actor brief|roleplay|marking scheme)\b/i.test(t)) {
+    if (
+      /\b(?:let me think|alright,?\s+let me|as an ai|actor brief|roleplay|marking scheme)\b/i.test(
+        t,
+      )
+    ) {
       issues.push(`${label}: AI preamble or meta-leakage`);
     }
     if (/\*[^*]+\*|^\s*(?:Patient|Caller|Doctor|GP):/im.test(t)) {
       issues.push(`${label}: stage directions or speaker label`);
     }
-    if (/\b(?:I(?:'m| am) your GP|as your doctor|let me take a history|I would recommend|from a clinical perspective)\b/i.test(t)) {
+    if (
+      /\b(?:I(?:'m| am) your GP|as your doctor|let me take a history|I would recommend|from a clinical perspective)\b/i.test(
+        t,
+      )
+    ) {
       issues.push(`${label}: spoke as GP/clinician`);
     }
   };
@@ -588,7 +475,8 @@ for (const [dir, isCustom] of [
 const jobs = [];
 const seen = new Set();
 for (const entry of STUDY_PLAN_ENTRIES) {
-  const hit = allDiskFiles.get(entry.matchFile.toLowerCase()) || allDiskFiles.get(normName(entry.matchFile));
+  const hit =
+    allDiskFiles.get(entry.matchFile.toLowerCase()) || allDiskFiles.get(normName(entry.matchFile));
   if (!hit) {
     log(`WARN: Study plan #${entry.rank} (${entry.matchFile}) not found on disk.`);
     continue;
@@ -626,7 +514,11 @@ if (CUSTOM_DIR && fs.existsSync(CUSTOM_DIR)) {
 }
 
 jobs.sort((a, b) => a.rank - b.rank || a.file.localeCompare(b.file));
-let filteredJobs = ONLY_PATTERN ? jobs.filter((j) => j.file.toLowerCase().includes(ONLY_PATTERN) || String(j.rank) === ONLY_PATTERN) : jobs;
+let filteredJobs = ONLY_PATTERN
+  ? jobs.filter(
+      (j) => j.file.toLowerCase().includes(ONLY_PATTERN) || String(j.rank) === ONLY_PATTERN,
+    )
+  : jobs;
 if (LIMIT > 0) filteredJobs = filteredJobs.slice(0, LIMIT);
 
 // --- Deterministic Pre-Audit & Plan ---
@@ -658,7 +550,11 @@ for (const job of filteredJobs) {
 
 const n = filteredJobs.length;
 const estAuditUsd = estimateTokenUsd(AUDIT_MODEL, n * 2800, n * 400);
-const estRepairUsd = estimateTokenUsd(AUDIT_MODEL, Math.max(5, detIssueCount + 15) * 3500, Math.max(5, detIssueCount + 15) * 3500);
+const estRepairUsd = estimateTokenUsd(
+  AUDIT_MODEL,
+  Math.max(5, detIssueCount + 15) * 3500,
+  Math.max(5, detIssueCount + 15) * 3500,
+);
 const estOverlayUsd = estimateTokenUsd(AUDIT_MODEL, n * 1800, n * 550);
 const estSmokeUsd = estimateTokenUsd(SMOKE_MODEL, n * 2 * 2600, n * 2 * 180);
 const estTotalUsd = Number((estAuditUsd + estRepairUsd + estOverlayUsd + estSmokeUsd).toFixed(2));
@@ -684,7 +580,9 @@ saveJson(path.join(OUT_DIR, 'queue.json'), {
 log(
   `PLAN: ${n} active cases (${filteredJobs.filter((j) => !j.isMock).length} training + ${filteredJobs.filter((j) => j.isMock).length} reserved mocks). Overlays: v3=${v3OverlayCount}, legacy=${legacyOverlayCount}, missing=${missingOverlayCount}. Deterministic MD issues=${detIssueCount}.`,
 );
-log(`ESTIMATE (1 worker, ${AUDIT_MODEL} + ${SMOKE_MODEL}): ~$${estTotalUsd.toFixed(2)} (~£${estTotalGbp.toFixed(2)}), hard cap $${MAX_USD.toFixed(2)}.`);
+log(
+  `ESTIMATE (1 worker, ${AUDIT_MODEL} + ${SMOKE_MODEL}): ~$${estTotalUsd.toFixed(2)} (~£${estTotalGbp.toFixed(2)}), estimated limit $${MAX_USD.toFixed(2)}.`,
+);
 for (const item of preAudit.filter((x) => !x.detOk)) {
   log(`  PRE-AUDIT ISSUE #${item.rank} ${item.file}: ${item.detErrors.join('; ')}`);
 }
@@ -707,19 +605,19 @@ let state = {
   items: {},
 };
 if (fs.existsSync(STATE_PATH)) {
-  try {
-    const prev = JSON.parse(fs.readFileSync(STATE_PATH, 'utf8'));
-    if (prev && typeof prev === 'object' && prev.items) {
-      state = { ...state, ...prev, project: sa.project_id };
-    }
-  } catch {}
+  const prev = JSON.parse(fs.readFileSync(STATE_PATH, 'utf8'));
+  if (!prev?.items || !Number.isFinite(prev.totalUsd) || prev.totalUsd < 0)
+    throw Error('Invalid audit checkpoint');
+  state = { ...state, ...prev, project: sa.project_id };
 }
 
 function writeReports() {
   state.updatedAt = now();
   saveJson(STATE_PATH, state);
 
-  const entries = filteredJobs.map((j) => state.items[j.file] || { rank: j.rank, file: j.file, mock: j.isMock, status: 'pending' });
+  const entries = filteredJobs.map(
+    (j) => state.items[j.file] || { rank: j.rank, file: j.file, mock: j.isMock, status: 'pending' },
+  );
   const counts = {
     total: entries.length,
     passed: entries.filter((e) => e.status === 'passed').length,
@@ -747,19 +645,25 @@ function writeReports() {
     '',
     `- **Updated:** ${report.updatedAt}`,
     `- **Progress:** ${counts.passed + counts.needsReview + counts.failed}/${counts.total} (Passed: ${counts.passed}, Needs Review: ${counts.needsReview}, Failed: ${counts.failed}, Pending: ${counts.pending})`,
-    `- **Markdown Repaired:** ${counts.mdRepaired}`,
+    `- **Markdown proposed:** ${counts.mdRepaired}`,
     `- **v3 Overlays Verified:** ${counts.v3Upgraded}/${counts.total}`,
     `- **2-Turn Smoke Test Passed:** ${counts.smokePassed}/${counts.total}`,
-    `- **GCP Credit Spend:** $${report.totalUsd.toFixed(3)} (~£${report.totalGbpEst.toFixed(3)})`,
+    `- **Estimated spend including reservations:** $${report.totalUsd.toFixed(3)} (~£${report.totalGbpEst.toFixed(3)})`,
     '',
     '## Needs Review / Failed',
     ...(report.needsReview.length
-      ? report.needsReview.map((e) => `- #${e.rank} \`${e.file}\`${e.mock ? ' (MOCK)' : ''} — ${e.status}: ${(e.notes || []).join('; ')}`)
+      ? report.needsReview.map(
+          (e) =>
+            `- #${e.rank} \`${e.file}\`${e.mock ? ' (MOCK)' : ''} — ${e.status}: ${(e.notes || []).join('; ')}`,
+        )
       : ['- None']),
     '',
     '## Repaired Markdown Cases',
     ...(report.repairedCases.length
-      ? report.repairedCases.map((e) => `- #${e.rank} \`${e.file}\`${e.mock ? ' (MOCK — details redacted)' : ''}: ${(e.issueCategories || []).join(', ')}`)
+      ? report.repairedCases.map(
+          (e) =>
+            `- #${e.rank} \`${e.file}\`${e.mock ? ' (MOCK — details redacted)' : ''}: ${(e.issueCategories || []).join(', ')}`,
+        )
       : ['- None']),
     '',
   ];
@@ -785,7 +689,13 @@ for (let idx = 0; idx < filteredJobs.length; idx++) {
   const currentSha = sha256(md);
   const existingOv = readOverlaySafe(findExistingOverlay(job.file));
   const prev = state.items[job.file];
-  if (!FORCE && prev?.status === 'passed' && prev.sha === currentSha && existingOv?.version === 3) {
+  if (
+    !FORCE &&
+    prev?.status === 'passed' &&
+    prev.sha === currentSha &&
+    prev.proposalFile &&
+    fs.existsSync(path.join(OUT_DIR, prev.proposalFile))
+  ) {
     continue;
   }
 
@@ -797,9 +707,12 @@ for (let idx = 0; idx < filteredJobs.length; idx++) {
   const issueCategories = [];
 
   try {
+    if (job.isMock) throw Error('Mock reserved for offline checks');
+    if (correction(job.file)) throw Error('Clinically protected source. Review manually.');
     // 1. Deterministic check
     let det = validateCaseMd(job.file, md, null, md);
     const origParsed = det.parsed;
+    if (!origParsed) throw Error('Manual review required for unparseable source');
     const origRaw = md;
 
     // 2. Vertex AI Deep Audit
@@ -818,21 +731,25 @@ for (let idx = 0; idx < filteredJobs.length; idx++) {
       AUDIT_MODEL,
       AUDIT_SYSTEM_PROMPT,
       [{ role: 'user', parts: [{ text: auditInput }] }],
-      { temperature: 0.15, maxOutputTokens: 1600, thinkingLevel: 'LOW', json: true, allowFallback: true },
+      {
+        temperature: 0.15,
+        maxOutputTokens: 1600,
+        thinkingLevel: 'LOW',
+        json: true,
+        allowFallback: true,
+      },
     );
     caseUsd += auditRes.usd;
 
-    let auditJson = {};
-    try {
-      auditJson = extractLooseJson(auditRes.text) || {};
-    } catch {
-      auditJson = { needsMdRepair: false, issues: [] };
-    }
+    const auditJson = parseAudit(auditRes.text);
+    if (auditJson.issues.some((i) => i.severity === 'minor')) notes.push('Review minor findings');
     const aiIssues = Array.isArray(auditJson.issues) ? auditJson.issues : [];
     for (const iss of aiIssues) {
       if (iss?.category) issueCategories.push(String(iss.category));
     }
-    const hasMajorAiIssue = aiIssues.some((i) => ['critical', 'major'].includes(String(i?.severity || '').toLowerCase()));
+    const hasMajorAiIssue = aiIssues.some((i) =>
+      ['critical', 'major'].includes(String(i?.severity || '').toLowerCase()),
+    );
     const needsRepair = !det.ok || (Boolean(auditJson.needsMdRepair) && hasMajorAiIssue);
 
     // 3. Surgical MD Repair (only when needed)
@@ -862,12 +779,19 @@ for (let idx = 0; idx < filteredJobs.length; idx++) {
         const candidateMd = unwrapMarkdown(repRes.text);
         const recheck = validateCaseMd(job.file, candidateMd, origParsed, origRaw);
         if (recheck.ok) {
-          backupOnce(job.full, BACKUP_CASES_DIR, job.file);
-          saveAtomic(job.full, candidateMd);
-          try {
-            const t = new Date();
-            fs.utimesSync(CASES_DIR, t, t);
-          } catch {}
+          // Recheck without the original defect list before accepting a proposal.
+          const verification = await callVertex(
+            sa,
+            AUDIT_MODEL,
+            AUDIT_SYSTEM_PROMPT,
+            [{ role: 'user', parts: [{ text: candidateMd }] }],
+            { temperature: 0, maxOutputTokens: 1600, json: true, allowFallback: true },
+          );
+          caseUsd += verification.usd;
+          if (parseAudit(verification.text).issues.length) {
+            lastErrors = ['Second review still flagged the proposed repair'];
+            continue;
+          }
           md = candidateMd;
           det = recheck;
           repairedMd = true;
@@ -877,7 +801,9 @@ for (let idx = 0; idx < filteredJobs.length; idx++) {
         lastErrors = recheck.errors;
       }
       if (!repairSuccess) {
-        notes.push(job.isMock ? 'md_repair_validation_failed' : `md_repair_failed: ${lastErrors.join('; ')}`);
+        notes.push(
+          job.isMock ? 'md_repair_validation_failed' : `md_repair_failed: ${lastErrors.join('; ')}`,
+        );
       }
     }
 
@@ -904,7 +830,13 @@ for (let idx = 0; idx < filteredJobs.length; idx++) {
         AUDIT_MODEL,
         OVERLAY_SYSTEM_PROMPT,
         [{ role: 'user', parts: [{ text: ovUser }] }],
-        { temperature: 0.2, maxOutputTokens: 4096, thinkingLevel: 'LOW', json: true, allowFallback: true },
+        {
+          temperature: 0.2,
+          maxOutputTokens: 4096,
+          thinkingLevel: 'LOW',
+          json: true,
+          allowFallback: true,
+        },
       );
       caseUsd += ovRes.usd;
 
@@ -916,11 +848,18 @@ for (let idx = 0; idx < filteredJobs.length; idx++) {
         continue;
       }
       const strList = (arr, max = 6) =>
-        Array.isArray(arr) ? arr.map((x) => String(x || '').trim()).filter(Boolean).slice(0, max) : [];
+        Array.isArray(arr)
+          ? arr
+              .map((x) => String(x || '').trim())
+              .filter(Boolean)
+              .slice(0, max)
+          : [];
       const ch = rawOv.character && typeof rawOv.character === 'object' ? rawOv.character : {};
       const ag = rawOv.agenda && typeof rawOv.agenda === 'object' ? rawOv.agenda : {};
       const eb =
-        rawOv.emotionalBehaviour && typeof rawOv.emotionalBehaviour === 'object' && !Array.isArray(rawOv.emotionalBehaviour)
+        rawOv.emotionalBehaviour &&
+        typeof rawOv.emotionalBehaviour === 'object' &&
+        !Array.isArray(rawOv.emotionalBehaviour)
           ? Object.fromEntries(
               Object.entries(rawOv.emotionalBehaviour)
                 .map(([k, v]) => [String(k).trim(), String(v || '').trim()])
@@ -952,7 +891,10 @@ for (let idx = 0; idx < filteredJobs.length; idx++) {
           onRelevantQuestioning: strList(disc.onRelevantQuestioning, 8),
           onRelevantDevelopment: Array.isArray(disc.onRelevantDevelopment)
             ? disc.onRelevantDevelopment
-                .map((x) => ({ trigger: String(x?.trigger || '').trim(), concern: String(x?.concern || '').trim() }))
+                .map((x) => ({
+                  trigger: String(x?.trigger || '').trim(),
+                  concern: String(x?.concern || '').trim(),
+                }))
                 .filter((x) => x.trigger && x.concern)
                 .slice(0, 5)
             : [],
@@ -981,13 +923,11 @@ for (let idx = 0; idx < filteredJobs.length; idx++) {
     }
 
     if (cleanOverlay) {
-      const prevOvPath = findExistingOverlay(job.file);
-      if (prevOvPath) backupOnce(prevOvPath, BACKUP_PERSONA_DIR, path.basename(prevOvPath));
-      const targetOvPath = path.join(PERSONA_DIR, assetKey(job.file));
-      saveJson(targetOvPath, cleanOverlay);
       overlayVersion = 3;
     } else {
-      notes.push(job.isMock ? 'overlay_validation_failed' : `overlay_failed: ${ovErrors.join('; ')}`);
+      notes.push(
+        job.isMock ? 'overlay_validation_failed' : `overlay_failed: ${ovErrors.join('; ')}`,
+      );
     }
 
     // 5. 2-Turn Roleplay Smoke Test (gemini-3.8-flash)
@@ -995,7 +935,8 @@ for (let idx = 0; idx < filteredJobs.length; idx++) {
     const smokeSys = buildSmokeSystemPrompt(actorBasePrompt, parsed, activeOverlay);
     let smokeIssues = [];
     for (let attempt = 1; attempt <= 2; attempt++) {
-      const gp1 = "Hello, I'm Dr Patel, one of the GPs at the surgery. Thanks for speaking with me today — how can I help?";
+      const gp1 =
+        "Hello, I'm Dr Patel, one of the GPs at the surgery. Thanks for speaking with me today — how can I help?";
       const s1 = await callVertex(
         sa,
         SMOKE_MODEL,
@@ -1005,7 +946,8 @@ for (let idx = 0; idx < filteredJobs.length; idx++) {
       );
       caseUsd += s1.usd;
 
-      const gp2 = "That sounds really tough, I completely understand why you're worried about this.";
+      const gp2 =
+        "That sounds really tough, I completely understand why you're worried about this.";
       const s2 = await callVertex(
         sa,
         SMOKE_MODEL,
@@ -1027,17 +969,31 @@ for (let idx = 0; idx < filteredJobs.length; idx++) {
       }
       smokeIssues = sCheck.issues;
     }
+    if (repairedMd) notes.push('Proposed Markdown requires independent review');
     if (!smokePass) {
       notes.push(job.isMock ? 'smoke_test_warning' : `smoke: ${smokeIssues.join('; ')}`);
     }
 
-    state.totalUsd += caseUsd;
-    const status = notes.length === 0 && overlayVersion === 3 && smokePass ? 'passed' : 'needs_review';
+    const status =
+      notes.length === 0 && overlayVersion === 3 && smokePass ? 'passed' : 'needs_review';
+    // Stage a single self-contained proposal. Never publish to the live directories.
+    const proposal = {
+      sourceSha: currentSha,
+      proposedSha: sha256(md),
+      status,
+      requiresHumanReview: true,
+      smokePass,
+      markdown: repairedMd ? md : null,
+      overlay: cleanOverlay,
+    };
+    const proposalFile = path.join('proposals', currentSha + '-' + Date.now() + '.json');
+    saveJson(path.join(OUT_DIR, proposalFile), proposal);
     state.items[job.file] = {
+      proposalFile,
       rank: job.rank,
       file: job.file,
       mock: job.isMock,
-      sha: sha256(md),
+      sha: currentSha,
       status,
       repairedMd,
       overlayVersion,
@@ -1053,7 +1009,6 @@ for (let idx = 0; idx < filteredJobs.length; idx++) {
       `[${idx + 1}/${filteredJobs.length}] #${job.rank} ${job.file}${job.isMock ? ' [MOCK]' : ''} status=${status} md=${repairedMd ? 'repaired' : 'ok'} ov=v${overlayVersion} smoke=${smokePass ? 'pass' : 'warn'} cost=$${caseUsd.toFixed(4)} total=$${state.totalUsd.toFixed(3)}`,
     );
   } catch (e) {
-    state.totalUsd += caseUsd;
     state.items[job.file] = {
       rank: job.rank,
       file: job.file,
@@ -1069,7 +1024,12 @@ for (let idx = 0; idx < filteredJobs.length; idx++) {
       updatedAt: now(),
     };
     writeReports();
-    log(`[${idx + 1}/${filteredJobs.length}] #${job.rank} ${job.file} FAILED: ${String(e.message || e).slice(0, 180)}`);
+    log(
+      'Audit failed at rank ' +
+        job.rank +
+        (job.isMock ? ' (redacted)' : ': ' + String(e.message).slice(0, 180)),
+    );
+    if (/budget|Paused/.test(e.message)) break;
   }
 
   processedThisRun++;
@@ -1077,4 +1037,6 @@ for (let idx = 0; idx < filteredJobs.length; idx++) {
 }
 
 writeReports();
-log(`DONE: processed=${processedThisRun}, totalUsd=$${state.totalUsd.toFixed(3)} (~£${(state.totalUsd * 0.79).toFixed(3)})`);
+log(
+  `DONE: processed=${processedThisRun}, totalUsd=$${state.totalUsd.toFixed(3)} (~£${(state.totalUsd * 0.79).toFixed(3)})`,
+);

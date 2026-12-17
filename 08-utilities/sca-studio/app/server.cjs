@@ -3812,9 +3812,18 @@ var fields = [
 ];
 function applyUsage(station, event, billing) {
   const previous = station.usage || {};
-  const locked = Boolean(station.realtimeModel && station.voiceEngine === "openai-realtime");
+  let issued;
+  if (event.connectionId !== void 0) {
+    if (typeof event.connectionId !== "string" || !Object.hasOwn(station.realtimeConnections || {}, event.connectionId)) {
+      throw Error("Unknown realtime connection.");
+    }
+    issued = station.realtimeConnections[event.connectionId];
+  }
+  const locked = Boolean(
+    issued || station.realtimeModel && station.voiceEngine === "openai-realtime"
+  );
   const engine = locked ? "openai-realtime" : event.engine || previous.engine || station.voiceEngine;
-  const model = locked ? station.realtimeModel : event.model || previous.model || "";
+  const model = locked ? issued || station.realtimeModel : event.model || previous.model || "";
   const delta = {};
   const next = { ...previous, engine, model };
   for (const key of fields) {
@@ -3952,6 +3961,7 @@ function database() {
 }
 function pruneRealtimeReceipts(dbConn, maxAgeMs = 90 * 24 * 60 * 60 * 1e3, now = Date.now()) {
   const conn = dbConn || database();
+  conn.prepare("UPDATE realtime_receipts SET created=? WHERE created=0").run(now);
   return conn.prepare("DELETE FROM realtime_receipts WHERE created > 0 AND created < ?").run(now - maxAgeMs).changes;
 }
 function transaction(fn) {
@@ -37981,8 +37991,11 @@ async function createOpenAIRealtimeSession(s) {
       if (!secret) throw Error("OpenAI did not return a realtime client secret.");
       s.voiceEngine = "openai-realtime";
       s.realtimeModel = model;
-      save(false);
-      return { clientSecret: secret, model, voice, noiseReduction: nr, protectPlayback: protect, autoGreet: db2.autoGreet !== false && s.turns.length === 0, expiresAt: json.expires_at || json.client_secret?.expires_at || null };
+      const connectionId = import_node_crypto9.default.randomUUID();
+      s.realtimeConnections ??= {};
+      s.realtimeConnections[connectionId] = model;
+      save(true);
+      return { clientSecret: secret, connectionId, model, voice, noiseReduction: nr, protectPlayback: protect, autoGreet: db2.autoGreet !== false && s.turns.length === 0, expiresAt: json.expires_at || json.client_secret?.expires_at || null };
     }
     lastErr = `HTTP ${res.status}: ${text.slice(0, 260)}`;
   }

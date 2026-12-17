@@ -128,6 +128,7 @@ function database() {
 }
 function pruneRealtimeReceipts(dbConn, maxAgeMs = 90 * 24 * 60 * 60 * 1e3, now = Date.now()) {
   const conn = dbConn || database();
+  conn.prepare("UPDATE realtime_receipts SET created=? WHERE created=0").run(now);
   return conn.prepare("DELETE FROM realtime_receipts WHERE created > 0 AND created < ?").run(now - maxAgeMs).changes;
 }
 function transaction(fn) {
