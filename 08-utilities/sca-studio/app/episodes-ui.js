@@ -293,8 +293,73 @@
     if (t.estimatedPivotTurn) telBar.append(el('span', `Mgmt Pivot: Turn ${t.estimatedPivotTurn}/${t.totalTurns} (${t.estimatedPivotPct}%)`, 'pill ' + (t.estimatedPivotPct > 65 ? 'warn-pill' : 'done')));
     if (t.stackedQuestionTurns?.length) telBar.append(el('span', `${t.stackedQuestionTurns.length} Stacked ? Turns`, 'pill safety'));
     if (t.monologueTurns?.length) telBar.append(el('span', `${t.monologueTurns.length} Monologues >80w`, 'pill warn-pill'));
+    if (Number.isFinite(t.closedQuestionPct) && t.doctorQuestionTurns > 0) {
+      telBar.append(el('span', `Closed Qs: ${t.closedQuestionPct}% (${t.closedQuestionTurns}c/${t.openQuestionTurns}o)`, 'pill ' + (t.doctorQuestionTurns >= 4 && t.closedQuestionPct >= 75 ? 'warn-pill' : 'done')));
+    }
+    if (t.earlyClosedJump) telBar.append(el('span', 'Early closed Q before open story', 'pill safety'));
+    if (typeof t.signpostedTransition === 'boolean' && (t.doctorQuestionTurns >= 4 || t.signpostedTransition)) {
+      telBar.append(el('span', t.signpostedTransition ? 'Transition signposted' : 'No transition signpost', 'pill ' + (t.signpostedTransition ? 'done' : 'warn-pill')));
+    }
+    if (Array.isArray(t.lateHistoryReturnTurns) && t.lateHistoryReturnTurns.length) {
+      telBar.append(el('span', `${t.lateHistoryReturnTurns.length} Late history return${t.lateHistoryReturnTurns.length === 1 ? '' : 's'}`, 'pill warn-pill'));
+    }
     verdictBox.append(telBar);
     container.append(verdictBox);
+
+    if (autopsy.structureAudit && typeof autopsy.structureAudit === 'object') {
+      const sa = autopsy.structureAudit;
+      container.append(el('h4', 'Consultation structure & questioning audit', 'autopsy-h4'));
+      const box = el('div', '', 'advice-structure-box');
+      const sRow = el('div', '', 'row');
+      const rating = sa.overallStructureRating || 'partial';
+      sRow.append(
+        el('strong', 'Master structure adherence (PATIENT → DOCTOR → HINGE → SHARE → COMPLETE)'),
+        el('span', rating.toUpperCase(), 'pill ' + (rating === 'strong' ? 'done' : rating === 'weak' ? 'safety' : 'warn-pill'))
+      );
+      box.append(sRow);
+      if (sa.adherenceSummary) box.append(el('p', sa.adherenceSummary));
+      if (sa.questioningStyleDiagnosis) {
+        const qBox = el('div', '', 'micro-quote cue');
+        qBox.append(el('span', 'Questioning style (open vs closed & scattergun): ', 'micro-lbl'), document.createTextNode(sa.questioningStyleDiagnosis));
+        box.append(qBox);
+      }
+      container.append(box);
+      for (const b of sa.structureBreakdowns || []) {
+        const card = el('div', '', 'micro-card sev-high');
+        const bRow = el('div', '', 'row');
+        bRow.append(
+          el('strong', `${b.stage || 'Structure'} · ${b.issue || ''}${b.turn ? ` (Turn ${b.turn})` : ''}`),
+          el('span', b.errorType || 'Prioritisation', 'pill video')
+        );
+        card.append(bRow);
+        if (b.whatHappens) card.append(el('p', b.whatHappens, 'micro-crit'));
+        if (b.simpleFix) {
+          const fixBox = el('div', '', 'micro-quote said');
+          fixBox.append(el('span', 'Simple fix: ', 'micro-lbl'), document.createTextNode(b.simpleFix));
+          card.append(fixBox);
+        }
+        if (b.bridgePhrase) {
+          const phBox = el('div', '', 'micro-quote upg');
+          phBox.append(el('span', 'Reusable phrase: ', 'micro-lbl'), document.createTextNode(`“${b.bridgePhrase}”`));
+          card.append(phBox);
+        }
+        container.append(card);
+      }
+      if (Array.isArray(sa.simpleNextCallBlueprint) && sa.simpleNextCallBlueprint.length) {
+        container.append(el('h4', 'Simple 5-step blueprint for this station', 'autopsy-h4'));
+        const bpGrid = el('div', '', 'advice-blueprint-grid');
+        for (const step of sa.simpleNextCallBlueprint) {
+          const row = el('div', '', 'advice-blueprint-row');
+          row.append(
+            el('strong', step.stage || '', 'advice-bp-stage'),
+            el('span', step.aim || '', 'advice-bp-aim'),
+            el('span', step.phrase ? `“${step.phrase}”` : '', 'advice-bp-phrase')
+          );
+          bpGrid.append(row);
+        }
+        container.append(bpGrid);
+      }
+    }
 
     if (Array.isArray(autopsy.handbookScorecard) && autopsy.handbookScorecard.length) {
       container.append(el('h4', 'Master Handbook Phase Scorecard', 'autopsy-h4'));

@@ -3149,6 +3149,22 @@ function renderReport(s){
   if(typeof r.preReadNotesUsed==='boolean'){
     auditPills.push({text:r.preReadNotesUsed?'Pre-read notes anchored':'Pre-read notes underused'+(r.missedPreReadItems?.length?`: ${r.missedPreReadItems.join('; ')}`:''),warn:!r.preReadNotesUsed});
   }
+  if(r.structureMetrics&&typeof r.structureMetrics==='object'){
+    const sm=r.structureMetrics;
+    if(sm.doctorQuestionTurns>0){
+      auditPills.push({text:`Closed Qs: ${sm.closedQuestionPct}% (${sm.closedQuestionTurns}c/${sm.openQuestionTurns}o)`,warn:sm.doctorQuestionTurns>=4&&sm.closedQuestionPct>=75});
+    }
+    if(sm.earlyClosedJump){
+      auditPills.push({text:'Early closed Q before open story',warn:true});
+    }
+    if(sm.doctorQuestionTurns>=4||sm.signpostedTransition){
+      auditPills.push({text:sm.signpostedTransition?'Transition signposted':'No transition signpost',warn:!sm.signpostedTransition});
+    }
+    if(Array.isArray(sm.lateHistoryReturnTurns)&&sm.lateHistoryReturnTurns.length){
+      const n=sm.lateHistoryReturnTurns.length;
+      auditPills.push({text:`${n} late history return${n===1?'':'s'}`,warn:true});
+    }
+  }
   if(auditPills.length){
     const row=node('div','');row.className='concern-tags';row.style.margin='8px 0 12px';
     for(const ap of auditPills){
@@ -3160,6 +3176,67 @@ function renderReport(s){
   }
   for(const [title,value] of [['Focus for replay',r.opportunity],['ICE & dilemma check',r.iceCheck],['Pacing & structure',r.pacingNote],['Remote / virtual examination',r.virtualExamNote],['A line to try',r.example]]){
     if(value)panel.append(node('h4',title),node('p',value));
+  }
+  if(r.structureAudit&&typeof r.structureAudit==='object'){
+    const sa=r.structureAudit;
+    const saHead=node('h3','Consultation structure & questioning audit');
+    saHead.id='reportStructureAudit';
+    panel.append(saHead);
+    const box=node('div','');box.className='advice-structure-box';
+    const sRow=node('div','');sRow.className='row';
+    const rating=sa.overallStructureRating||'partial';
+    const rPill=node('span',rating.toUpperCase());
+    rPill.className='pill '+(rating==='strong'?'done':rating==='weak'?'safety':'warn-pill');
+    sRow.append(node('strong','Master structure adherence (PATIENT → DOCTOR → HINGE → SHARE → COMPLETE)'),rPill);
+    box.append(sRow);
+    if(sa.adherenceSummary)box.append(node('p',sa.adherenceSummary));
+    if(sa.questioningStyleDiagnosis){
+      const qBox=node('div','');qBox.className='micro-quote cue';
+      const qLbl=node('span','Questioning style (open vs closed & scattergun): ');qLbl.className='micro-lbl';
+      qBox.append(qLbl,document.createTextNode(sa.questioningStyleDiagnosis));
+      box.append(qBox);
+    }
+    panel.append(box);
+    for(const b of (sa.structureBreakdowns||[])){
+      const card=node('div','');card.className='micro-card sev-high';
+      card.id='struct-break-'+sa.structureBreakdowns.indexOf(b);
+      const bRow=node('div','');bRow.className='row';
+      const ePill=node('span',b.errorType||'Prioritisation');ePill.className='pill video';
+      bRow.append(node('strong',`${b.stage||'Structure'} · ${b.issue||''}`),ePill);
+      card.append(bRow);
+      if(b.turn&&validTurn(s,b.turn,'doctor')){
+        card.append(learningButton('View turn '+b.turn,()=>showTurn(s,b.turn,card.id)));
+      }
+      if(b.whatHappens){const p=node('p',b.whatHappens);p.className='micro-crit';card.append(p);}
+      if(b.simpleFix){
+        const fixBox=node('div','');fixBox.className='micro-quote said';
+        const fLbl=node('span','Simple fix: ');fLbl.className='micro-lbl';
+        fixBox.append(fLbl,document.createTextNode(b.simpleFix));
+        card.append(fixBox);
+      }
+      if(b.bridgePhrase){
+        const phBox=node('div','');phBox.className='micro-quote upg';
+        const pLbl=node('span','Reusable phrase: ');pLbl.className='micro-lbl';
+        phBox.append(pLbl,document.createTextNode(`“${b.bridgePhrase}”`));
+        card.append(phBox);
+      }
+      panel.append(card);
+    }
+    if(Array.isArray(sa.simpleNextCallBlueprint)&&sa.simpleNextCallBlueprint.length){
+      const det=node('details','');det.open=true;det.style.marginTop='8px';
+      det.append(node('summary','Simple 5-step blueprint for this station'));
+      const bpGrid=node('div','');bpGrid.className='advice-blueprint-grid';bpGrid.style.marginTop='8px';
+      for(const step of sa.simpleNextCallBlueprint){
+        const row=node('div','');row.className='advice-blueprint-row';
+        const st=node('strong',step.stage||'');st.className='advice-bp-stage';
+        const aim=node('span',step.aim||'');aim.className='advice-bp-aim';
+        const phr=node('span',step.phrase?`“${step.phrase}”`:'');phr.className='advice-bp-phrase';
+        row.append(st,aim,phr);
+        bpGrid.append(row);
+      }
+      det.append(bpGrid);
+      panel.append(det);
+    }
   }
   if(r.rewrites?.length){
     const rwHead=node('h3','Say this instead (targeted rewrites)');
@@ -3622,8 +3699,9 @@ async function startMic(){
     if(micOpening!==ticket)return;
     if(e.name==='AbortError'&& (tab!=='practice'||state?.current?.stage!=='live'))return;
     stopMic();
+    const detail=typeof e?.message==='string'&&e.message.trim()?e.message.trim().slice(0,220):'';
     const reason=e.name==='NotAllowedError'?'Microphone permission denied. Allow microphone access in your browser.':
-      e.name==='NotFoundError'?'No microphone found. Connect a device and retry.':'Voice setup failed. Check your connection and microphone.';
+      e.name==='NotFoundError'?'No microphone found. Connect a device and retry.':(detail?'Voice setup failed: '+detail:'Voice setup failed. Check your connection and microphone.');
     $('connectionNote').textContent=reason+' The timer continues. Pause or select Enable mic to retry.';
     $('connectionNote').hidden=false;
     $('phase').textContent='Voice unavailable';

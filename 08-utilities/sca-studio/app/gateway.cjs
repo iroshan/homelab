@@ -3676,7 +3676,7 @@ async function route(req, res) {
   const outgoing = import_node_http3.default.request(proxyOptions(req, port), (incoming) => {
     const headers = { ...incoming.headers, "cache-control": "private, no-store" };
     if (incoming.headers.etag && /\.(js|css)$/.test(url.pathname)) headers["cache-control"] = "private, no-cache";
-    if (incoming.headers["content-type"]?.startsWith("text/html")) headers["content-security-policy"] = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+    if (incoming.headers["content-type"]?.startsWith("text/html")) headers["content-security-policy"] = "default-src 'self'; connect-src 'self' https://api.openai.com wss: ws:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
     delete headers.connection;
     res.writeHead(incoming.statusCode, headers);
     incoming.on("error", () => res.destroy());

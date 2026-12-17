@@ -2786,6 +2786,69 @@ function activeConsultationSec(s) {
   const ms = activeConsultationMs(s);
   return ms === null ? null : Math.round(ms / 1e3);
 }
+var STRUCTURE_PIVOT_RE = /\b(?:sounds most like|most likely|likely explanation|diagnosis|recommend|suggest|our plan|my plan|prescrib|treatment|refer|blood test|scan|x-ray|fit note|safety|come back if|review)\b/i;
+var STRUCTURE_OPEN_Q_RE = /\b(?:tell me|talk me through|walk me through|what(?:'s| is| has) been|how has (?:this|that|it)|how are you|what worries|what concerns|what are you hoping|what were you hoping|what do you think|what(?:'s| is) the biggest|what has been the hardest|where would you like to start|anything on your mind|how does (?:this|that) affect|what part of)\b/i;
+var STRUCTURE_GREETING_ONLY_RE = /^(?:hello|hi|good morning|good afternoon|good evening|dr\b|doctor\b|am i speaking|can you confirm|date of birth|your name|can you hear me)/i;
+var STRUCTURE_SIGNPOST_RE = /\b(?:can i ask a few|let me recap|just to make sure i(?:'ve| have) got this right|putting this together|from what you(?:'ve| have) told me|this sounds most like|the part i need to take seriously|can i summarise|let me summarise)\b/i;
+var STRUCTURE_SHARED_PLAN_Q_RE = /\b(?:how would that work|what do you think|make sense|any questions|difficult to carry out|ok(?:ay)? with that|sound ok(?:ay)?|prefer|manage|help|barrier|worry|concern|understand|work for you|feel about that)\b/i;
+var STRUCTURE_HISTORY_Q_RE = /\b(?:have you had|do you have|did you|how long|when did|any fever|any bleeding|any pain|any allergies|what medications|do you smoke|do you drink|family history|any chest|any shortness|any weight|any rash|any nausea|any vomiting|any diarrhoea)\b/i;
+function computeStructureMetrics(session, baseTelemetry = null) {
+  const turns = Array.isArray(session?.turns) ? session.turns : [];
+  let pivotTurn = Number(baseTelemetry?.estimatedPivotTurn || 0) || null;
+  if (!pivotTurn) {
+    for (let i = 0; i < turns.length; i++) {
+      if (turns[i]?.role !== "doctor" || i < 6) continue;
+      const txt = String(turns[i].text || "").replace(/\s+/g, " ").trim();
+      if (STRUCTURE_PIVOT_RE.test(txt)) {
+        pivotTurn = i + 1;
+        break;
+      }
+    }
+  }
+  let doctorQuestionTurns = 0;
+  let openQuestionTurns = 0;
+  let seenOpen = false;
+  let earlyClinicalDoctorTurns = 0;
+  let earlyClosedJump = false;
+  let signpostedTransition = false;
+  const lateHistoryReturnTurns = [];
+  for (let i = 0; i < turns.length; i++) {
+    const turnNum = i + 1;
+    const tr = turns[i];
+    if (tr?.role !== "doctor") continue;
+    const text = String(tr.text || "").replace(/\s+/g, " ").trim();
+    const words = text ? text.split(/\s+/).length : 0;
+    const hasQ = text.includes("?");
+    const isOpen = STRUCTURE_OPEN_Q_RE.test(text);
+    if (STRUCTURE_SIGNPOST_RE.test(text)) signpostedTransition = true;
+    if (isOpen) seenOpen = true;
+    if (hasQ || isOpen) {
+      doctorQuestionTurns++;
+      if (isOpen) openQuestionTurns++;
+    }
+    const isPureGreeting = words <= 8 && STRUCTURE_GREETING_ONLY_RE.test(text) && !STRUCTURE_HISTORY_Q_RE.test(text);
+    if (!isPureGreeting && earlyClinicalDoctorTurns < 3) {
+      earlyClinicalDoctorTurns++;
+      if (hasQ && !isOpen && !seenOpen) {
+        earlyClosedJump = true;
+      }
+    }
+    if (pivotTurn && turnNum > pivotTurn + 2 && hasQ && !STRUCTURE_SHARED_PLAN_Q_RE.test(text) && STRUCTURE_HISTORY_Q_RE.test(text)) {
+      lateHistoryReturnTurns.push(turnNum);
+    }
+  }
+  const closedQuestionTurns = Math.max(0, doctorQuestionTurns - openQuestionTurns);
+  const closedQuestionPct = doctorQuestionTurns ? Math.round(closedQuestionTurns / doctorQuestionTurns * 100) : 0;
+  return {
+    doctorQuestionTurns,
+    openQuestionTurns,
+    closedQuestionTurns,
+    closedQuestionPct,
+    earlyClosedJump,
+    signpostedTransition,
+    lateHistoryReturnTurns
+  };
+}
 function feedbackInput(c, s, sessions = []) {
   const prior = (Array.isArray(sessions) ? sessions : []).filter((x) => x && x.id !== s?.id && x.stage === "ended" && (x.ended ?? 0) <= (s?.created ?? Infinity) && x.report);
   const previous = studyReport(prior.filter((x) => x.file === s?.file).at(-1));
@@ -2799,6 +2862,7 @@ function feedbackInput(c, s, sessions = []) {
     return item;
   });
   const durationSec = activeConsultationSec(s);
+  const structureMetrics = computeStructureMetrics(s);
   const modality = c.modality === "video" ? "Video" : "Telephone";
   const schedule = markingSchedule(c);
   const statementGuide = RCGP_STATEMENT_CODES.map((k) => `${k}: ${RCGP_FEEDBACK_STATEMENTS[k]}`).join("\n");
@@ -2848,6 +2912,29 @@ Return JSON:
   "safetyId": <int|null>,
   "iceCheck": "<1-2 sentences auditing whether Ideas, Concerns, Expectations and the patient's core practical dilemma were elicited and addressed>",
   "pacingNote": "<1-2 sentences auditing consultation structure, halfway transition, and time split between data gathering vs management/safety-netting>",
+  "structureAudit": {
+    "overallStructureRating": "strong|partial|weak",
+    "adherenceSummary": "<1-2 sentences honestly assessing whether the trainee followed their simple 5-step Master Handbook spine (1. PATIENT -> 2. DOCTOR -> 3. HINGE -> 4. SHARE -> 5. COMPLETE, plus STOP->CLARIFY->DECIDE if relevant) or abandoned it under pressure>",
+    "questioningStyleDiagnosis": "<1-2 sentences auditing open vs closed questions, jumping into closed questions before completing 1. PATIENT, closed-question ping-pong, scattergun topic-jumping failing the Utility Test, stacked questions, missing transition signposts, and looping back to random history after starting management>",
+    "structureBreakdowns": [
+      {
+        "stage": "<1. PATIENT | 2. DOCTOR | 3. HINGE | 4. SHARE | 5. COMPLETE | QUESTIONING>",
+        "issue": "<concise structural leak>",
+        "errorType": "Prioritisation|Reasoning|Communication|Knowledge",
+        "turn": <int|null GP turn number>,
+        "whatHappens": "<1-2 sentences on what happened on this call>",
+        "simpleFix": "<1 simple low-cognitive-load fix for next time>",
+        "bridgePhrase": "<1 natural UK GP bridge phrase to say aloud>"
+      }
+    ],
+    "simpleNextCallBlueprint": [
+      {"stage": "1. PATIENT", "aim": "<ultra-simple aim for this station type>", "phrase": "<short natural UK GP phrase>"},
+      {"stage": "2. DOCTOR", "aim": "...", "phrase": "..."},
+      {"stage": "3. HINGE", "aim": "...", "phrase": "..."},
+      {"stage": "4. SHARE", "aim": "...", "phrase": "..."},
+      {"stage": "5. COMPLETE", "aim": "...", "phrase": "..."}
+    ]
+  },
   "rewrites": [{"turn": <int doctor turn>, "better": "<concise natural MRCGP GP line to say instead>", "why": "<1 short sentence explaining the exam-marking gain>"}],
   "strength": "<1 specific sentence grounded in findings>",
   "opportunity": "<1 specific highest-yield change for next time>",
@@ -2860,8 +2947,9 @@ Rules:
 - safetyId is null unless a specific consequential safety gap (missed red flags, unsafe prescribing/dosing, missed urgent/specialist referral, missing critical safety-netting) is supported by a partial or absent criterion with a GP turn. Whenever safetyId is set, also explain the essential safety action in safetyCap.
 - Provide 1 to 3 targeted rewrites (0 if fewer than 2 GP turns) citing real GP turn numbers where sharper phrasing, clearer structure, signposting, shared decision-making, or tighter safety-netting would gain clear marks.
 - For each concern, identify the observed action or missed cue, cite the turn when available, and describe its consequence for this patient. Ground the strength in a specific successful behaviour. Give one next-case drill with a trigger, a response the trainee can rehearse aloud, and an observable success check. Use priorPractice only to tailor that drill or to acknowledge demonstrated improvement on a repeat. Grade this encounter on its own evidence. Label ambiguous or interrupted evidence as unclear. Assess time management from the effect on the agreed plan.
-- Make each domain's doneWell, missing, and improve concrete, UK NICE/CKS-aligned, and directly grounded in what was said or missed. Evaluate specifically against the SCA Master Handbook method: (a) whether the GP anchored on pre-read notes, followed consequential cues with focused single-purpose questions (One Breath, One Question), requested targeted remote observations where relevant, and triggered STOP-CLARIFY-DECIDE on red flags; (b) whether the GP left adequate time for management, explicitly named their Decision Hinge (working impression, remaining danger/uncertainty, urgency), offered Plan A + why, uncovered the patient's real barrier, and adapted safely; and (c) whether the proportionate active subset of the 8-point completion loop (today, owner, when, results, interim, follow-up, failure plan, safety net) was operationally closed.`,
-    input: JSON.stringify({ modality, durationSec, totalTurns: transcript.length, record: c.brief, actor: c.actor, ...schedule, transcript, priorPractice })
+- Make each domain's doneWell, missing, and improve concrete, UK NICE/CKS-aligned, and directly grounded in what was said or missed. Evaluate specifically against the SCA Master Handbook method: (a) whether the GP anchored on pre-read notes, followed consequential cues with focused single-purpose questions (One Breath, One Question), requested targeted remote observations where relevant, and triggered STOP-CLARIFY-DECIDE on red flags; (b) whether the GP left adequate time for management, explicitly named their Decision Hinge (working impression, remaining danger/uncertainty, urgency), offered Plan A + why, uncovered the patient's real barrier, and adapted safely; and (c) whether the proportionate active subset of the 8-point completion loop (today, owner, when, results, interim, follow-up, failure plan, safety net) was operationally closed.
+- MASTER HANDBOOK STRUCTURE & QUESTIONING AUDIT (structureAudit): Keep official RCGP Domain & Global grades strictly grounded in RCGP clinical competence ("Climbing the Ladder" \u2014 never penalise grades solely for consultation style when clinically safe and responsive). In structureAudit, coach the trainee honestly against their own simple 5-step Master Handbook spine (1. PATIENT -> 2. DOCTOR -> 3. HINGE -> 4. SHARE -> 5. COMPLETE; Utility Test; One Question Then Listen; Recovery Anchor "Just to make sure I've got this right, let me recap what you've told me."). Use structureMetrics and the transcript to diagnose early closed-question jumping, closed ping-pong, scattergun "all ways" topic-jumping without signposting, stacked questions, and late returns to history after starting management. Provide 0-4 concrete structureBreakdowns (empty [] if structure was genuinely clean) and a 5-row simpleNextCallBlueprint tailored to this station.`,
+    input: JSON.stringify({ modality, durationSec, totalTurns: transcript.length, structureMetrics, record: c.brief, actor: c.actor, ...schedule, transcript, priorPractice })
   };
 }
 var VALID_BANDS = /* @__PURE__ */ new Set(["clear_pass", "pass", "borderline_pass", "borderline_fail", "fail", "clear_fail"]);
@@ -2990,6 +3078,41 @@ function detailedFeedback(r, s, c) {
   out.preReadNotesUsed = typeof r.preReadNotesUsed === "boolean" ? r.preReadNotesUsed : null;
   out.missedPreReadItems = proseList(r.missedPreReadItems, 4);
   out.virtualExamNote = typeof r.virtualExamNote === "string" && r.virtualExamNote.trim() ? r.virtualExamNote.trim().slice(0, 400) : null;
+  out.structureMetrics = computeStructureMetrics(s, { estimatedPivotTurn: rawFirstMgmt });
+  const rawSa = r.structureAudit && typeof r.structureAudit === "object" ? r.structureAudit : null;
+  if (rawSa) {
+    const clipStr = (v, max) => {
+      const clean = String(v || "").replace(/\s+/g, " ").trim();
+      return clean.length > max ? clean.slice(0, max - 1).trimEnd() + "\u2026" : clean;
+    };
+    const rVal = String(rawSa.overallStructureRating || "").trim().toLowerCase();
+    const overallStructureRating = rVal === "strong" || rVal === "weak" || rVal === "partial" ? rVal : "partial";
+    const normErr = (v) => {
+      const ev = String(v || "").trim();
+      return ["Prioritisation", "Reasoning", "Communication", "Knowledge"].includes(ev) ? ev : "Prioritisation";
+    };
+    out.structureAudit = {
+      overallStructureRating,
+      adherenceSummary: clipStr(rawSa.adherenceSummary, 520),
+      questioningStyleDiagnosis: clipStr(rawSa.questioningStyleDiagnosis, 520),
+      structureBreakdowns: (Array.isArray(rawSa.structureBreakdowns) ? rawSa.structureBreakdowns : []).slice(0, 4).map((b) => ({
+        stage: clipStr(b?.stage, 48) || "QUESTIONING",
+        issue: clipStr(b?.issue, 120),
+        errorType: normErr(b?.errorType),
+        turn: reference(b?.turn, "doctor", true),
+        whatHappens: clipStr(b?.whatHappens, 340),
+        simpleFix: clipStr(b?.simpleFix, 300),
+        bridgePhrase: clipStr(b?.bridgePhrase, 240)
+      })).filter((b) => b.issue),
+      simpleNextCallBlueprint: (Array.isArray(rawSa.simpleNextCallBlueprint) ? rawSa.simpleNextCallBlueprint : []).slice(0, 5).map((step) => ({
+        stage: clipStr(step?.stage, 40),
+        aim: clipStr(step?.aim, 200),
+        phrase: clipStr(step?.phrase, 240)
+      })).filter((step) => step.stage && (step.aim || step.phrase))
+    };
+  } else {
+    out.structureAudit = null;
+  }
   out.statementVersion = STATEMENT_VERSION;
   out.domains = {};
   const validCodes = new Set(RCGP_STATEMENT_CODES);
@@ -27077,11 +27200,13 @@ function buildUpgradeEpisodePrompt({
   caseRecord,
   session,
   report,
+  telemetry = null,
   cribSheet = null,
   length = "focused",
   patientVoiceTag = "PATIENT_F",
   episodeNumber = 1
 }) {
+  const tel = telemetry || computeTranscriptTelemetry(session);
   const isFull = length === "full";
   const epNumStr = String(Math.max(1, Number(episodeNumber || caseRecord?.number) || 1)).padStart(3, "0");
   const modality = (session?.modality || caseRecord?.modality) === "video" ? "Video consultation" : "Telephone consultation";
@@ -27139,6 +27264,7 @@ PERSONALISATION IN PART C (BEFORE vs AFTER):
 - Alistair ([HOST_1]) and Chloe ([HOST_2]) coach the trainee directly in second person ("In your attempt...", "Where you asked...", "Notice what happened when you...").
 - Quote ONLY exact lines/phrases that actually appear in the trainee's transcript (never fabricate a quote they did not say).
 - First name 1-2 genuine strengths from their attempt with a brief real quote.
+- Explicitly diagnose consultation structure & questioning discipline against the trainee's simple 5-step Master Handbook spine (1. PATIENT -> 2. DOCTOR -> 3. HINGE -> 4. SHARE -> 5. COMPLETE; Utility Test; One Question Then Listen): use STRUCTURE & QUESTIONING TELEMETRY to call out early closed-question jumping before finishing 1. PATIENT, high closed-question ratio or ping-pong interrogation, scattergun topic-jumping without signposting, and looping back to random history after starting management. Have [DOCTOR] voice crisp, natural UK GP bridge phrases for any structural leaks before demonstrating the clean 5-step structure in Part B.
 - Then cover the 2-4 highest-yield upgrades (prioritising any safetyCap or Domain 2 management gap): state what the trainee actually said (or missed), explain the RCGP/clinical impact plainly, and for the top 2 highest-yield upgrades include a brief spoken Active-Recall beat: [HOST_2] gives a short, clinically specific prompt tailored to this exact moment, followed by [PAUSE: 2.5s] on its own line, and then [DOCTOR] (Dr Orus) voices the exact upgraded line once naturally.
 
 STRICT SPOKEN-NATURALISM & TTS RULES (MANDATORY):
@@ -27183,6 +27309,7 @@ REQUIRED OUTPUT FORMAT (USE EXACT DELIMITERS):
     `MODALITY: ${modality}`,
     `LOCKED PATIENT/CALLER VOICE TAG: [${patientVoiceTag}] (${genderLabel})`,
     `TRAINEE ATTEMPT DURATION: ${durationLabel} (${turns.length} total turns)`,
+    `STRUCTURE & QUESTIONING TELEMETRY: GP talk ${tel.doctorTalkPct ?? "n/a"}% | pivot ${tel.estimatedPivotPct ?? "n/a"}% | closed Qs ${tel.closedQuestionPct ?? "n/a"}% (${tel.closedQuestionTurns || 0} closed vs ${tel.openQuestionTurns || 0} open) | early closed jump ${tel.earlyClosedJump ? "YES" : "no"} | closed ping-pong runs ${tel.closedPingPongRuns?.length || 0} | transition signposted ${tel.signpostedTransition ? "yes" : "NO"} | late history returns after pivot ${tel.lateHistoryReturnTurns?.length || 0} | stacked ? turns ${tel.stackedQuestionTurns?.length || 0} | teach-back ${tel.teachBackDetected ? "yes" : "no"}`,
     `
 --- CANDIDATE BRIEF (PART A DOCTOR-VISIBLE FACTS) ---
 ${caseRecord?.brief || ""}`,
@@ -27295,6 +27422,7 @@ function computeTranscriptTelemetry(session) {
   const durationSec = activeConsultationSec(session);
   const estimatedPivotPct = estimatedPivotTurn ? pivotElapsedSec != null && durationSec && durationSec >= 60 ? Math.max(0, Math.min(100, Math.round(pivotElapsedSec / durationSec * 100))) : totalWords ? Math.round(wordsAtPivot / totalWords * 100) : Math.round(estimatedPivotTurn / turns.length * 100) : null;
   const durationLabel = durationSec != null ? `${Math.floor(durationSec / 60)}m ${String(durationSec % 60).padStart(2, "0")}s` : "Unknown";
+  const sm = computeStructureMetrics(session, { estimatedPivotTurn });
   return {
     totalTurns: turns.length,
     doctorTurns,
@@ -27313,7 +27441,8 @@ function computeTranscriptTelemetry(session) {
     estimatedPivotPct,
     pivotElapsedSec,
     durationSec,
-    durationLabel
+    durationLabel,
+    ...sm
   };
 }
 function gradeOutcome(band) {
@@ -27393,6 +27522,43 @@ var FORENSIC_AUTOPSY_SCHEMA = {
   type: "OBJECT",
   properties: {
     headlineVerdict: { type: "STRING" },
+    structureAudit: {
+      type: "OBJECT",
+      properties: {
+        overallStructureRating: { type: "STRING", enum: ["strong", "partial", "weak"] },
+        adherenceSummary: { type: "STRING" },
+        questioningStyleDiagnosis: { type: "STRING" },
+        structureBreakdowns: {
+          type: "ARRAY",
+          items: {
+            type: "OBJECT",
+            properties: {
+              stage: { type: "STRING" },
+              issue: { type: "STRING" },
+              errorType: { type: "STRING", enum: ["Prioritisation", "Reasoning", "Communication", "Knowledge"] },
+              turn: { type: "INTEGER", nullable: true },
+              whatHappens: { type: "STRING" },
+              simpleFix: { type: "STRING" },
+              bridgePhrase: { type: "STRING" }
+            },
+            required: ["stage", "issue", "errorType", "turn", "whatHappens", "simpleFix", "bridgePhrase"]
+          }
+        },
+        simpleNextCallBlueprint: {
+          type: "ARRAY",
+          items: {
+            type: "OBJECT",
+            properties: {
+              stage: { type: "STRING" },
+              aim: { type: "STRING" },
+              phrase: { type: "STRING" }
+            },
+            required: ["stage", "aim", "phrase"]
+          }
+        }
+      },
+      required: ["overallStructureRating", "adherenceSummary", "questioningStyleDiagnosis", "structureBreakdowns", "simpleNextCallBlueprint"]
+    },
     handbookScorecard: {
       type: "ARRAY",
       items: {
@@ -27508,7 +27674,7 @@ var FORENSIC_AUTOPSY_SCHEMA = {
       }
     }
   },
-  required: ["headlineVerdict", "handbookScorecard", "keepDoing", "microMoments", "eightPointAudit", "wordingHabits", "clinicalGaps", "topThreeDrills", "recurringPatternCheck", "questionEfficiencyAudit", "ukEnglishSurgery"]
+  required: ["headlineVerdict", "structureAudit", "handbookScorecard", "keepDoing", "microMoments", "eightPointAudit", "wordingHabits", "clinicalGaps", "topThreeDrills", "recurringPatternCheck", "questionEfficiencyAudit", "ukEnglishSurgery"]
 };
 function buildForensicAutopsyPrompt({
   feedbackName: feedbackName2 = "",
@@ -27549,7 +27715,11 @@ Give the trainee microscopic, actionable precision benchmarked to the official R
 4. Missed patient cues replay (exact verbatim sentences the patient said that the GP walked past or under-explored).
 5. Cross-station personal habit accountability (using the LONGITUDINAL TRAINEE PROFILE from their recent stations: explicitly check whether they repeated known bottlenecks like excessive closed ping-pong turns, missed psychosocial context, or skipping teach-back, AND celebrate any past habit or drill they actually improved on this call!).
 6. Question-efficiency & UK English surgery (audit closed ping-pong runs vs open/signposted enquiry, and provide 3\u20135 concrete UK English phrasing upgrades turning clunky/literal/medical wording into natural, warm British GP speech).
-7. IGNORE OBVIOUS STT / MICROPHONE GLITCHES: This transcript came from live speech-to-text. NEVER critique obvious microphone mishearings, garbled single words, or missing punctuation (e.g., 'Any listeners?' for 'Any dizziness?', 'does it smoke' for 'do you smoke', or dropped articles). Focus UK English surgery STRICTLY on genuine clinical communication, tone, jargon, awkward sentence construction, or abrupt transitions.
+7. MASTER HANDBOOK STRUCTURE & QUESTIONING AUDIT (MANDATORY IN structureAudit):
+   - Audit honestly whether the trainee followed their simple 5-step Master Handbook spine: PRIME -> 1. PATIENT (0:00\u20132:00: broad invitation, story, impact, fear, hope, cues) -> 2. DOCTOR (2:00\u20136:00: signposted focused questions passing the Utility Test; One Question Then Listen) -> 3. HINGE (~6:00: working impression, uncertainty, urgency) -> 4. SHARE (6:00\u201310:00: Plan A + why -> pause/hear response -> real barrier -> adapt safely) -> 5. COMPLETE (10:00\u201312:00: 8-point loop), plus Safety Override (STOP -> CLARIFY -> DECIDE) and Recovery Anchor ("Just to make sure I've got this right, let me recap what you've told me.").
+   - Specifically diagnose: (a) jumping into closed questions before completing 1. PATIENT, (b) closed-question ping-pong / interrogation vs open invitations, (c) scattergun jumping "all ways" across unrelated topics without signposting or clinical hypothesis (failing the Utility Test), (d) looping back to random history questions AFTER starting management, (e) stacked/double-barrelled questions, and (f) missing transition or hinge signposts.
+   - Provide 0\u20134 concrete structureBreakdowns classified by stage and Four Error Types (Prioritisation | Reasoning | Communication | Knowledge), each with a dead-simple fix and one natural UK GP bridge phrase, plus a 5-row simpleNextCallBlueprint (1. PATIENT, 2. DOCTOR, 3. HINGE, 4. SHARE, 5. COMPLETE) tailored to this call.
+8. IGNORE OBVIOUS STT / MICROPHONE GLITCHES: This transcript came from live speech-to-text. NEVER critique obvious microphone mishearings, garbled single words, or missing punctuation (e.g., 'Any listeners?' for 'Any dizziness?', 'does it smoke' for 'do you smoke', or dropped articles). Focus UK English surgery STRICTLY on genuine clinical communication, tone, jargon, awkward sentence construction, or abrupt transitions.
 
 COACHING TONE:
 - ${feedbackAddress(feedbackName2)}
@@ -27568,6 +27738,29 @@ STRICT RULES:
 RETURN THIS EXACT JSON SCHEMA:
 {
   "headlineVerdict": "<1-2 crisp sentences naming the exact 1-2 shifts that move this attempt to Clear Pass>",
+  "structureAudit": {
+    "overallStructureRating": "strong|partial|weak",
+    "adherenceSummary": "<1-2 sentences on whether the trainee followed their simple 5-step Master Handbook spine or abandoned it under pressure>",
+    "questioningStyleDiagnosis": "<1-2 sentences auditing open vs closed questions, early closed jump, closed ping-pong, scattergun jumping, signposting, and late history returns>",
+    "structureBreakdowns": [
+      {
+        "stage": "1. PATIENT | 2. DOCTOR | 3. HINGE | 4. SHARE | 5. COMPLETE | QUESTIONING",
+        "issue": "<concise structural leak>",
+        "errorType": "Prioritisation | Reasoning | Communication | Knowledge",
+        "turn": 4,
+        "whatHappens": "<1-2 sentences on what happened>",
+        "simpleFix": "<1 simple low-cognitive-load fix>",
+        "bridgePhrase": "<1 natural UK GP bridge phrase>"
+      }
+    ],
+    "simpleNextCallBlueprint": [
+      { "stage": "1. PATIENT", "aim": "<ultra-simple aim>", "phrase": "<natural UK GP phrase>" },
+      { "stage": "2. DOCTOR", "aim": "...", "phrase": "..." },
+      { "stage": "3. HINGE", "aim": "...", "phrase": "..." },
+      { "stage": "4. SHARE", "aim": "...", "phrase": "..." },
+      { "stage": "5. COMPLETE", "aim": "...", "phrase": "..." }
+    ]
+  },
   "handbookScorecard": [
     { "phase": "1. Opening, Patient's Part & Cues", "rating": "strong|partial|weak", "turnRange": "Turns 1-...", "verdict": "<1-2 concrete sentences>" },
     { "phase": "2. Focused History, Differentials & Red Flags", "rating": "strong|partial|weak", "turnRange": "...", "verdict": "..." },
@@ -27689,17 +27882,18 @@ CONCEPT \u2014 HYPER-PERSONALISED FORENSIC BREAKDOWN FIRST, THEN YOUR COMPLETE U
 
 EXACT 4-CHAPTER STRUCTURE (place each # CHAPTER: header on its own line WITHOUT a leading number or bullet, separated by [PAUSE: 1.2s]):
 # CHAPTER: 1 - Case Brief and Forensic Snapshot
-- Briefly state the doctor-visible brief (no spoilers), then give the headline verdict, exact real telemetry (duration, doctor turn count, GP talk %, closed ping-pong runs, open questions, pivot turn, teach-back status, safety cap), a crisp Cross-Station Pattern Check (calling out any recurring habit from the trainee's recent stations and whether they applied their previous drill), and 1-2 genuine strengths quoted verbatim from "keepDoing" so they feel real momentum before the tough critique.
+- Briefly state the doctor-visible brief (no spoilers), then give the headline verdict, the Master Structure rating ("strong", "partial", or "weak" from structureAudit), exact real telemetry (duration, doctor turn count, GP talk %, closed vs open question ratio, early closed jump, closed ping-pong runs, transition signposting, late history returns after pivot, pivot turn, teach-back status, safety cap), a crisp Cross-Station Pattern Check (calling out any recurring habit from the trainee's recent stations and whether they applied their previous drill), and 1-2 genuine strengths quoted verbatim from "keepDoing" so they feel real momentum before the tough critique.
 # CHAPTER: 2 - Forensic Breakdown of Your Mistakes and Upgrades
-- Dissect the trainee's mistakes chronologically across opening & missed cues, question efficiency (ping-pong closed turns vs open signposted questions), genuine UK English natural GP phrasing surgery (ignoring STT glitches), red flags & safety override, weighted Clinical Management & Medical Complexity, and the 8-point closing / teach-back loop.
+- Open Chapter 2 by dissecting Master Structure & questioning discipline (from structureAudit): call out whether the trainee stayed in 1. PATIENT before jumping into closed questions, avoided scattergun "all ways" topic-jumping via the Utility Test, signposted transitions cleanly instead of ping-ponging, and stayed out of random history after the hinge \u2014 have [HOST_1]/[HOST_2] name the structural leaks and have [DOCTOR] voice the exact short UK GP bridge phrases from structureAudit.structureBreakdowns aloud so the trainee can hear and copy the rhythm.
+- Then dissect the trainee's mistakes chronologically across opening & missed cues, question efficiency (ping-pong closed turns vs open signposted questions), genuine UK English natural GP phrasing surgery (ignoring STT glitches), red flags & safety override, weighted Clinical Management & Medical Complexity, and the 8-point closing / teach-back loop.
 - Include a tight, chronological micro-moment mini-replay for EVERY critical and high-severity microMoment in the autopsy (no upper limit; polish-level items may be grouped in a short rapid-fire segment): [HOST_1]/[HOST_2] name the turn, quote verbatim in narration what the trainee actually said (or omitted \u2014 NEVER let [DOCTOR] voice the mistake!), and state bluntly which RCGP domain mark it cost. For the TOP 3 highest-impact mistakes, include a UNIQUE, clinically tailored Active-Recall beat ([${patientVoiceTag}] <cue> -> [HOST_1 or HOST_2] <unique tailored 1-line prompt> -> [PAUSE: 2.5s] -> [DOCTOR] <upgradedLine>). For the remaining mini-replays, go straight from [${patientVoiceTag}] to [DOCTOR]. Lock in the lesson in 1-2 sharp sentences.
 - Include a brief UK English Wording Surgery hit-list (2-3 rapid Before -> Dr Orus natural British GP phrasing swaps from "ukEnglishSurgery").
 - End Chapter 2 with a crisp handoff naming 1-2 of the trainee's own winning lines to listen for inside the upgraded consultation.
 # CHAPTER: 3 - Your Upgraded Consultation
 - Play the complete, uninterrupted upgraded consultation (<12 minutes, ~1,000-1,250 words) using ONLY [DOCTOR] and [${patientVoiceTag}].
-- Start with a brief natural greeting & ID/privacy check, weave 2-3 of the trainee's own best lines from "keepDoing" directly into the dialogue, apply the Master Handbook spine, strictly enforce ONE BREATH, ONE QUESTION (no 'and'/'or'-glued double clinical questions, <= 1 question mark per turn, <95 words), confirm address/callback on any 999 call, zero spoken meta-labels, and strict actor turn discipline ("ONLY SAY IF ASKED" facts stay conditional until earned).
+- Start with a brief natural greeting & ID/privacy check, weave 2-3 of the trainee's own best lines from "keepDoing" directly into the dialogue, audibly model the clean, simple 5-step Master Handbook spine (1. PATIENT -> 2. DOCTOR -> 3. HINGE -> 4. SHARE -> 5. COMPLETE) with natural signposting and zero spoken meta-headings, strictly enforce ONE BREATH, ONE QUESTION (no 'and'/'or'-glued double clinical questions, <= 1 question mark per turn, <95 words), confirm address/callback on any 999 call, and strict actor turn discipline ("ONLY SAY IF ASKED" facts stay conditional until earned).
 # CHAPTER: 4 - UK Clinical Pearls, Pivots and Next-Call Action Plan
-- Give the exact plain-English NICE/CKS/BNF rules for the clinical gaps in this attempt, ALWAYS run 1-2 live voiced 'What If?' stress-tests ([HOST_2]/[HOST_1] frame -> [${patientVoiceTag}] twist -> [DOCTOR] crisp response), and end with an encouraging Top 3 next-call action plan for the trainee.
+- Give the exact plain-English NICE/CKS/BNF rules for the clinical gaps in this attempt, ALWAYS run 1-2 live voiced 'What If?' stress-tests ([HOST_2]/[HOST_1] frame -> [${patientVoiceTag}] twist -> [DOCTOR] crisp response), and end with an encouraging Top 3 next-call action plan anchored to the trainee's simple 5-step structural habit (referencing structureAudit.simpleNextCallBlueprint).
 
 STRICT TTS & NATURALISM RULES:
 - Approved tags ONLY: [HOST_1] (Alistair), [HOST_2] (Chloe), [DOCTOR] (Dr Orus \u2014 ONLY voices clean upgraded lines and Chapter 3, NEVER weak lines!), [${patientVoiceTag}] (${isCarer ? "Third-party caller" : "Patient"}, ${genderLabel} \u2014 locked across the entire episode!).
@@ -29779,7 +29973,7 @@ function extractLooseJson(raw) {
   }
   throw Error("Could not parse JSON from AI response.");
 }
-var RADAR_PILLARS = ["ice", "redflags", "impact", "plan", "safetynet"];
+var RADAR_PILLARS = ["patient", "doctor", "hinge", "share", "complete"];
 function buildRadarPrompt({ brief, criteriaSummary, transcript, elapsedSec, remSec }) {
   const mins = Math.floor(Math.max(0, Number(elapsedSec || 0)) / 60);
   const secs2 = Math.max(0, Number(elapsedSec || 0)) % 60;
@@ -29787,19 +29981,19 @@ function buildRadarPrompt({ brief, criteriaSummary, transcript, elapsedSec, remS
   const rSecs = Math.max(0, Number(remSec || 0)) % 60;
   return {
     instructions: [
-      "You are a silent, non-spoiler MRCGP SCA clinical observer updating a 5-pillar consultation structure radar for a GP trainee in Learning mode.",
-      "Assess ONLY what the GP has already asked or explained in the transcript across these 5 pillars:",
-      "- ice: explored patient ideas, concerns, expectations, or reason for calling",
-      "- redflags: screened key safety or red-flag symptoms relevant to this presentation",
-      "- impact: asked how symptoms affect daily life, work, mood, or family",
-      "- plan: explained working impression and shared management options",
-      "- safetynet: gave specific worsening signs, timeframe, and clear follow-up/action",
+      "You are a silent, non-spoiler MRCGP SCA clinical observer updating a 5-stage Master Structure radar for a GP trainee in Learning mode.",
+      "Assess ONLY what the GP has already asked or explained in the transcript across their simple 5-step Master Structure:",
+      "- patient: 1. Patient \u2014 broad opening invitation, heard story, impact, fears/concerns, expectations/hopes & cues before jumping into closed interrogation",
+      "- doctor: 2. Doctor \u2014 signposted, focused diagnostic & red-flag questions passing the Utility Test (one question at a time)",
+      "- hinge: 3. Hinge \u2014 stated working impression, key uncertainty/excluded danger, and urgency aloud",
+      "- share: 4. Share \u2014 recommended Plan A + why, invited patient response/barrier, adapted safely",
+      "- complete: 5. Complete \u2014 practical next steps (today, owner, when, results/follow-up, specific safety-net)",
       'Each pillar MUST be one of: "pending", "partial", "covered".',
       "STRICT ANTI-SPOILER RULES:",
       "- NEVER reveal hidden patient secrets, undisclosed diagnoses, or unasked answers.",
-      "- nextFocus must be <= 18 words, plain text, non-spoiler, suggesting the single calmest next area.",
-      '- hingeAlert: ONLY populate if elapsed time >= 5m45s AND plan is still "pending" (<= 22 words calm reminder to summarise and shift into management). Otherwise return "".',
-      'Return ONLY valid JSON: {"pillars":{"ice":"pending|partial|covered","redflags":"...","impact":"...","plan":"...","safetynet":"..."},"nextFocus":"...","hingeAlert":"..."}'
+      "- nextFocus must be <= 18 words, plain text, non-spoiler, suggesting the single calmest next step in the 5-stage sequence.",
+      '- hingeAlert: ONLY populate if elapsed time >= 5m45s AND both hinge and share are still "pending" (<= 22 words calm reminder to recap, state your impression, and move into your plan). Otherwise return "".',
+      'Return ONLY valid JSON: {"pillars":{"patient":"pending|partial|covered","doctor":"...","hinge":"...","share":"...","complete":"..."},"nextFocus":"...","hingeAlert":"..."}'
     ].join("\n"),
     input: [
       `Elapsed: ${mins}m ${secs2}s | Remaining: ${rMins}m ${rSecs}s`,
@@ -29818,15 +30012,17 @@ function buildRadarPrompt({ brief, criteriaSummary, transcript, elapsedSec, remS
 function parseRadarResponse(raw, elapsedSec = 0) {
   const parsed = typeof raw === "string" ? extractLooseJson(raw) : raw || {};
   const src = parsed.pillars && typeof parsed.pillars === "object" ? parsed.pillars : parsed;
+  const legacyMap = { patient: "ice", doctor: "redflags", share: "plan", complete: "safetynet" };
   const pillars = {};
   for (const key of RADAR_PILLARS) {
-    const v = String(src[key] || "").trim().toLowerCase();
+    const rawVal = src[key] ?? (legacyMap[key] ? src[legacyMap[key]] : "");
+    const v = String(rawVal || "").trim().toLowerCase();
     pillars[key] = v === "covered" || v === "partial" || v === "pending" ? v : "pending";
   }
   const sec = Math.max(0, Math.round(Number(elapsedSec || 0)));
   let hingeAlert = "";
-  if (sec >= 345 && pillars.plan === "pending") {
-    hingeAlert = clipText(parsed.hingeAlert, 160) || "6:00 hinge \u2014 consider summarising and pivoting into your management plan.";
+  if (sec >= 345 && pillars.hinge === "pending" && pillars.share === "pending") {
+    hingeAlert = clipText(parsed.hingeAlert, 160) || "6:00 hinge \u2014 recap what they have told you, state your impression, and move into your plan.";
   }
   return {
     pillars,
@@ -30056,7 +30252,7 @@ function parseMicroDrillGrade(raw, drill = null) {
 function preCaseCueFingerprint(sessions) {
   const ended = (sessions || []).filter((s) => s?.stage === "ended" && s.id && s.file && s.report);
   if (!ended.length) return "";
-  return ended.slice(-5).map((s) => [
+  return "v2|" + ended.slice(-5).map((s) => [
     s.id,
     s.report?.version || 0,
     s.report?.safetyId ?? "",
@@ -30067,11 +30263,12 @@ function buildPreCaseCuePrompt(digestText) {
   return {
     instructions: [
       "You are an MRCGP SCA coach giving a GP registrar ONE spoiler-free behavioural habit to focus on in their upcoming consultation, based ONLY on their last 5 debriefs.",
+      "The trainee uses a simple 5-step Master Structure: 1. PATIENT -> 2. DOCTOR -> 3. HINGE -> 4. SHARE -> 5. COMPLETE.",
       "Rules:",
-      "- You do NOT know what the next case is. Give a universal consultation habit targeting their biggest recurring mark-loser (e.g. 6-minute transition, specific safety-netting with timeframe, ICE before plan, closed-book prescribing clarity).",
+      "- You do NOT know what the next case is. Give a universal consultation habit targeting their biggest recurring mark-loser \u2014 prioritising recurring structure/questioning leaks (e.g. hearing 1. PATIENT before closed questions, signposting before 2. DOCTOR questions, avoiding scattergun questions via the Utility Test, 6:00 Hinge pivot, avoiding late history loops) alongside safety-netting or prescribing clarity.",
       "- headline: <= 8 words, punchy imperative.",
       "- target: 1\u20132 crisp actionable sentences (<= 35 words).",
-      '- focusTag: one of "Pacing", "Prescribing", "Safety-netting", "Communication", "Data gathering".',
+      '- focusTag: one of "Structure", "Pacing", "Prescribing", "Safety-netting", "Communication", "Data gathering".',
       'Return ONLY valid JSON: {"headline":"...","target":"...","focusTag":"..."}'
     ].join("\n"),
     input: `RECENT 5-DEBRIEF EVIDENCE:
@@ -30080,8 +30277,8 @@ ${clipText(digestText, 2200)}`
 }
 function parsePreCaseCue(raw, analysedCount = 0, fingerprint = "") {
   const parsed = typeof raw === "string" ? extractLooseJson(raw) : raw || {};
-  const allowedTags = ["Pacing", "Prescribing", "Safety-netting", "Communication", "Data gathering"];
-  const tag2 = allowedTags.includes(parsed.focusTag) ? parsed.focusTag : "Pacing";
+  const allowedTags = ["Structure", "Pacing", "Prescribing", "Safety-netting", "Communication", "Data gathering"];
+  const tag2 = allowedTags.includes(parsed.focusTag) ? parsed.focusTag : "Structure";
   return {
     headline: clipText(parsed.headline, 72) || "Pivot to management by 6:00",
     target: clipText(parsed.target, 220) || "Summarise by minute 5:30 and name two specific red flags with an exact review timeframe.",
@@ -30742,59 +30939,6 @@ function selectAdviceSessions(sessions, { scope = "last5", sessionIds = [], incl
     sessions: pool.slice(-limit3),
     eligibleCount: pool.length,
     unmarkedSkipped
-  };
-}
-var OPEN_Q_RE = /\b(?:tell me|talk me through|walk me through|what(?:'s| is| has) been|how has (?:this|that|it)|how are you|what worries|what concerns|what are you hoping|what were you hoping|what do you think|what(?:'s| is) the biggest|what has been the hardest|where would you like to start|anything on your mind|how does (?:this|that) affect|what part of)\b/i;
-var GREETING_ONLY_RE = /^(?:hello|hi|good morning|good afternoon|good evening|dr\b|doctor\b|am i speaking|can you confirm|date of birth|your name|can you hear me)/i;
-var SIGNPOST_RE = /\b(?:can i ask a few|let me recap|just to make sure i(?:'ve| have) got this right|putting this together|from what you(?:'ve| have) told me|this sounds most like|the part i need to take seriously|can i summarise|let me summarise)\b/i;
-var SHARED_PLAN_Q_RE = /\b(?:how would that work|what do you think|make sense|any questions|difficult to carry out|ok(?:ay)? with that|sound ok(?:ay)?|prefer|manage|help|barrier|worry|concern|understand|work for you|feel about that)\b/i;
-var HISTORY_Q_RE = /\b(?:have you had|do you have|did you|how long|when did|any fever|any bleeding|any pain|any allergies|what medications|do you smoke|do you drink|family history|any chest|any shortness|any weight|any rash|any nausea|any vomiting|any diarrhoea)\b/i;
-function computeStructureMetrics(session, baseTelemetry = null) {
-  const turns = Array.isArray(session?.turns) ? session.turns : [];
-  const t = baseTelemetry || computeTranscriptTelemetry(session);
-  const pivotTurn = Number(t?.estimatedPivotTurn || 0) || null;
-  let doctorQuestionTurns = 0;
-  let openQuestionTurns = 0;
-  let seenOpen = false;
-  let earlyClinicalDoctorTurns = 0;
-  let earlyClosedJump = false;
-  let signpostedTransition = false;
-  const lateHistoryReturnTurns = [];
-  for (let i = 0; i < turns.length; i++) {
-    const turnNum = i + 1;
-    const tr = turns[i];
-    if (tr?.role !== "doctor") continue;
-    const text = String(tr.text || "").replace(/\s+/g, " ").trim();
-    const words = text ? text.split(/\s+/).length : 0;
-    const hasQ = text.includes("?");
-    const isOpen = OPEN_Q_RE.test(text);
-    if (SIGNPOST_RE.test(text)) signpostedTransition = true;
-    if (isOpen) seenOpen = true;
-    if (hasQ || isOpen) {
-      doctorQuestionTurns++;
-      if (isOpen) openQuestionTurns++;
-    }
-    const isPureGreeting = words <= 8 && GREETING_ONLY_RE.test(text) && !HISTORY_Q_RE.test(text);
-    if (!isPureGreeting && earlyClinicalDoctorTurns < 3) {
-      earlyClinicalDoctorTurns++;
-      if (hasQ && !isOpen && !seenOpen) {
-        earlyClosedJump = true;
-      }
-    }
-    if (pivotTurn && turnNum > pivotTurn + 2 && hasQ && !SHARED_PLAN_Q_RE.test(text) && HISTORY_Q_RE.test(text)) {
-      lateHistoryReturnTurns.push(turnNum);
-    }
-  }
-  const closedQuestionTurns = Math.max(0, doctorQuestionTurns - openQuestionTurns);
-  const closedQuestionPct = doctorQuestionTurns ? Math.round(closedQuestionTurns / doctorQuestionTurns * 100) : 0;
-  return {
-    doctorQuestionTurns,
-    openQuestionTurns,
-    closedQuestionTurns,
-    closedQuestionPct,
-    earlyClosedJump,
-    signpostedTransition,
-    lateHistoryReturnTurns
   };
 }
 function aggregatePortfolioTelemetry(sessions, lookupCase = null) {
@@ -31833,6 +31977,18 @@ ${archivedLines.join("\n")}`);
     const parts = [`[${dt}] ${numLabel} | attempt:${s.id} | ${topic} (${s.modality || "remote"}${isArchived ? " \xB7 archived" : ""}) | ${bandStr}${paceStr}${safetyStr}`];
     if (r.opportunity) parts.push(`  Gap: ${clip2(r.opportunity, 150)}`);
     if (r.drill) parts.push(`  Drill: ${clip2(r.drill, 130)}`);
+    if (r.structureAudit || r.structureMetrics) {
+      const sa = r.structureAudit;
+      const sm = r.structureMetrics;
+      const bits = [];
+      if (sa?.overallStructureRating) bits.push(String(sa.overallStructureRating).toUpperCase());
+      if (sm?.doctorQuestionTurns > 0) bits.push(`closed Qs ${sm.closedQuestionPct}%`);
+      if (sm?.earlyClosedJump) bits.push("early closed jump");
+      if (sm && !sm.signpostedTransition && sm.doctorQuestionTurns >= 4) bits.push("no signpost");
+      if (sm?.lateHistoryReturnTurns?.length) bits.push(`${sm.lateHistoryReturnTurns.length} late history return(s)`);
+      const topIssue = sa?.structureBreakdowns?.[0]?.issue ? ` \u2014 ${clip2(sa.structureBreakdowns[0].issue, 90)}` : "";
+      if (bits.length || topIssue) parts.push(`  Structure: ${bits.join(", ")}${topIssue}`);
+    }
     if (Array.isArray(r.missedPreReadItems) && r.missedPreReadItems.length) {
       parts.push(`  Missed pre-read: ${clip2(r.missedPreReadItems.slice(0, 2).join("; "), 110)}`);
     }
@@ -36457,6 +36613,43 @@ var DEBRIEF_V4_SCHEMA = {
     safetyId: { type: "INTEGER", nullable: true },
     iceCheck: { type: "STRING" },
     pacingNote: { type: "STRING" },
+    structureAudit: {
+      type: "OBJECT",
+      properties: {
+        overallStructureRating: { type: "STRING", enum: ["strong", "partial", "weak"] },
+        adherenceSummary: { type: "STRING" },
+        questioningStyleDiagnosis: { type: "STRING" },
+        structureBreakdowns: {
+          type: "ARRAY",
+          items: {
+            type: "OBJECT",
+            properties: {
+              stage: { type: "STRING" },
+              issue: { type: "STRING" },
+              errorType: { type: "STRING", enum: ["Prioritisation", "Reasoning", "Communication", "Knowledge"] },
+              turn: { type: "INTEGER", nullable: true },
+              whatHappens: { type: "STRING" },
+              simpleFix: { type: "STRING" },
+              bridgePhrase: { type: "STRING" }
+            },
+            required: ["stage", "issue", "errorType", "turn", "whatHappens", "simpleFix", "bridgePhrase"]
+          }
+        },
+        simpleNextCallBlueprint: {
+          type: "ARRAY",
+          items: {
+            type: "OBJECT",
+            properties: {
+              stage: { type: "STRING" },
+              aim: { type: "STRING" },
+              phrase: { type: "STRING" }
+            },
+            required: ["stage", "aim", "phrase"]
+          }
+        }
+      },
+      required: ["overallStructureRating", "adherenceSummary", "questioningStyleDiagnosis", "structureBreakdowns", "simpleNextCallBlueprint"]
+    },
     rewrites: {
       type: "ARRAY",
       items: {
@@ -36474,7 +36667,7 @@ var DEBRIEF_V4_SCHEMA = {
     example: { type: "STRING" },
     drill: { type: "STRING" }
   },
-  required: ["globalJudgement", "overallBand", "safetyCap", "bands", "domains", "pacingAudit", "preReadNotesUsed", "missedPreReadItems", "virtualExamNote", "findings", "safetyId", "iceCheck", "pacingNote", "rewrites", "strength", "opportunity", "example", "drill"]
+  required: ["globalJudgement", "overallBand", "safetyCap", "bands", "domains", "pacingAudit", "preReadNotesUsed", "missedPreReadItems", "virtualExamNote", "findings", "safetyId", "iceCheck", "pacingNote", "structureAudit", "rewrites", "strength", "opportunity", "example", "drill"]
 };
 async function generate(s, opts, { forDebrief = false, metrics } = {}) {
   const task = forDebrief ? "feedback" : "patient";
@@ -36524,13 +36717,13 @@ async function generate(s, opts, { forDebrief = false, metrics } = {}) {
   try {
     let text;
     if (prov === "vertex") {
-      const tuning = forDebrief ? { maxOutputTokens: 8192, thinkingBudget: 2048, json: true, responseSchema: DEBRIEF_V4_SCHEMA } : { maxOutputTokens: 280, thinkingBudget: 0 };
+      const tuning = forDebrief ? { maxOutputTokens: 10240, thinkingBudget: 2048, json: true, responseSchema: DEBRIEF_V4_SCHEMA } : { maxOutputTokens: 280, thinkingBudget: 0 };
       text = await vertexGenerateText(model, opts, ctrl.signal, tuning);
     } else if (prov === "openai") {
       const response = await streamResponse(keys.openai, { ...opts, model }, ctrl.signal);
       text = response.text;
     } else if (prov === "gemini") {
-      const tuning = forDebrief ? { maxOutputTokens: 8192, json: true, responseSchema: DEBRIEF_V4_SCHEMA } : {};
+      const tuning = forDebrief ? { maxOutputTokens: 10240, json: true, responseSchema: DEBRIEF_V4_SCHEMA } : {};
       text = await geminiGenerateText(keys.gemini, model, opts, ctrl.signal, tuning);
     } else {
       const response = await planResponse({ ...opts, model, signal: ctrl.signal }, forDebrief ? "feedback" : "quick");
@@ -37251,7 +37444,7 @@ async function deepseekAdmin(op, a) {
       else if (a.target === "vertex" && getApiKeys().hasVertex) {
         const model = "gemini-3.8-flash";
         result = { model };
-        result.text = await vertexGenerateText(model, prompt, signal, { json: true, maxOutputTokens: 8192, responseSchema: DEBRIEF_V4_SCHEMA, onCost: (usd) => result.usd = usd });
+        result.text = await vertexGenerateText(model, prompt, signal, { json: true, maxOutputTokens: 10240, responseSchema: DEBRIEF_V4_SCHEMA, onCost: (usd) => result.usd = usd });
       } else if (a.target === "chatgpt" && account?.sharing && db2.creditCheck && chatGPTModel()) {
         const model = chatGPTModel();
         result = { model, text: (await planResponse({ ...prompt, model, signal }, "feedback")).text };
@@ -39059,13 +39252,13 @@ async function ensureSessionDebrief(s, signal = null) {
       raw = result.text;
     } else if (prov === "vertex") {
       if (!keys.hasVertex) throw Error("Upload a GCP Service Account JSON or Vertex AI API key in Connection & audio.");
-      raw = await vertexGenerateText(model, prompt, sig2, { background: true, maxOutputTokens: 8192, thinkingBudget: 2048, json: true, responseSchema: DEBRIEF_V4_SCHEMA });
+      raw = await vertexGenerateText(model, prompt, sig2, { background: true, maxOutputTokens: 10240, thinkingBudget: 2048, json: true, responseSchema: DEBRIEF_V4_SCHEMA });
     } else if (prov === "openai") {
       if (!keys.openai) throw Error("Add an OpenAI API key in Connection & audio.");
       raw = (await streamResponse(keys.openai, { ...prompt, model }, sig2)).text;
     } else if (prov === "gemini") {
       if (!keys.gemini) throw Error("Add a Gemini API key in Connection & audio.");
-      raw = await geminiGenerateText(keys.gemini, model, prompt, sig2, { maxOutputTokens: 8192, json: true, responseSchema: DEBRIEF_V4_SCHEMA });
+      raw = await geminiGenerateText(keys.gemini, model, prompt, sig2, { maxOutputTokens: 10240, json: true, responseSchema: DEBRIEF_V4_SCHEMA });
     } else {
       if (!account?.sharing || !db2.creditCheck || !model) throw Error("Connect ChatGPT (or add a Vertex/OpenAI/Gemini key) to generate the missing v4 Debrief.");
       raw = (await planResponse({ ...prompt, model, signal: sig2 }, "feedback")).text;
@@ -39158,6 +39351,7 @@ async function runEpisodeUpgradeGen({ sessionId, length = "forensic", provider =
         caseRecord: c,
         session: s,
         report,
+        telemetry: computeTranscriptTelemetry(s),
         cribSheet,
         length: cleanLength,
         patientVoiceTag,
