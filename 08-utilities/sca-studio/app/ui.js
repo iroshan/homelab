@@ -1426,9 +1426,28 @@ function renderCharges(charges){
     limits.replaceChildren(...rows.map(a=>Object.assign(node('div',a.text),{className:'budget'+a.level})));
   }
   limits.hidden=!rows.length;
+  const w=charges.wallet;
+  if($('usageCreditRow')){
+    $('usageCreditRow').hidden=!w;
+    if(w){
+      const balNum=Number(w.balance||0);
+      $('usageCreditBalance').textContent='£'+Math.max(0,balNum).toFixed(2);
+      $('usageCreditBalance').className='credit-balance-num'+(balNum<=0?' danger':balNum<2?' warn':'');
+      if($('usageCreditMeta'))$('usageCreditMeta').textContent=`Credited £${w.credited} · Used £${w.spent}`;
+    }
+  }
+  if($('creditPill')){
+    $('creditPill').hidden=!w;
+    if(w){
+      const balNum=Number(w.balance||0);
+      $('creditPill').textContent='£'+Math.max(0,balNum).toFixed(2);
+      $('creditPill').className='credit-pill'+(balNum<0.5?' danger':balNum<2?' warn':'');
+      $('creditPill').onclick=()=>{showTab('setup');$('usageHeading')?.focus();};
+    }
+  }
   const warning=$('usageWarning'),level=Math.max(0,...rows.map(a=>a.level));
   warning.hidden=level<75;
-  warning.textContent=(level>=100?'Usage limit reached':'Approaching a usage limit')+' · View usage';
+  warning.textContent=(level>=100?(w?'Out of credit':'Usage limit reached'):(w?'Low credit':'Approaching a usage limit'))+' · View usage';
   warning.onclick=()=>{
     showTab('setup');$('usageCounter').open=true;$('usageHeading').focus();
   };
@@ -3238,6 +3257,56 @@ function renderReport(s){
       panel.append(det);
     }
   }
+  if(r.voiceAudit&&typeof r.voiceAudit==='object'){
+    const va=r.voiceAudit;
+    const vaHead=node('h3','Voice, tone & pacing audit');
+    vaHead.id='reportVoiceAudit';
+    panel.append(vaHead);
+    const box=node('div','');box.className='advice-structure-box';
+    const vRow=node('div','');vRow.className='row';
+    const rating=va.overallToneRating||'partial';
+    const rPill=node('span',rating.toUpperCase());
+    rPill.className='pill '+(rating==='strong'?'done':rating==='weak'?'safety':'warn-pill');
+    const aPill=node('span','AUDIO ANALYSED');
+    aPill.className='pill video';
+    const pills=node('div','');pills.style.display='flex';pills.style.gap='6px';pills.append(aPill,rPill);
+    vRow.append(node('strong','Direct vocal delivery assessment (warmth, pace, pauses & listening)'),pills);
+    box.append(vRow);
+    for(const [lbl,val] of [['Warmth & empathy',va.warmthAndEmpathy],['Pacing & pauses',va.pacingAndPauses],['Listening & interruptions',va.interruptionsAndListening]]){
+      if(!val)continue;
+      const p=node('p','');
+      p.append(node('strong',lbl+': '),document.createTextNode(val));
+      box.append(p);
+    }
+    if(va.vocalStrength){
+      const sBox=node('div','');sBox.className='micro-quote upg';
+      const sLbl=node('span','Vocal strength: ');sLbl.className='micro-lbl';
+      sBox.append(sLbl,document.createTextNode(va.vocalStrength));
+      box.append(sBox);
+    }
+    if(va.vocalUpgrade){
+      const uBox=node('div','');uBox.className='micro-quote said';
+      const uLbl=node('span','Next-call vocal focus: ');uLbl.className='micro-lbl';
+      uBox.append(uLbl,document.createTextNode(va.vocalUpgrade));
+      box.append(uBox);
+    }
+    panel.append(box);
+    for(const m of (va.notableAudioMoments||[])){
+      const card=node('div','');card.className='micro-card';
+      card.id='voice-moment-'+va.notableAudioMoments.indexOf(m);
+      if(m.turn&&validTurn(s,m.turn,'doctor')){
+        card.append(learningButton('View turn '+m.turn,()=>showTurn(s,m.turn,card.id)));
+      }
+      if(m.observation){const p=node('p',m.observation);p.className='micro-crit';card.append(p);}
+      if(m.tip){
+        const tBox=node('div','');tBox.className='micro-quote upg';
+        const tLbl=node('span','Try next time: ');tLbl.className='micro-lbl';
+        tBox.append(tLbl,document.createTextNode(m.tip));
+        card.append(tBox);
+      }
+      panel.append(card);
+    }
+  }
   if(r.rewrites?.length){
     const rwHead=node('h3','Say this instead (targeted rewrites)');
     rwHead.id='reportRewrites';
@@ -3330,9 +3399,72 @@ function renderReport(s){
     panel.append(card);
   }
 }
+function syncQualitySelectors(st){
+  if(!st)return;
+  const allowEcon=st.allowEconomy!==false && !!st.canUseDeepSeek;
+  const allowPlat=st.allowPlatinum!==false && !!st.canUseOpenAI;
+  const canOai=!!st.canUseOpenAI;
+  if($('advancedSettings'))$('advancedSettings').hidden=managedMember;
+  if($('qualityTierCard'))$('qualityTierCard').hidden=!managedMember;
+  if(managedMember){
+    if($('voiceTierSel')){
+      $('voiceTierSel').value=st.voiceTier||'normal';
+      const optEnh=$('voiceTierSel').querySelector('option[value="enhanced"]');
+      const optPlat=$('voiceTierSel').querySelector('option[value="platinum"]');
+      if(optEnh)optEnh.disabled=!canOai;
+      if(optPlat)optPlat.disabled=!allowPlat;
+    }
+    if($('debriefTierSel')){
+      $('debriefTierSel').value=st.debriefTier||'normal';
+      const optEcon=$('debriefTierSel').querySelector('option[value="economy"]');
+      const optPlat=$('debriefTierSel').querySelector('option[value="platinum"]');
+      if(optEcon)optEcon.disabled=!allowEcon;
+      if(optPlat)optPlat.disabled=!allowPlat;
+    }
+    if($('coachTierSel')){
+      $('coachTierSel').value=st.coachTier||'normal';
+      const optEcon=$('coachTierSel').querySelector('option[value="economy"]');
+      const optPlat=$('coachTierSel').querySelector('option[value="platinum"]');
+      if(optEcon)optEcon.disabled=!allowEcon;
+      if(optPlat)optPlat.disabled=!allowPlat;
+    }
+  }
+  const ccSel=$('crossCoachModel');
+  if(ccSel){
+    const opts=managedMember
+      ? [
+          {v:'economy',label:allowEcon?'Economy · DeepSeek (~0.02p)':'Economy · DeepSeek (Unavailable)',disabled:!allowEcon},
+          {v:'normal',label:'Normal (~0.1p/turn)',disabled:false},
+          {v:'enhanced',label:'Enhanced · Deep (~0.5p/turn)',disabled:false},
+          {v:'platinum',label:allowPlat?'Platinum · OpenAI (~0.7p/turn)':'Platinum (Unavailable)',disabled:!allowPlat},
+        ]
+      : [
+          {v:'auto',label:'Auto (default)',disabled:false},
+          {v:'deepseek-flash',label:'DeepSeek Flash (Cheapest)',disabled:!st.hasDeepSeekKey},
+          {v:'deepseek-v4-pro',label:'DeepSeek V4 Pro (Cheap & Deep)',disabled:!st.hasDeepSeekKey},
+          {v:'vertex-flash',label:'Gemini 3.8 Flash (Fast)',disabled:!st.hasVertex},
+          {v:'vertex-pro',label:'Gemini 3.1 Pro (Deep)',disabled:!st.hasVertex},
+          {v:'openai-mini',label:'OpenAI GPT-5.4 Mini',disabled:!st.hasOpenAIKey},
+          {v:'openai',label:'OpenAI GPT-5.4',disabled:!st.hasOpenAIKey},
+          {v:'chatgpt',label:'ChatGPT Plan (£0)',disabled:!st.connected},
+        ];
+    const sig=opts.map(o=>o.v+':'+o.disabled).join('|');
+    if(ccSel.dataset.sig!==sig){
+      ccSel.dataset.sig=sig;
+      ccSel.replaceChildren(...opts.map(o=>{
+        const el=document.createElement('option');
+        el.value=o.v;el.textContent=o.label;el.disabled=o.disabled;
+        return el;
+      }));
+    }
+    ccSel.value=managedMember?(st.coachTier||'normal'):(st.coachModel||'auto');
+  }
+}
+
 function render(next){
   renderCharges(next.charges);
   state=next;resetReview(state.current?.id);const s=state.current, live=s?.stage==='live',ended=s?.stage==='ended';
+  syncQualitySelectors(state);
   if(state.notice)warn(state.notice);
   $('pool').textContent=state.allCatalog.filter(c=>!c.plan?.mock).length;
   if($('poollabel'))$('poollabel').textContent='practice stations · mocks separate';
@@ -4297,7 +4429,7 @@ if($('tutorMicBtn'))action('tutorMicBtn',async()=>{
     async(data)=>{
       if(tutorBusy||!tutorMic)return;
       const stt=$('tutorStt')?.value||'google';
-      const sttLabel=stt==='google'?'Google Cloud STT':stt==='deepgram'?'Deepgram STT':stt==='local'?'local Whisper':(state?.activeSpeechBackend==='google-tts'?'Google Cloud STT':state?.activeSpeechBackend==='deepgram'?'Deepgram STT':'local Whisper');
+      const sttLabel=stt==='groq'?'Groq Whisper Turbo':stt==='google'?'Google Cloud STT':stt==='deepgram'?'Deepgram STT':stt==='local'?'local Whisper':(state?.activeSpeechBackend==='groq'?'Groq Whisper Turbo':state?.activeSpeechBackend==='google-tts'?'Google Cloud STT':state?.activeSpeechBackend==='deepgram'?'Deepgram STT':'local Whisper');
       if($('tutorStatus'))$('tutorStatus').textContent=`Transcribing your speech (${sttLabel})…`;
       try{
         const heard=await call('listen',{data,backend:stt,source:'tutor'});
@@ -4342,7 +4474,7 @@ if($('crossCoachMicBtn'))action('crossCoachMicBtn',async()=>{
     async(data)=>{
       if(crossCoachBusy||!crossCoachMic)return;
       const stt=$('tutorStt')?.value||'google';
-      const sttLabel=stt==='google'?'Google Cloud STT':stt==='deepgram'?'Deepgram STT':stt==='local'?'local Whisper':(state?.activeSpeechBackend==='google-tts'?'Google Cloud STT':state?.activeSpeechBackend==='deepgram'?'Deepgram STT':'local Whisper');
+      const sttLabel=stt==='groq'?'Groq Whisper Turbo':stt==='google'?'Google Cloud STT':stt==='deepgram'?'Deepgram STT':stt==='local'?'local Whisper':(state?.activeSpeechBackend==='groq'?'Groq Whisper Turbo':state?.activeSpeechBackend==='google-tts'?'Google Cloud STT':state?.activeSpeechBackend==='deepgram'?'Deepgram STT':'local Whisper');
       if($('crossCoachStatus'))$('crossCoachStatus').textContent=`Transcribing your speech (${sttLabel})…`;
       try{
         const heard=await call('listen',{data,backend:stt,source:'tutor'});
@@ -4557,6 +4689,15 @@ $('recogniser').onchange=async()=>{render(await call('settings',{recogniser:$('r
 $('minutes').onchange=()=>{syncBriefOptSummary();applyGuidance(state.current);clock();};
 $('captions').onchange=async()=>{if($('caption').textContent.startsWith('Draft'))caption();render(await call('settings',{liveCaptions:$('captions').checked}));};
 $('protectPlayback').onchange=async()=>{const on=$('protectPlayback').checked;render(await call('settings',{protectPlayback:on}));window.studioRealtime?.setProtectPlayback?.(on);};
+if($('voiceTierSel'))$('voiceTierSel').onchange=async()=>{try{render(await call('settings',{voiceTier:$('voiceTierSel').value}));}catch(e){warn(e.message);}};
+if($('debriefTierSel'))$('debriefTierSel').onchange=async()=>{try{render(await call('settings',{debriefTier:$('debriefTierSel').value}));}catch(e){warn(e.message);}};
+if($('coachTierSel'))$('coachTierSel').onchange=async()=>{try{render(await call('settings',{coachTier:$('coachTierSel').value}));}catch(e){warn(e.message);}};
+if($('crossCoachModel'))$('crossCoachModel').onchange=async()=>{
+  try{
+    const patch=managedMember?{coachTier:$('crossCoachModel').value}:{coachModel:$('crossCoachModel').value};
+    render(await call('settings',patch));
+  }catch(e){warn(e.message);}
+};
 action('sample',async()=>{if(state.current?.stage==='live')throw Error('Use the sound check between stations.');stopTest();stopPreview();const v=++sampleVersion;
   $('testresult').textContent='Preparing a local voice sample…';
   const wav=await call('speak',{text:'Hello doctor. I wanted to talk to you about something that’s been worrying me.',voice:$('sampleVoice').value,preview:true});

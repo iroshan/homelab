@@ -60,8 +60,8 @@
       const st = masteryOf(c.id);
       if (st === 'due' && (e?.misses || 0) > 0) return 0;
       if (st === 'due') return 1;
-      if (st === 'shaky') return 2;
-      if (st === 'unseen') return 3;
+      if (st === 'unseen') return 2;
+      if (st === 'shaky') return 3;
       return 4;
     };
     const idxMap = new Map(cards.map((c, i) => [c.id, i]));
@@ -74,6 +74,16 @@
       return (idxMap.get(a.id) ?? 0) - (idxMap.get(b.id) ?? 0);
     });
     return list;
+  }
+
+  function drillableCards(){
+    const list = filteredCards();
+    const filt = $('expFilter')?.value || 'all';
+    if (filt !== 'all' || expSearchQuery.trim()) return list;
+    return list.filter(c => {
+      const st = masteryOf(c.id);
+      return st === 'due' || st === 'unseen';
+    });
   }
 
   function preferredVoice(){
@@ -129,6 +139,14 @@
     if (expMic) {
       try { expMic.close(); } catch {}
       expMic = null;
+    }
+    if (directRec) {
+      const r = directRec;
+      directRec = null;
+      try { if (r.recorder && r.recorder.state !== 'inactive') r.recorder.stop(); } catch {}
+      try { r.stream?.getTracks?.().forEach(t => t.stop()); } catch {}
+      try { if (r.raf) cancelAnimationFrame(r.raf); } catch {}
+      try { r.ctx?.close?.(); } catch {}
     }
     stopTimer();
     if ($('expMicMeter')) $('expMicMeter').style.width = '0%';
@@ -233,7 +251,7 @@
     renderStats({ explainBankCount: stats.total, explainDueCount: stats.due, explainSolidCount: stats.solid });
     if (mode === 'phrasebook') renderPhrasebook();
     else if ((mode === 'spoken' || mode === 'sprint') && !activeCard && cards.length) {
-      loadCard(filteredCards()[0] || cards[0], { autoSpeak: false });
+      loadCard(drillableCards()[0] || filteredCards()[0] || cards[0], { autoSpeak: false });
     }
   }
 
@@ -326,20 +344,64 @@
 
     if (autoSpeak && $('expSpeakCue')?.checked) {
       speakText(activeCue, () => {
-        if ($('expHandsFree')?.checked && tab === 'drills' && subTab === 'explanations' && !expMic && !busy) {
+        if ($('expHandsFree')?.checked && tab === 'drills' && subTab === 'explanations' && !expMic && !directRec && !busy) {
           startSpeaking();
         }
       });
     }
   }
 
+  let directRec = null;
+
+  function useDirectVoiceMode(){
+    return Boolean($('expDirectVoice')?.checked && typeof MediaRecorder === 'function' && (state?.hasVertex || state?.hasGeminiKey));
+  }
+
   async function startSpeaking(){
     if (busy || !activeCard) return;
+    stopAudio();
+    if (useDirectVoiceMode()) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+        const mimeType = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(m => MediaRecorder.isTypeSupported?.(m)) || '';
+        const recorder = new MediaRecorder(stream, mimeType ? { mimeType, audioBitsPerSecond: 32000 } : { audioBitsPerSecond: 32000 });
+        const chunks = [];
+        recorder.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const src = ctx.createMediaStreamSource(stream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        src.connect(analyser);
+        const dataArr = new Uint8Array(analyser.frequencyBinCount);
+        const stateObj = { recorder, stream, chunks, ctx, raf: 0, mimeType: recorder.mimeType || mimeType || 'audio/webm' };
+        const tickMeter = () => {
+          if (directRec !== stateObj) return;
+          analyser.getByteTimeDomainData(dataArr);
+          let sum = 0;
+          for (let i = 0; i < dataArr.length; i++) { const v = (dataArr[i] - 128) / 128; sum += v * v; }
+          const rms = Math.sqrt(sum / dataArr.length);
+          const meter = $('expMicMeter');
+          if (meter) meter.style.width = Math.min(100, Math.round(rms * 650)) + '%';
+          stateObj.raf = requestAnimationFrame(tickMeter);
+        };
+        directRec = stateObj;
+        recorder.start(250);
+        tickMeter();
+        startTimer();
+        $('expMicBtn').textContent = 'Finish & Grade';
+        $('expMicBtn').classList.remove('primary');
+        $('expMicBtn').classList.add('ctrl-warn');
+        $('expVoiceStatus').textContent = 'Recording directly for Gemini tone + content grading — tap “Finish & Grade” when done.';
+        return;
+      } catch (e) {
+        warn(e.message || 'Could not open microphone.');
+        return;
+      }
+    }
     if (typeof LaptopMic !== 'function') {
       warn('Microphone capture is not available in this browser.');
       return;
     }
-    stopAudio();
     micSegments = [];
     const existing = ($('expInput')?.value || '').trim();
     if (existing) micSegments.push(existing);
@@ -398,6 +460,34 @@
   }
 
   async function finishSpeakingAndGrade(){
+    if (directRec) {
+      const rec = directRec;
+      const capturedDuration = elapsedSec;
+      directRec = null;
+      try { if (rec.raf) cancelAnimationFrame(rec.raf); } catch {}
+      try { rec.ctx?.close?.(); } catch {}
+      const blob = await new Promise(resolve => {
+        const done = () => resolve(new Blob(rec.chunks, { type: rec.mimeType || 'audio/webm' }));
+        if (rec.recorder.state === 'inactive') return done();
+        rec.recorder.onstop = done;
+        try { rec.recorder.stop(); } catch { done(); }
+      });
+      try { rec.stream?.getTracks?.().forEach(t => t.stop()); } catch {}
+      stopMicOnly();
+      elapsedSec = capturedDuration;
+      if (!blob || blob.size < 500) {
+        $('expVoiceStatus').textContent = 'No speech captured — try speaking again or type below.';
+        return;
+      }
+      const audioBase64 = await new Promise((resolve, reject) => {
+        const fr = new FileReader();
+        fr.onload = () => resolve(String(fr.result || '').split(',')[1] || '');
+        fr.onerror = () => reject(Error('Could not read recorded audio.'));
+        fr.readAsDataURL(blob);
+      });
+      await gradeDirectAudio(audioBase64, rec.mimeType || 'audio/webm', capturedDuration);
+      return;
+    }
     const flushed = expMic?.flushNow?.();
     const capturedDuration = elapsedSec;
     stopMicOnly();
@@ -410,6 +500,41 @@
     const text = ($('expInput')?.value || '').trim();
     if (text) await gradeCurrent(text);
     else $('expVoiceStatus').textContent = 'No speech captured — try speaking again or type below.';
+  }
+
+  async function gradeDirectAudio(audioBase64, audioMimeType, capturedDuration){
+    if (!activeCard || !audioBase64 || busy) return;
+    stopVoice();
+    busy = true;
+    const btn = $('expGradeBtn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Grading voice…'; }
+    $('expVoiceStatus').textContent = 'Gemini is listening to your explanation (tone + content)…';
+    try {
+      const durationSec = capturedDuration > 0 ? capturedDuration : null;
+      const res = await call('explainGrade', {
+        card: activeCard,
+        patientCue: activeCue,
+        audioBase64,
+        audioMimeType,
+        round: activeRound,
+        durationSec,
+      });
+      const g = res?.result;
+      if (!g) throw Error('No feedback returned.');
+      if (g.transcript && $('expInput')) $('expInput').value = g.transcript;
+      lastGrade = { ...g, durationSec };
+      renderGradeResult(g, durationSec);
+      if ($('expSpeakFeedback')?.checked && g.spokenSummary) {
+        speakText(g.spokenSummary);
+      }
+    } catch (e) {
+      warn(e.message || 'Could not grade spoken explanation.');
+      revealModelOnly();
+    } finally {
+      busy = false;
+      if (btn) { btn.disabled = false; btn.textContent = 'Grade explanation'; }
+      $('expVoiceStatus').textContent = 'Review feedback below, try Round 2 pushback, or rate to move on.';
+    }
   }
 
   async function gradeCurrent(rawText){
@@ -464,6 +589,18 @@
     $('expPaceNote').textContent = paceBits.join(' · ');
 
     $('expCoachNote').textContent = g.coachNote || '';
+    const dBox = $('expDeliveryNote');
+    if (dBox) {
+      dBox.replaceChildren();
+      if (g.deliveryNote) {
+        dBox.hidden = false;
+        const lbl = node('span', 'Voice & delivery: ');
+        lbl.className = 'micro-lbl';
+        dBox.append(lbl, document.createTextNode(g.deliveryNote));
+      } else {
+        dBox.hidden = true;
+      }
+    }
 
     const ul = $('expChecklist');
     ul.replaceChildren();
@@ -552,9 +689,15 @@
       return;
     }
 
-    const list = filteredCards().filter(c => c.id !== cardId);
-    const next = list[0] || filteredCards()[0] || cards[0];
-    if (next) loadCard(next, { autoSpeak: true });
+    const pool = drillableCards();
+    const next = pool.find(c => c.id !== cardId) || pool[0];
+    if (next) {
+      loadCard(next, { autoSpeak: true });
+    } else {
+      const msg = 'All matching topics are scheduled for tomorrow or later. Switch specialty or select Shaky/Solid in Mastery to review early.';
+      if ($('expVoiceStatus')) $('expVoiceStatus').textContent = msg;
+      warn(msg);
+    }
   }
 
   function renderSprintSummary(){
@@ -564,21 +707,28 @@
     box.hidden = false;
     box.replaceChildren();
     const solidN = sprintResults.filter(r => r.outcome === 'solid').length;
-    const misses = sprintResults.filter(r => r.outcome !== 'solid').map(r => r.card).filter(Boolean);
+    const shakyN = sprintResults.filter(r => r.outcome === 'shaky').length;
+    const missedCards = sprintResults.filter(r => r.outcome === 'missed').map(r => r.card).filter(Boolean);
     box.append(node('strong', `5-Topic Sprint complete · ${solidN}/${sprintResults.length} solid`));
-    const p = node('p', misses.length
-      ? `${misses.length} topic${misses.length === 1 ? '' : 's'} queued for follow-up.`
-      : 'Every topic rated solid — spaced repetition updated.');
+    let summaryText = 'Every topic rated solid — spaced repetition updated.';
+    if (missedCards.length && shakyN) {
+      summaryText = `${shakyN} shaky (back tomorrow) · ${missedCards.length} missed (re-queued now).`;
+    } else if (missedCards.length) {
+      summaryText = `${missedCards.length} missed topic${missedCards.length === 1 ? '' : 's'} re-queued for immediate retry.`;
+    } else if (shakyN) {
+      summaryText = `${shakyN} shaky topic${shakyN === 1 ? '' : 's'} scheduled for tomorrow — spaced repetition updated.`;
+    }
+    const p = node('p', summaryText);
     p.className = 'meta';
     box.append(p);
     const acts = node('div', '');
     acts.className = 'actions';
-    if (misses.length) {
-      const retryBtn = node('button', `Re-drill ${misses.length} missed/shaky`);
+    if (missedCards.length) {
+      const retryBtn = node('button', `Re-drill ${missedCards.length} missed`);
       retryBtn.type = 'button';
       retryBtn.className = 'primary';
       retryBtn.onclick = () => {
-        sprintQueue = misses;
+        sprintQueue = missedCards;
         sprintIndex = 0;
         sprintResults = [];
         loadCard(sprintQueue[0], { autoSpeak: true });
@@ -587,16 +737,20 @@
     }
     const newBtn = node('button', 'Start new 5-topic sprint');
     newBtn.type = 'button';
-    newBtn.className = misses.length ? 'quiet' : 'primary';
+    newBtn.className = missedCards.length ? 'quiet' : 'primary';
     newBtn.onclick = startSprint;
     acts.append(newBtn);
     box.append(acts);
   }
 
   function startSprint(){
-    const q = filteredCards().slice(0, 5);
+    const q = drillableCards().slice(0, 5);
     if (!q.length) {
-      warn('No matching explanation topics found for the current filters.');
+      if (filteredCards().length) {
+        warn('All matching topics are scheduled for tomorrow or later. Switch specialty or select Shaky/Solid in Mastery to review early.');
+      } else {
+        warn('No matching explanation topics found for the current filters.');
+      }
       return;
     }
     sprintQueue = q;
@@ -705,7 +859,7 @@
     if (mode === 'sprint') startSprint();
     else if (mode === 'phrasebook') renderPhrasebook();
     else if (mode === 'spoken' && !activeCard && cards.length) {
-      loadCard(filteredCards()[0] || cards[0], { autoSpeak: false });
+      loadCard(drillableCards()[0] || filteredCards()[0] || cards[0], { autoSpeak: false });
     }
   }
 
@@ -749,15 +903,19 @@
   if ($('expCategory')) $('expCategory').onchange = () => {
     if (mode === 'phrasebook') renderPhrasebook();
     else if (mode === 'spoken') {
-      const next = filteredCards()[0];
+      const next = drillableCards()[0];
       if (next) loadCard(next, { autoSpeak: false });
+      else if (filteredCards().length) warn('All topics in this specialty are scheduled for tomorrow or later. Select Shaky or Solid in Mastery to review early.');
+      else warn('No matching explanation topics.');
     }
   };
   if ($('expFilter')) $('expFilter').onchange = () => {
     if (mode === 'phrasebook') renderPhrasebook();
     else if (mode === 'spoken') {
-      const next = filteredCards()[0];
+      const next = drillableCards()[0];
       if (next) loadCard(next, { autoSpeak: false });
+      else if (filteredCards().length) warn('All matching topics are scheduled for tomorrow or later. Select Shaky or Solid in Mastery to review early.');
+      else warn('No matching explanation topics.');
     }
   };
   function openExpSearch(){
@@ -829,8 +987,12 @@
   }
   if ($('expNextBtn')) $('expNextBtn').onclick = () => {
     if (mode === 'sprint') { startSprint(); return; }
-    const list = filteredCards();
-    if (!list.length) { warn('No matching explanation topics.'); return; }
+    const list = drillableCards();
+    if (!list.length) {
+      if (filteredCards().length) warn('All matching topics are scheduled for tomorrow or later. Select Shaky or Solid in Mastery to review early.');
+      else warn('No matching explanation topics.');
+      return;
+    }
     const idx = activeCard ? list.findIndex(c => c.id === activeCard.id) : -1;
     const next = list[(idx + 1) % list.length];
     loadCard(next, { autoSpeak: true });
@@ -867,7 +1029,7 @@
 
   if ($('expMicBtn')) {
     $('expMicBtn').onclick = () => {
-      if (expMic) finishSpeakingAndGrade();
+      if (expMic || directRec) finishSpeakingAndGrade();
       else startSpeaking();
     };
   }

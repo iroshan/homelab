@@ -133,7 +133,8 @@
         </select>
         <label for="speechBackend">Speech engine (for ChatGPT stations &amp; AI Voice Tutor)</label>
         <select id="speechBackend">
-          <option value="auto">Auto · Google Cloud STT + HD TTS (if GCP SA/key set) → Deepgram → Local</option>
+          <option value="auto">Auto · Groq STT (if set) / Google Cloud STT + HD TTS → Deepgram → Local</option>
+          <option value="groq">Groq Whisper Turbo STT (~0.05p/min · Fastest) + Google HD TTS</option>
           <option value="google-tts">Google Cloud Speech-to-Text + Gemini 2.5 Flash TTS UK (GCP Free Credits)</option>
           <option value="deepgram">Deepgram Nova-3 STT + Aura-2 UK TTS (~7× faster, uses credits)</option>
           <option value="local">Local Whisper + Kokoro on server (offline)</option>
@@ -163,6 +164,7 @@
           <option value="off">Off · standard browser microphone only</option>
         </select>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="autoGreet" checked> Patient opens the consultation first (“Hello, doctor.”) on start</label>
+        <label class="check" style="margin-top:8px"><input type="checkbox" id="audioDebrief" checked> Analyse consultation voice recording for tone, warmth &amp; pacing (Gemini debrief · ~2p extra)</label>
       </details>
 
       <details class="settings-group">
@@ -195,6 +197,8 @@
           <div class="row"><input id="geminiKeyInput" name="geminiApiKeySecret" type="password" readonly autocomplete="new-password" data-1p-ignore="true" data-lpignore="true" placeholder="AIza… (leave blank to keep current)"></div>
           <label for="deepgramKeyInput">Deepgram API key <span id="deepgramKeyBadge" style="font-weight:400;opacity:.75"></span></label>
           <div class="row"><input id="deepgramKeyInput" name="deepgramApiKeySecret" type="password" readonly autocomplete="new-password" data-1p-ignore="true" data-lpignore="true" placeholder="Paste Deepgram key for fast Nova-3 STT + Aura-2 UK TTS…"></div>
+          <label for="groqKeyInput">Groq API key (cheapest fast cloud STT · Whisper Large v3 Turbo ~0.05p/min) <span id="groqKeyBadge" style="font-weight:400;opacity:.75"></span></label>
+          <div class="row"><input id="groqKeyInput" name="groqApiKeySecret" type="password" readonly autocomplete="new-password" data-1p-ignore="true" data-lpignore="true" placeholder="gsk_… (leave blank to keep current)"></div>
           <label for="googleTtsKeyInput">Google Cloud Speech &amp; TTS API key (optional — Service Account JSON above already covers both) <span id="googleTtsKeyBadge" style="font-weight:400;opacity:.75"></span></label>
           <div class="row"><input id="googleTtsKeyInput" name="googleTtsApiKeySecret" type="password" readonly autocomplete="new-password" data-1p-ignore="true" data-lpignore="true" placeholder="AIza… (only needed if not using a GCP Service Account JSON)"></div>
           <div class="actions">
@@ -204,6 +208,7 @@
             <button type="button" id="clearOpenAIKey" class="quiet">Clear OpenAI key</button>
             <button type="button" id="clearGeminiKey" class="quiet">Clear Gemini key</button>
             <button type="button" id="clearDeepgramKey" class="quiet">Clear Deepgram key</button>
+            <button type="button" id="clearGroqKey" class="quiet">Clear Groq key</button>
             <button type="button" id="clearGoogleTtsKey" class="quiet">Clear Google TTS key</button>
           </div>
           <p id="keysMsg" class="meta" aria-live="polite"></p>
@@ -218,7 +223,7 @@
       else setup.prepend(card);
     }
 
-    for (const id of ['vertexApiKeyInput','openaiKeyInput','geminiKeyInput','deepgramKeyInput','googleTtsKeyInput']) {
+    for (const id of ['vertexApiKeyInput','openaiKeyInput','geminiKeyInput','deepgramKeyInput','groqKeyInput','googleTtsKeyInput']) {
       const el = $(id);
       if (!el) continue;
       el.onfocus = () => { el.readOnly = false; };
@@ -232,6 +237,7 @@
         personal.append(card.querySelector('label[for="'+field+'"]'),$(field));
       }
       personal.append($('autoGreet').closest('label'));
+      if ($('audioDebrief')) personal.append($('audioDebrief').closest('label'));
       for(const name of ['epProvider','ingestProvider']){
         if($(name)){
           $(name).value='vertex';
@@ -257,6 +263,7 @@
     $('turnPatience').onchange = () => applySetting({ turnPatience: $('turnPatience').value });
     $('noiseReduction').onchange = () => applySetting({ noiseReduction: $('noiseReduction').value });
     $('autoGreet').onchange = () => applySetting({ autoGreet: $('autoGreet').checked });
+    if ($('audioDebrief')) $('audioDebrief').onchange = () => applySetting({ audioDebrief: $('audioDebrief').checked });
     $('debriefProvider').onchange = () => applySetting({ debriefProvider: $('debriefProvider').value, debriefModel: '' });
     $('debriefModel').onchange = () => applySetting({ debriefModel: $('debriefModel').value });
 
@@ -283,20 +290,23 @@
         const oa = $('openaiKeyInput').value.trim();
         const gm = $('geminiKeyInput').value.trim();
         const dg = $('deepgramKeyInput').value.trim();
+        const gq = $('groqKeyInput')?.value.trim() || '';
         const gt = $('googleTtsKeyInput')?.value.trim() || '';
         if (sa) payload.vertexServiceAccountJson = sa;
         if (vk) payload.vertexApiKey = vk;
         if (oa) payload.openaiApiKey = oa;
         if (gm) payload.geminiApiKey = gm;
         if (dg) payload.deepgramApiKey = dg;
+        if (gq) payload.groqApiKey = gq;
         if (gt) payload.googleTtsApiKey = gt;
-        if (!sa && !vk && !oa && !gm && !dg && !gt) { $('keysMsg').textContent = 'Paste a GCP Service Account JSON or API key first.'; return; }
+        if (!sa && !vk && !oa && !gm && !dg && !gq && !gt) { $('keysMsg').textContent = 'Paste a GCP Service Account JSON or API key first.'; return; }
         const next = await call('saveKeys', payload);
         if ($('vertexSaInput')) $('vertexSaInput').value = '';
         if ($('vertexApiKeyInput')) $('vertexApiKeyInput').value = '';
         $('openaiKeyInput').value = '';
         $('geminiKeyInput').value = '';
         $('deepgramKeyInput').value = '';
+        if ($('groqKeyInput')) $('groqKeyInput').value = '';
         if ($('googleTtsKeyInput')) $('googleTtsKeyInput').value = '';
         $('keysMsg').textContent = sa
           ? 'GCP Service Account verified (OAuth token OK) and saved encrypted on server.'
@@ -338,6 +348,13 @@
       try {
         const next = await call('saveKeys', { deepgramApiKey: '' });
         $('keysMsg').textContent = 'Cleared saved Deepgram API key.';
+        if (typeof render === 'function') render(next);
+      } catch (e) { $('keysMsg').textContent = e.message; }
+    };
+    if ($('clearGroqKey')) $('clearGroqKey').onclick = async () => {
+      try {
+        const next = await call('saveKeys', { groqApiKey: '' });
+        $('keysMsg').textContent = 'Cleared saved Groq API key.';
         if (typeof render === 'function') render(next);
       } catch (e) { $('keysMsg').textContent = e.message; }
     };
@@ -391,6 +408,7 @@
     if ($('turnPatience')) $('turnPatience').value = st.turnPatience || 'balanced';
     if ($('noiseReduction')) $('noiseReduction').value = st.noiseReduction || 'near_field';
     if ($('autoGreet')) $('autoGreet').checked = st.autoGreet !== false;
+    if ($('audioDebrief')) $('audioDebrief').checked = st.audioDebrief !== false;
     $('debriefProvider').value = st.debriefProvider || 'auto';
     const dp = st.debriefProvider && st.debriefProvider !== 'auto' ? st.debriefProvider : st.activeDebriefProvider || 'chatgpt';
     const debriefPool = dp === 'vertex' ? (st.vertexTextModels || [])
@@ -404,12 +422,14 @@
     $('openaiKeyBadge').textContent = st.hasOpenAIKey ? `· ${st.openaiKeyHint} (${st.openaiKeySource})` : '· not set';
     $('geminiKeyBadge').textContent = st.hasGeminiKey ? `· ${st.geminiKeyHint} (${st.geminiKeySource})` : '· not set';
     $('deepgramKeyBadge').textContent = st.hasDeepgramKey ? `· ${st.deepgramKeyHint} (${st.deepgramKeySource})` : '· not set';
+    if ($('groqKeyBadge')) $('groqKeyBadge').textContent = st.hasGroqKey ? `· ${st.groqKeyHint} (${st.groqKeySource})` : '· not set';
     if ($('googleTtsKeyBadge')) $('googleTtsKeyBadge').textContent = st.hasGoogleTtsKey ? `· ${st.googleTtsKeyHint} (${st.googleTtsKeySource})` : (st.hasVertexSA ? '· covered by GCP Service Account' : '· not set');
     if ($('clearVertexSA')) $('clearVertexSA').hidden = st.vertexSASource !== 'saved';
     if ($('clearVertexApiKey')) $('clearVertexApiKey').hidden = st.vertexApiKeySource !== 'saved';
     $('clearOpenAIKey').hidden = st.openaiKeySource !== 'saved';
     $('clearGeminiKey').hidden = st.geminiKeySource !== 'saved';
     $('clearDeepgramKey').hidden = st.deepgramKeySource !== 'saved';
+    if ($('clearGroqKey')) $('clearGroqKey').hidden = st.groqKeySource !== 'saved';
     if ($('clearGoogleTtsKey')) $('clearGoogleTtsKey').hidden = st.googleTtsKeySource !== 'saved';
   }
 

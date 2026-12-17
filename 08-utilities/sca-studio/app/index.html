@@ -67,6 +67,7 @@
         <span>SCA Studio</span>
       </button>
       <div class="mobile-topbar-actions">
+        <button type="button" id="creditPill" class="credit-pill" hidden title="Credit balance — open Settings"></button>
         <button type="button" id="mobileCmdBtn" class="rail-icon-btn" title="Quick jump to any station" aria-label="Quick search stations">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
         </button>
@@ -557,6 +558,7 @@
                   </select>
                   <button type="button" id="previewTutorVoice" class="quiet" hidden>Preview voice</button>
                   <select id="tutorStt" aria-label="Drill speech transcription">
+                    <option value="groq">STT: Groq Whisper Turbo (~0.05p/min · Fastest)</option>
                     <option value="google">STT: Google Cloud (en-GB · 60m free/mo)</option>
                     <option value="auto">STT: Auto (match Speech engine)</option>
                     <option value="deepgram">STT: Deepgram Nova-3 (en-GB)</option>
@@ -832,6 +834,7 @@
           </div>
 
           <div class="exp-voice-opts" id="expVoiceOpts">
+            <label class="check"><input type="checkbox" id="expDirectVoice" checked> Direct voice (tone + content · ~0.2p)</label>
             <label class="check"><input type="checkbox" id="expSpeakCue" checked> Speak patient cue</label>
             <label class="check"><input type="checkbox" id="expSpeakFeedback" checked> Speak coach feedback</label>
             <label class="check"><input type="checkbox" id="expHandsFree"> Hands-free auto-listen</label>
@@ -901,6 +904,7 @@
               <span id="expPaceNote" class="meta"></span>
             </div>
             <p id="expCoachNote" class="exp-coach-note"></p>
+            <div id="expDeliveryNote" class="micro-quote cue" hidden></div>
             <ul id="expChecklist" class="micro-checklist"></ul>
             <div id="expJargonBox" class="exp-jargon-box" hidden></div>
 
@@ -1417,6 +1421,7 @@
             <button type="button" id="ccModeCoach" data-ccmode="coach">Pattern Q&amp;A</button>
           </div>
           <div class="tutor-voice-opts">
+            <label class="coach-model-pick"><span>Coach AI</span><select id="crossCoachModel" aria-label="Practice coach model"></select></label>
             <label class="check" style="margin:0"><input type="checkbox" id="crossCoachSpeak"> Speak replies (uses Tutor voice)</label>
           </div>
         </div>
@@ -1494,7 +1499,14 @@
       </header>
       <button type="button" id="mobileTheme">Switch theme</button>
       <section class="card" id="usagePanel" hidden>
-        <h2 tabindex="-1" id="usageHeading">Usage</h2>
+        <h2 tabindex="-1" id="usageHeading">Usage &amp; credit</h2>
+        <div id="usageCreditRow" class="usage-credit-row" hidden>
+          <div>
+            <strong>Credit balance</strong>
+            <span id="usageCreditMeta" class="meta" style="display:block;margin-top:2px"></span>
+          </div>
+          <strong id="usageCreditBalance" class="credit-balance-num">£0.00</strong>
+        </div>
         <div id="usageLimits" aria-live="polite" hidden></div>
         <details id="usageCounter" hidden>
           <summary>Estimated usage charge <span>This month <strong id="usageMonth"></strong></span></summary>
@@ -1537,6 +1549,30 @@
         <select id="recogniser">
           <option value="base.en">Faster English</option>
           <option value="small">Original recogniser</option>
+        </select>
+      </div>
+      <div class="card" id="qualityTierCard" hidden>
+        <h3 style="margin:0">AI quality &amp; credit speed</h3>
+        <p class="meta" style="margin:4px 0 12px">Choose Economy (DeepSeek) for lowest credit burn, Normal for everyday value, Enhanced for deeper clinical reasoning, or Platinum for highest OpenAI quality. All modes draw from your £ credit balance.</p>
+        <label for="voiceTierSel">Live patient voice</label>
+        <select id="voiceTierSel">
+          <option value="normal">Normal · Everyday voice (~£0.13/station)</option>
+          <option value="enhanced">Enhanced · Upgraded OpenAI Mini voice (~£0.35/station)</option>
+          <option value="platinum">Platinum · Highest OpenAI voice (~£0.90/station · min £1.00)</option>
+        </select>
+        <label for="debriefTierSel">Examiner debrief &amp; audio scripts</label>
+        <select id="debriefTierSel">
+          <option value="economy">Economy · DeepSeek (~£0.01 · Cheapest)</option>
+          <option value="normal">Normal · Fast feedback (~£0.03)</option>
+          <option value="enhanced">Enhanced · Deep Gemini Pro feedback (~£0.10)</option>
+          <option value="platinum">Platinum · OpenAI flagship feedback (~£0.15)</option>
+        </select>
+        <label for="coachTierSel">Practice coach &amp; AI tutor</label>
+        <select id="coachTierSel">
+          <option value="economy">Economy · DeepSeek (~0.02p/turn · Cheapest)</option>
+          <option value="normal">Normal · Fast (~0.1p/turn)</option>
+          <option value="enhanced">Enhanced · Deep Gemini Pro (~0.5p/turn)</option>
+          <option value="platinum">Platinum · OpenAI flagship (~0.7p/turn)</option>
         </select>
       </div>
       <div id="installStudio" class="card install-studio" hidden></div>

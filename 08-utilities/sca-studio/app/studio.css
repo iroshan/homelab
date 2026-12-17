@@ -3819,3 +3819,46 @@ input::placeholder,textarea::placeholder {color:var(--text-muted);opacity:1}
 @media (max-width:720px){
   .advice-blueprint-row{grid-template-columns:1fr;gap:4px}
 }
+
+/* Credit balance pill, usage credit row & Practice Coach model selector */
+.credit-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--outline-variant);
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  font: 700 12px/1.2 inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.credit-pill.warn { background: #fef3c7; color: #92400e; border-color: #f59e0b; }
+.credit-pill.danger { background: #fee2e2; color: #991b1b; border-color: #ef4444; }
+.usage-credit-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  background: var(--surface-container-low, rgba(0, 0, 0, .03));
+  border: 1px solid var(--outline-variant);
+}
+.credit-balance-num { font-size: 20px; font-variant-numeric: tabular-nums; }
+.credit-balance-num.warn { color: #b45309; }
+.credit-balance-num.danger { color: #b91c1c; }
+.coach-model-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--muted);
+  margin: 0;
+}
+.coach-model-pick select {
+  width: auto;
+  min-width: 148px;
+  margin: 0;
+  padding: 5px 10px;
+  font-size: 12.5px;
+}

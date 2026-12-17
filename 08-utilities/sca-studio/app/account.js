@@ -393,34 +393,36 @@ function adminPage(data){
       }));
     invite.append(row);
   }
-  const policy=card('Member AI settings');
+  const policy=card('Member AI & credit settings');
   const controls=el('form');
-  policy.append(el('p','These settings apply to members only. Live consultation quality stays the same. Your own advanced settings are separate.','meta'),controls);
+  policy.append(el('p','These settings apply to members only. Members can choose Economy (DeepSeek), Normal, Enhanced, or Platinum per feature using their £ credit balance. Your own advanced settings are separate.','meta'),controls);
   const paused=select(controls,'Member AI requests',{active:'Allow new requests',paused:'Pause new requests'},data.ai.paused?'paused':'active');
-  function tierLimit(key,label){
-    const n=field(controls,label+' monthly limit (£)',key,'number','off',String(data.ai[key]/100));
-    Object.assign(n,{min:'0',max:'10000',step:'0.01',required:true});
-    return n;
-  }
-  const standardCap=tierLimit('standardPence','Standard'),enhancedCap=tierLimit('enhancedPence','Enhanced');
-  const newCap=field(controls,'Optional new member override (£)','newMemberPence','number','off',data.ai.newMemberPence==null?'':String(data.ai.newMemberPence/100));
-  Object.assign(newCap,{required:false,min:'0',max:'10000',step:'0.01',placeholder:'Use tier limit'});
-  controls.append(el('p','Leave the override blank to follow the quality tier. A custom override stays fixed when the tier changes. New members get 25 requests a day.','meta'));
-  const quality=select(controls,'Default quality',{standard:'Standard',enhanced:'Enhanced'},data.ai.quality);
-  function preset(key,title){
+  const allowEcon=select(controls,'Economy (DeepSeek) tier',{enabled:'Enabled for members (requires DeepSeek key)',disabled:'Disabled'},data.ai.allowEconomy!==false?'enabled':'disabled');
+  const allowPlat=select(controls,'Platinum (OpenAI) tier',{enabled:'Enabled for members',disabled:'Disabled (Normal & Enhanced only)'},data.ai.allowPlatinum!==false?'enabled':'disabled');
+  const starterCap=field(controls,'New member starter credit (£)','starterPence','number','off',String((data.ai.starterPence??1000)/100));
+  Object.assign(starterCap,{min:'0',max:'10000',step:'0.01',required:true});
+  controls.append(el('p','New members automatically receive this £ credit balance on sign-up, with no daily request cap unless you set one below.','meta'));
+  const quality=select(controls,'Default fallback quality',{standard:'Normal',enhanced:'Enhanced'},data.ai.quality);
+  function preset(key,title,allowOpenAI=false){
     const box=el('details');
     box.append(el('summary',title+' models'));
-    const models={'gemini-3.8-flash':'Gemini 3.8 Flash','gemini-3.1-pro-preview':'Gemini 3.1 Pro (preview)'};
-    const feedback=select(box,'Written feedback',models,data.ai[key].feedback);
-    const script=select(box,'Audio scripts',models,data.ai[key].script);
-    const voice=select(box,'Episode voices',{gemini_flash:'Flash',gemini_pro:'Pro',chirp_hd:'Chirp 3 HD'},data.ai[key].voice);
+    const fbModels=allowOpenAI
+      ? {'gpt-5.4':'OpenAI GPT-5.4','gemini-3.1-pro-preview':'Gemini 3.1 Pro (preview)','gemini-3.8-flash':'Gemini 3.8 Flash','deepseek-v4-pro':'DeepSeek V4 Pro (Cheap & Deep)','deepseek-flash':'DeepSeek Flash (Cheapest)'}
+      : {'deepseek-flash':'DeepSeek Flash (Cheapest)','deepseek-v4-pro':'DeepSeek V4 Pro (Cheap & Deep)','gemini-3.8-flash':'Gemini 3.8 Flash','gemini-3.1-pro-preview':'Gemini 3.1 Pro (preview)'};
+    const scModels={'deepseek-flash':'DeepSeek Flash (Cheapest)','deepseek-v4-pro':'DeepSeek V4 Pro (Cheap & Deep)','gemini-3.8-flash':'Gemini 3.8 Flash','gemini-3.1-pro-preview':'Gemini 3.1 Pro (preview)'};
+    const feedback=select(box,'Written feedback',fbModels,data.ai[key]?.feedback||(allowOpenAI?'gpt-5.4':key==='economy'?'deepseek-v4-pro':'gemini-3.8-flash'));
+    const script=select(box,'Audio scripts',scModels,data.ai[key]?.script||(key==='economy'?'deepseek-v4-pro':'gemini-3.8-flash'));
+    const coach=select(box,'Practice coach',fbModels,data.ai[key]?.coach||data.ai[key]?.feedback||(allowOpenAI?'gpt-5.4':key==='economy'?'deepseek-flash':'gemini-3.8-flash'));
+    const voice=select(box,'Episode voices',{gemini_flash:'Flash',gemini_pro:'Pro',chirp_hd:'Chirp 3 HD'},data.ai[key]?.voice||'gemini_flash');
     controls.append(box);
-    return ()=>({feedback:feedback.value,script:script.value,voice:voice.value});
+    return ()=>({feedback:feedback.value,script:script.value,coach:coach.value,voice:voice.value});
   }
-  const standard=preset('standard','Standard');
+  const economy=preset('economy','Economy (DeepSeek)');
+  const standard=preset('standard','Normal');
   const enhanced=preset('enhanced','Enhanced');
+  const platinum=preset('platinum','Platinum',true);
   submit(controls,'Save AI settings',async()=>{
-    await request({action:'aiDefaults',config:{standardPence:Math.round(Number(standardCap.value)*100),enhancedPence:Math.round(Number(enhancedCap.value)*100),newMemberPence:newCap.value===''?null:Math.round(Number(newCap.value)*100),paused:paused.value==='paused',quality:quality.value,standard:standard(),enhanced:enhanced()}});
+    await request({action:'aiDefaults',config:{starterPence:Math.round(Number(starterCap.value)*100),allowEconomy:allowEcon.value==='enabled',allowPlatinum:allowPlat.value==='enabled',paused:paused.value==='paused',quality:quality.value,economy:economy(),standard:standard(),enhanced:enhanced(),platinum:platinum()}});
     await openPage();
     message('Member AI settings saved.');
   });
@@ -440,25 +442,51 @@ function adminPage(data){
       el('div',person.email+(person.verified?' · Verified':' · Unverified'),'meta'),
       el('div',(person.journalError?'Station history unavailable':person.completed+' stations')+' · '+person.used+' requests today','meta'),
       el('div','Estimated usage charge · £'+person.charges.month+' this month · £'+person.charges.total+' since tracking began','meta'),
-      el('div',person.id==='owner'?'Administrator':person.ai.monthlyPence===null?'No monthly limit':`Monthly limit £${(person.ai.monthlyPence/100).toFixed(2)} · £${Math.max(0,person.ai.monthlyPence/100-Number(person.charges.month)).toFixed(2)} remaining`,'meta'));
+      el('div',person.id==='owner'?'Administrator (unlimited)':person.wallet?`Credit balance: £${person.wallet.balance} left · Credited £${person.wallet.credited} · Used £${person.wallet.spent}`:'No wallet','meta'));
     if(person.providers.length)intro.append(el('div',providerLine(person.providers),'meta'));
     for(const a of person.allowances)intro.append(el(a.level?'strong':'div',a.text,a.level?'':'meta'));
+    if(person.id!=='owner'&&person.wallet){
+      const creditBox=el('div','','credit-topup-box');
+      const amt=field(creditBox,'Top up / Adjust credit (£)','creditAmt','number','off','10.00');
+      Object.assign(amt,{required:false,min:'-10000',max:'10000',step:'0.01',placeholder:'e.g. 10.00 or -2.00'});
+      const note=field(creditBox,'Note (optional)','creditNote','text','off','');
+      Object.assign(note,{required:false,maxLength:160,placeholder:'e.g. Bank transfer, Bonus'});
+      const quickRow=el('div','','actions');
+      for(const pounds of [5,10,20]){
+        quickRow.append(button('+£'+pounds,()=>{amt.value=pounds.toFixed(2);}));
+      }
+      quickRow.append(button('Apply credit',async()=>{
+        const pence=Math.round(Number(amt.value)*100);
+        if(!Number.isSafeInteger(pence)||pence===0){message('Enter a non-zero £ amount.',true);return;}
+        await request({action:'credit',id:person.id,pence,kind:pence>0?'topup':'adjustment',note:note.value});
+        await openPage();
+        message(`Applied ${pence>0?'+':''}£${(pence/100).toFixed(2)} credit for ${person.username}.`);
+      }));
+      creditBox.append(quickRow);
+      if(person.wallet.ledger?.length){
+        const hist=el('details');
+        hist.append(el('summary',`Credit ledger (${person.wallet.ledger.length})`));
+        for(const item of person.wallet.ledger){
+          const dt=new Date(item.created).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
+          const sign=item.units>=0?'+':'';
+          hist.append(el('div',`${dt} · ${sign}£${(item.units/1e9).toFixed(2)} (${item.kind})${item.note?' · '+item.note:''}`,'meta'));
+        }
+        creditBox.append(hist);
+      }
+      intro.append(creditBox);
+    }
     row.append(intro);
     if(person.id!=='owner'){
       const plan=select(row,'Plan',{free:'Free',premium:'Premium'},person.plan);
-      const limit=field(row,'Daily limit','daily','number','off',String(person.daily));
+      const limit=field(row,'Daily limit (optional)','daily','number','off',person.daily==null?'':String(person.daily));
+      limit.required=false;
+      limit.placeholder='Unlimited';
       limit.min=0;
       limit.max=10000;
-      const tier=select(row,'AI quality',{default:'Use default',standard:'Standard',enhanced:'Enhanced'},person.ai.quality);
-      const monthly=field(row,'Monthly override (£)','monthly','number','off',person.ai.overridePence==null?'':String(person.ai.overridePence/100));
-      monthly.required=false;
-      monthly.placeholder='Use tier limit';
-      monthly.min='0';
-      monthly.step='0.01';
-      monthly.max='10000';
       const access=select(row,'Access',{active:'Active',suspended:'Suspended'},person.disabled?'suspended':'active');
       submit(row,'Save',async()=>{
-        const result=await request({action:'manage',id:person.id,quality:tier.value,monthlyPence:monthly.value===''?null:Math.round(Number(monthly.value)*100),daily:Number(limit.value),plan:plan.value,disabled:access.value==='suspended'});
+        const dailyVal=limit.value.trim()===''?null:Number(limit.value);
+        const result=await request({action:'manage',id:person.id,daily:dailyVal,plan:plan.value,disabled:access.value==='suspended'});
         await openPage();
         message('Saved changes for '+person.username+'.'+(result.pending?' Cloudflare sync pending.':''),result.pending);
       });
@@ -496,7 +524,22 @@ async function openPage(){
   const profile=card(active.username);
   profile.append(el('p',active.email+' · '+(active.id==='owner'?'Administrator':active.plan==='premium'?'Premium':'Free')),
     el('p',active.used+(active.daily===null?'':' of '+active.daily)+' AI requests today','meta'));
-  if(active.ai){
+  if(active.wallet){
+    profile.append(
+      el('p',`Credit balance: £${active.wallet.balance} left (Credited £${active.wallet.credited} · Used £${active.wallet.spent})`),
+      ...(active.ai?.paused?[el('p','AI requests are currently paused by the administrator.','meta')]:[])
+    );
+    if(active.wallet.ledger?.length){
+      const hist=el('details');
+      hist.append(el('summary','Recent credits'));
+      for(const item of active.wallet.ledger){
+        const dt=new Date(item.created).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
+        const sign=item.units>=0?'+':'';
+        hist.append(el('div',`${dt} · ${sign}£${(item.units/1e9).toFixed(2)} (${item.kind})${item.note?' · '+item.note:''}`,'meta'));
+      }
+      profile.append(hist);
+    }
+  }else if(active.ai){
     const {effective,paused,monthlyPence}=active.ai;
     profile.append(el('p',(effective==='enhanced'?'Enhanced':'Standard')+' quality'+(paused?' · AI requests paused':'')+
       (monthlyPence===null?'':' · Monthly limit £'+(monthlyPence/100).toFixed(2)),'meta'));
