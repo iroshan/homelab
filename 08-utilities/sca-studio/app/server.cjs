@@ -36970,7 +36970,8 @@ Give one brief coaching nudge for right now:`
 function sanitizeLegacySpeechStyle(text) {
   const raw = String(text || "").trim();
   if (!raw) return "";
-  const kept = raw.split(/(?<=[.;])\s+/).map((part) => part.split(/,\s*(?=(?:speaks?|speaking|uses?|using|with|rather)\b)/i).filter((clause) => !/\b(?:short|brief|terse|concise|clipped)\b[^.;]*\b(?:turn|turns|response|responses|sentence|sentences|answer|answers|repl(?:y|ies)|rhythm)\b/i.test(clause)).join(", ").trim()).filter((part) => part && !/\b(?:short|brief|terse|concise|clipped)\b[^.;]*\b(?:turn|turns|response|responses|sentence|sentences|answer|answers|repl(?:y|ies)|rhythm)\b/i.test(part));
+  const isBrevity = (s) => /\b(?:short|brief|terse|concise|clipped|minimal|one-word|succinct|curt)\b[^.;]*\b(?:turn|turns|response|responses|sentence|sentences|answer|answers|repl(?:y|ies)|rhythm|functional)\b/i.test(s) || /\b(?:turn|turns|response|responses|sentence|sentences|answer|answers|repl(?:y|ies))\b[^.;]*\b(?:short|brief|terse|concise|clipped|minimal|one-word|succinct|curt|functional)\b/i.test(s) || /\b(?:brief and functional|short and to the point|keeps? (?:it|things|initial )?(?:answers?|responses?|replies?) (?:brief|short|terse|concise|minimal))\b/i.test(s);
+  const kept = raw.split(/(?<=[.;])\s+/).map((part) => part.split(/,\s*(?=(?:speaks?|speaking|uses?|using|with|rather|keeps?|keeping|gives?|giving|answers?|answering|responds?|responding|stays?|staying|tends?)\b)/i).filter((clause) => !isBrevity(clause)).join(", ").trim()).filter((part) => part && !isBrevity(part));
   return kept.join(" ").replace(/\s*[,;]\s*$/, "").trim();
 }
 function formatPersonaOverlay(overlay) {
@@ -36998,7 +36999,10 @@ function formatPersonaOverlay(overlay) {
     return lines2.length > 1 ? lines2.join("\n") : "";
   }
   const lines = ["VOICE & MANNER (subordinate to the Actor Brief \u2014 never override case facts, disclosure, or agreement conditions):"];
-  if (overlay.voiceTone) lines.push("- Voice & tone: " + overlay.voiceTone);
+  if (overlay.voiceTone) {
+    const cleanTone = String(overlay.voiceTone).replace(/\bclipped,?\s*/gi, "").replace(/\s+/g, " ").trim();
+    if (cleanTone) lines.push("- Voice & tone: " + cleanTone);
+  }
   const cleanStyle = sanitizeLegacySpeechStyle(overlay.speechStyle);
   if (cleanStyle) lines.push("- Speech manner: " + cleanStyle);
   return lines.length > 1 ? lines.join("\n") : "";
@@ -37025,10 +37029,19 @@ function buildRecentRecap(turns, maxChars = 9500) {
   return prefix + tail.join("\n");
 }
 function extractCharacterAnchor(actor) {
-  const src = String(actor || "");
-  const start2 = src.search(/^(?:###\s*)?Ideas\s*$/im);
-  if (start2 < 0) return "";
-  return src.slice(start2).replace(/\s+/g, " ").trim().slice(0, 700);
+  const src = String(actor || "").replace(/\n---\s*$/, "").trim();
+  const start2 = src.search(/^(?:###\s*|\*\*)?Ideas\b/im);
+  const reactStart = src.search(/^(?:###\s*|\*\*)?How to React\b/im);
+  const from = start2 >= 0 ? start2 : reactStart;
+  if (from < 0) return "";
+  const block = src.slice(from).replace(/\s+/g, " ").trim();
+  if (block.length <= 2200) return block;
+  if (reactStart > from) {
+    const head = src.slice(from, reactStart).replace(/\s+/g, " ").trim().slice(0, 950);
+    const react = src.slice(reactStart).replace(/\s+/g, " ").trim().slice(0, 1200);
+    return (head + " " + react).trim();
+  }
+  return block.slice(0, 2200);
 }
 function buildRealtimeInstructions(s) {
   const c = lookup(s);
@@ -37042,6 +37055,8 @@ function buildRealtimeInstructions(s) {
     `- ${modeNote}`,
     `- CALLER VOICE: ${isFemale ? "Female" : "Male"} British caller matching your case age, background, and role. Vary your pace, warmth, pauses, and vocal energy naturally with the moment \u2014 never narrate actions aloud.`,
     openingRule,
+    '- NATURAL SPOKEN DEPTH (CRITICAL): Sound like a real British patient on a live call, not a clipped voice assistant. On open questions, symptom stories, feelings, or life impact, speak naturally in 2 to 4 conversational sentences with everyday texture rather than a bare 1-line summary. Never fall into robotic echo-compliance ("Right, okay. Got it.", "Understood.", "Sounds like a plan.", "I can try to do that.").',
+    "- REALISTIC ENGAGEMENT WITH PLANS (CRITICAL): React to news, reassurance, and proposed plans from your lived reality (work, family, travel, caring duties, fears, past experiences). One brief reassuring sentence does not erase a deep worry; if a proposal clashes with your circumstances or How to React rules, hesitate, push back, or ask practical questions until it is genuinely worked through.",
     "",
     String(protocol || "").trim(),
     "",
@@ -39812,7 +39827,7 @@ function attachGeminiLiveProxy(server) {
             outputAudioTranscription: {}
           };
           if (!minimal) {
-            setupObj.contextWindowCompression = { triggerTokens: "16000", slidingWindow: { targetTokens: "9000" } };
+            setupObj.contextWindowCompression = { triggerTokens: "48000", slidingWindow: { targetTokens: "28000" } };
             setupObj.sessionResumption = resumeHandle ? { handle: resumeHandle } : {};
             setupObj.realtimeInputConfig = {
               automaticActivityDetection: {
@@ -39878,7 +39893,7 @@ ${compact}${anchor ? `
 
 ACTIVE CHARACTER ANCHOR (keep your unresolved agenda, emotional continuity, and How to React conditions active until meaningfully addressed):
 ${anchor}` : ""}
-Stay in character and continue naturally from the GP's next words without re-greeting or repeating your opening.]` }] }],
+Stay in character and continue naturally from the GP's next words without re-greeting or repeating your opening. Keep speaking in natural, realistic human depth \u2014 do not slip into clipped one-liners or passive "Right, okay. Got it." agreement.]` }] }],
                       turnComplete: false
                     }
                   }));
