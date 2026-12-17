@@ -449,6 +449,21 @@
     let userStopped = false;
     let patientDraft = '';
     let lastManualCommitAt = 0;
+    let protectPlayback = sess.protectPlayback === true;
+    let audioPlaying = false;
+    let unmuteTimer = null;
+    const clearUnmuteTimer = () => {
+      if (unmuteTimer) { clearTimeout(unmuteTimer); unmuteTimer = null; }
+    };
+    const setMicEnabled = (enabled) => {
+      for (const t of stream.getAudioTracks()) t.enabled = enabled;
+      if (stream !== rawStream) {
+        for (const t of rawStream.getAudioTracks()) t.enabled = enabled;
+      }
+    };
+    const speakingPhase = () => protectPlayback
+      ? 'Patient speaking… (click Interrupt to take the floor)'
+      : 'Patient speaking… (speak anytime to interrupt)';
     const unsavedTurns = [];
     let flushing = false;
     let retryTimer = null;
@@ -511,25 +526,41 @@
       try { msg = JSON.parse(ev.data); } catch { return; }
       const t = msg.type;
       if (t === 'input_audio_buffer.speech_started') {
-        hooks.setPhase('Listening…');
-      } else if (t === 'response.created' || t === 'output_audio_buffer.started') {
+        if (!audioPlaying) hooks.setPhase('Listening…');
+      } else if (t === 'response.created') {
         patientDraft = '';
-        hooks.setPhase('Patient speaking… (speak anytime to interrupt)');
+        if (!audioPlaying) hooks.setPhase('Patient thinking…');
+      } else if (t === 'output_audio_buffer.started') {
+        clearUnmuteTimer();
+        audioPlaying = true;
+        if (protectPlayback) setMicEnabled(false);
+        hooks.setPhase(speakingPhase());
       } else if (t === 'response.output_audio_transcript.delta' || t === 'response.audio_transcript.delta') {
         patientDraft += msg.delta || '';
         hooks.setCaption('Patient · ' + patientDraft, true);
       } else if (t === 'conversation.item.input_audio_transcription.completed') {
-        if (msg.transcript) {
-          hooks.setCaption('Heard · ' + msg.transcript, false);
-          commitTurn('doctor', msg.transcript);
+        const clean = String(msg.transcript || '').trim();
+        if (clean && /[A-Za-z0-9]/.test(clean)) {
+          hooks.setCaption('Heard · ' + clean, false);
+          commitTurn('doctor', clean);
         }
       } else if (t === 'response.output_audio_transcript.done' || t === 'response.audio_transcript.done') {
         const finalText = msg.transcript || patientDraft;
         patientDraft = '';
         if (finalText) commitTurn('patient', finalText);
+        if (!audioPlaying) hooks.setPhase('Listening…');
+      } else if (t === 'output_audio_buffer.stopped' || t === 'output_audio_buffer.cleared') {
+        audioPlaying = false;
+        clearUnmuteTimer();
+        if (protectPlayback) {
+          unmuteTimer = setTimeout(() => {
+            unmuteTimer = null;
+            if (!userStopped && !audioPlaying) setMicEnabled(true);
+          }, 220);
+        }
         hooks.setPhase('Listening…');
-      } else if (t === 'output_audio_buffer.stopped' || t === 'response.done') {
-        if (t === 'response.done' && msg.response?.usage) {
+      } else if (t === 'response.done') {
+        if (msg.response?.usage) {
           const u = msg.response.usage;
           const id = u.input_token_details || {};
           const cd = id.cached_tokens_details || {};
@@ -547,7 +578,16 @@
             outputAudioTokens: outAudio, outputTextTokens: outText,
           }).catch(() => {});
         }
-        hooks.setPhase('Listening…');
+        if (patientDraft.trim()) {
+          const leftover = patientDraft;
+          patientDraft = '';
+          commitTurn('patient', leftover);
+        }
+        if (!audioPlaying) {
+          clearUnmuteTimer();
+          setMicEnabled(true);
+          hooks.setPhase('Listening…');
+        }
       } else if (t === 'error') {
         const emsg = msg.error?.message || 'OpenAI Realtime error.';
         if (/buffer too small|input_audio_buffer_commit_empty/i.test(emsg) && Date.now() - lastManualCommitAt < 2000) {
@@ -583,10 +623,22 @@
       engine: 'openai-realtime',
       stream,
       interrupt() {
+        clearUnmuteTimer();
+        audioPlaying = false;
+        setMicEnabled(true);
         if (dc.readyState === 'open') {
           dc.send(JSON.stringify({ type: 'response.cancel' }));
           dc.send(JSON.stringify({ type: 'output_audio_buffer.clear' }));
         }
+        hooks.setPhase('Listening…');
+      },
+      setProtectPlayback(on) {
+        protectPlayback = !!on;
+        if (!protectPlayback) {
+          clearUnmuteTimer();
+          setMicEnabled(true);
+        }
+        if (audioPlaying) hooks.setPhase(speakingPhase());
       },
       commitSpeech() {
         if (dc.readyState !== 'open') return false;
@@ -610,6 +662,7 @@
       },
       stop() {
         userStopped = true;
+        clearUnmuteTimer();
         if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
         flushTurns();
         stopMeter();
@@ -939,6 +992,7 @@
       },
       stop() {
         userStopped = true;
+        clearUnmuteTimer();
         if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
         flushDoctor();
         flushPatient();
@@ -978,6 +1032,7 @@
       }finally{if(opening===request)opening=null;}
     },
     interrupt() { active?.interrupt(); },
+    setProtectPlayback(on) { active?.setProtectPlayback?.(!!on); },
     commitSpeech() { return !!active?.commitSpeech?.(); },
     async flush() { if (active?.flush) await active.flush(); },
     async sendText(text) { if (active) await active.sendText(text); },

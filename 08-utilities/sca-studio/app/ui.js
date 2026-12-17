@@ -4556,7 +4556,7 @@ $('voice').onchange=async()=>render(await call('settings',{voiceChoice:$('voice'
 $('recogniser').onchange=async()=>{render(await call('settings',{recogniser:$('recogniser').value}));call('warm').catch(e=>warn(e.message));};
 $('minutes').onchange=()=>{syncBriefOptSummary();applyGuidance(state.current);clock();};
 $('captions').onchange=async()=>{if($('caption').textContent.startsWith('Draft'))caption();render(await call('settings',{liveCaptions:$('captions').checked}));};
-$('protectPlayback').onchange=async()=>render(await call('settings',{protectPlayback:$('protectPlayback').checked}));
+$('protectPlayback').onchange=async()=>{const on=$('protectPlayback').checked;render(await call('settings',{protectPlayback:on}));window.studioRealtime?.setProtectPlayback?.(on);};
 action('sample',async()=>{if(state.current?.stage==='live')throw Error('Use the sound check between stations.');stopTest();stopPreview();const v=++sampleVersion;
   $('testresult').textContent='Preparing a local voice sample…';
   const wav=await call('speak',{text:'Hello doctor. I wanted to talk to you about something that’s been worrying me.',voice:$('sampleVoice').value,preview:true});

@@ -37236,7 +37236,7 @@ function extractCharacterAnchor(actor) {
   }
   return block.slice(0, 2200);
 }
-function buildRealtimeInstructions(s) {
+function buildRealtimeInstructions(s, { engine = "" } = {}) {
   const c = lookup(s);
   const safeBrief = String(c.brief || "").split(/^### Medical Notes & Reason for Consultation\s*$/im)[0].trim();
   const isFemale = /^bf_/.test(s.voice || c.voice || "bf_emma");
@@ -37250,6 +37250,7 @@ function buildRealtimeInstructions(s) {
     openingRule,
     '- NATURAL SPOKEN DEPTH (CRITICAL): Sound like a real British patient on a live call, not a clipped voice assistant. On open questions, symptom stories, feelings, or life impact, speak naturally in 2 to 4 conversational sentences with everyday texture rather than a bare 1-line summary. Never fall into robotic echo-compliance ("Right, okay. Got it.", "Understood.", "Sounds like a plan.", "I can try to do that.").',
     "- REALISTIC ENGAGEMENT WITH PLANS (CRITICAL): React to news, reassurance, and proposed plans from your lived reality (work, family, travel, caring duties, fears, past experiences). One brief reassuring sentence does not erase a deep worry; if a proposal clashes with your circumstances or How to React rules, hesitate, push back, or ask practical questions until it is genuinely worked through.",
+    ...engine === "openai-realtime" ? ['- OPENAI LIVE DELIVERY & DISCLOSURE CALIBRATION (CRITICAL): Deliver ONE natural spoken turn at a time \u2014 never two-paragraph speeches or structured essays. Keep closed answers brief (1 short sentence or a few words) and open answers conversational (typically 2 to 3 natural sentences, never a long monologue). Do NOT tack a follow-up question onto the end of every reply, and never stack two or three questions in one turn; ask at most one genuine question only when it truly matters to your character. STRICT DISCLOSURE: Never volunteer facts, medications, over-the-counter remedies (e.g. painkillers), or lifestyle details listed under "History if Asked" unless the GP asks a relevant question that covers them. Speak in a genuine, natural UK British accent matching your exact age and background \u2014 not a brisk or overly polished American assistant voice.'] : [],
     "",
     String(protocol || "").trim(),
     "",
@@ -37281,14 +37282,15 @@ function estimateUsageUsd(model, u) {
   }
   return (inAudio * 32 + inAudioCached * 0.4 + inText * 4 + inTextCached * 0.4 + outAudio * 64 + outText * 24) / 1e6;
 }
-function mapOpenAIVoice(kokoroVoice) {
+function mapOpenAIVoice(kokoroVoice, model = "") {
+  const legacy = /gpt-4o-realtime/i.test(model || "");
   switch (kokoroVoice) {
     case "bm_george":
-      return "ash";
+      return legacy ? "ballad" : "cedar";
     case "bm_daniel":
-      return "cedar";
+      return "ballad";
     case "bf_alice":
-      return "shimmer";
+      return legacy ? "sage" : "marin";
     case "bf_emma":
     default:
       return "coral";
@@ -37311,11 +37313,12 @@ async function createOpenAIRealtimeSession(s) {
   const keys = getApiKeys();
   if (!keys.openai) throw Error("Add an OpenAI API key in Connection & audio to use OpenAI Realtime Voice.");
   const model = db2.realtimeModel || openaiRealtimeModels[0] || DEFAULT_OPENAI_REALTIME[0];
-  const voice = mapOpenAIVoice(s.voice || lookup(s).voice);
-  const instructions = buildRealtimeInstructions(s);
+  const voice = mapOpenAIVoice(s.voice || lookup(s).voice, model);
+  const instructions = buildRealtimeInstructions(s, { engine: "openai-realtime" });
+  const protect = typeof s.protectPlayback === "boolean" ? s.protectPlayback : db2.protectPlayback === true;
   const patience = ["relaxed", "balanced", "fast"].includes(db2.turnPatience) ? db2.turnPatience : "balanced";
-  const eagerness = patience === "relaxed" ? "low" : patience === "fast" ? "high" : "medium";
-  const silenceMs = patience === "relaxed" ? 1100 : patience === "fast" ? 450 : 700;
+  const eagerness = patience === "fast" ? "medium" : "low";
+  const silenceMs = patience === "relaxed" ? 1500 : patience === "fast" ? 750 : 1200;
   const nr = ["near_field", "far_field", "off"].includes(db2.noiseReduction) ? db2.noiseReduction : "near_field";
   const nrObj = nr === "off" ? null : { type: nr };
   const attempts = [
@@ -37324,12 +37327,13 @@ async function createOpenAIRealtimeSession(s) {
         type: "realtime",
         model,
         instructions,
-        max_output_tokens: 450,
+        max_output_tokens: 2048,
+        truncation: "auto",
         audio: {
           input: {
             ...nrObj ? { noise_reduction: nrObj } : {},
-            transcription: { model: "gpt-4o-mini-transcribe", language: "en" },
-            turn_detection: { type: "semantic_vad", eagerness, create_response: true, interrupt_response: true }
+            transcription: { model: "gpt-4o-mini-transcribe", language: "en", prompt: "UK NHS GP consultation in British English." },
+            turn_detection: { type: "semantic_vad", eagerness, create_response: true, interrupt_response: !protect }
           },
           output: { voice }
         }
@@ -37344,7 +37348,7 @@ async function createOpenAIRealtimeSession(s) {
           input: {
             ...nrObj ? { noise_reduction: nrObj } : {},
             transcription: { model: "gpt-4o-mini-transcribe", language: "en" },
-            turn_detection: { type: "semantic_vad", eagerness, create_response: true, interrupt_response: true }
+            turn_detection: { type: "semantic_vad", eagerness, create_response: true, interrupt_response: !protect }
           },
           output: { voice }
         }
@@ -37359,7 +37363,7 @@ async function createOpenAIRealtimeSession(s) {
           input: {
             ...nrObj ? { noise_reduction: nrObj } : {},
             transcription: { model: "whisper-1" },
-            turn_detection: { type: "server_vad", threshold: 0.6, prefix_padding_ms: 250, silence_duration_ms: silenceMs, create_response: true, interrupt_response: true }
+            turn_detection: { type: "server_vad", threshold: 0.6, prefix_padding_ms: 250, silence_duration_ms: silenceMs, create_response: true, interrupt_response: !protect }
           },
           output: { voice }
         }
@@ -37379,7 +37383,7 @@ async function createOpenAIRealtimeSession(s) {
       const json = JSON.parse(text);
       const secret = json.value || json.client_secret?.value;
       if (!secret) throw Error("OpenAI did not return a realtime client secret.");
-      return { clientSecret: secret, model, voice, noiseReduction: nr, autoGreet: db2.autoGreet !== false && s.turns.length === 0, expiresAt: json.expires_at || json.client_secret?.expires_at || null };
+      return { clientSecret: secret, model, voice, noiseReduction: nr, protectPlayback: protect, autoGreet: db2.autoGreet !== false && s.turns.length === 0, expiresAt: json.expires_at || json.client_secret?.expires_at || null };
     }
     lastErr = `HTTP ${res.status}: ${text.slice(0, 260)}`;
   }
