@@ -30,7 +30,18 @@ const MALE_NAMES = new Set([
   'stuart','neil','craig','scott','liam','noah','ryan','callum','owen','mohammed','ali','tariq','raj','arjun'
 ]);
 
-function callerInfo(brief, actor, number) {
+/** A skipped question leaves the transcript but its identifier stays reserved. */
+export function lastVoiceTurnId(station) {
+  let max = station.turnHighWater || 0;
+  for (const rows of [station.turns, station.voiceEvents, station.turnTimings]) {
+    for (const row of rows || []) {
+      if (Number.isSafeInteger(row.turnId)) max = Math.max(max, row.turnId);
+    }
+  }
+  return max;
+}
+
+export function callerInfo(brief, actor, number) {
   const rawSummary = normal(actor.split(/^### Opening (?:Sentence|Statement)/im)[0]);
   const summary = rawSummary.toLowerCase();
   const openingHead = (actor.match(/^### Opening (?:Sentence|Statement)[^\n]*/im)?.[0] || '').toLowerCase();
@@ -67,7 +78,8 @@ function callerInfo(brief, actor, number) {
   const role = summary.match(/\byou are (?:mrs?\.? |ms |miss |dr )?[\p{L}’'-]+(?: [\p{L}’'-]+){0,2},\s*(?:(?:aged )?\d{1,2},\s*)?(?:the |a |an |his |her )?(?:\d{1,2}[-‑ ]year[-‑ ]old )?(mother|mum|wife|sister|daughter|female|woman|father|dad|husband|brother|son|male|man)\b/u)?.[1]
     || speaker.toLowerCase().match(/^(?:mother|mum|father|dad)\b/)?.[0]
     || speaker.toLowerCase().split('(')[0].match(/^[^,]+,(?:\s*\d+,)?\s*(?:his|her|their|the|patient's|patient’s) (mother|mum|wife|sister|daughter|father|dad|husband|brother|son)\b/)?.[1];
-  const proxy = Boolean(speaker && speakerName!==briefName || callerName && briefName && callerName.toLowerCase()!==briefName.toLowerCase() &&
+  const speakerIsSelf = /^patient$/i.test(String(speakerName||'').trim()) || /^\(?patient\)?$/i.test(String(speaker||'').trim()) || /\(patient\)/i.test(speaker);
+  const proxy = Boolean((!speakerIsSelf && speaker && speakerName!==briefName) || callerName && briefName && callerName.toLowerCase()!==briefName.toLowerCase() &&
     /\b(?:about your|on behalf of|as the carer|only voice|speaking alone|registrar|proxy|calling about|your (?:son|daughter|husband|wife))\b/i.test(summary));
   const ageGender = brief.match(/^\*{0,2}Age:\*{0,2}[^\n]{0,45}?\b(male|female)\b/im)?.[1]?.toLowerCase();
   let gender = actorGender?.[0] || (role ? (/^(?:mother|mum|wife|sister|daughter|female|woman)$/.test(role)?'f':'m') : null);
@@ -75,18 +87,29 @@ function callerInfo(brief, actor, number) {
   if (!gender && !proxy && briefName && callerName===briefName && (speakerName===briefName || !explicitMale&&!explicitFemale)) gender=briefGender[0]||ageGender?.[0];
   if (!gender) gender=explicitFemale && !explicitMale ? 'f' : explicitMale && !explicitFemale ? 'm' : null;
   if (!gender) {
-    if (briefGender === 'female') gender = 'f';
-    else if (briefGender === 'male') gender = 'm';
-    else if (FEMALE_NAMES.has(first)) gender = 'f';
-    else if (MALE_NAMES.has(first)) gender = 'm';
-    else if (/\b(?:pregnant|pregnancy|period|periods|endometrium|ovarian|breast|vulv|vaginal|menopause)\b/.test(summary + ' ' + brief.toLowerCase())) gender = 'f';
-    else if (/\b(?:prostate|testosterone|erectile|testicle|penis)\b/.test(summary + ' ' + brief.toLowerCase())) gender = 'm';
-    else gender = 'f';
+    if (proxy) {
+      // A proxy caller can have a different gender from the patient. Never
+      // inherit the patient's brief gender or symptoms for the speaker; use
+      // only the speaker's own relationship/name cues and otherwise expose
+      // an unknown gender for human review.
+      const speakerFemale = /\b(?:mother|mum|mummy|wife|sister|daughter|woman|female|lady|girl|mrs|ms|miss)\b/i.test(speaker);
+      const speakerMale = /\b(?:father|dad|daddy|husband|brother|son|man|male|gentleman|boy|mr)\b/i.test(speaker);
+      if (speakerFemale && !speakerMale) gender = 'f';
+      else if (speakerMale && !speakerFemale) gender = 'm';
+    } else {
+      if (briefGender === 'female') gender = 'f';
+      else if (briefGender === 'male') gender = 'm';
+      else if (FEMALE_NAMES.has(first)) gender = 'f';
+      else if (MALE_NAMES.has(first)) gender = 'm';
+      else if (/\b(?:pregnant|pregnancy|period|periods|endometrium|ovarian|breast|vulv|vaginal|menopause)\b/.test(summary + ' ' + brief.toLowerCase())) gender = 'f';
+      else if (/\b(?:prostate|testosterone|erectile|testicle|penis)\b/.test(summary + ' ' + brief.toLowerCase())) gender = 'm';
+      else gender = 'f';
+    }
   }
   const voice = gender === 'm'
     ? (callerAge >= 50 || number % 2 === 0 ? 'bm_george' : 'bm_daniel')
     : (callerAge >= 50 || number % 2 === 1 ? 'bf_alice' : 'bf_emma');
-  return { voice, callerName, patientName: briefName, gender };
+  return { voice, callerName, patientName: briefName, gender, isProxy: proxy };
 }
 
 function extractMarkdownImages(text) {
@@ -130,11 +153,11 @@ export function parseCaseMarkdown(source, file, number, custom = false) {
   const modality = telephone ? 'telephone' : video ? 'video' : 'other';
   const playable = telephone || video;
   const title = file.replace(/_/g, ' ').replace(/\.md$/, '');
-  const { voice, callerName, patientName, gender } = callerInfo(brief, actor, number);
+  const { voice, callerName, patientName, gender, isProxy } = callerInfo(brief, actor, number);
   const briefImages = extractMarkdownImages(brief);
   const refImages = extractMarkdownImages(references);
   const hasImages = briefImages.length + refImages.length > 0;
-  return { file, number, title, brief, actor, rubric, references, sourcePlatform, briefImages, refImages, hasImages, telephone, video, modality, playable, voice, callerName, patientName, gender, custom, schedule };
+  return { file, number, title, brief, actor, rubric, references, sourcePlatform, briefImages, refImages, hasImages, telephone, video, modality, playable, voice, callerName, patientName, gender, isProxy, custom, schedule };
 }
 
 export function sanitizeCaseFilename(topic, patientName) {
@@ -1759,7 +1782,23 @@ function detailedFeedback(r,s,c) {
     }
     throw Error('Wrong speaker or unavailable transcript turn.');
   }
-  const isV4 = !!(r.domains && typeof r.domains === 'object');
+  const hasV4Only = Boolean(
+    r.domains !== undefined ||
+      r.overallBand !== undefined ||
+      r.globalJudgement !== undefined ||
+      r.safetyCap !== undefined ||
+      r.pacingAudit !== undefined ||
+      r.structureAudit !== undefined ||
+      r.voiceAudit !== undefined ||
+      r.rcgpCodes !== undefined ||
+      r.preReadNotesUsed !== undefined ||
+      r.missedPreReadItems !== undefined ||
+      r.virtualExamNote !== undefined,
+  );
+  const isV4 = hasV4Only;
+  if (isV4 && (!r.domains || typeof r.domains !== 'object' || Array.isArray(r.domains))) {
+    throw Error('V4 debrief missing required domains object.');
+  }
   const isV3 = !isV4 && !!(r.bands || r.rewrites || r.iceCheck || r.pacingNote);
   const maxFindings = isV4 ? Math.max(criteria.length, 9) : isV3 ? 9 : 6;
   const maxPerDomain = isV4 ? Math.max(criteria.length, 3) : isV3 ? 3 : 2;
@@ -1769,7 +1808,8 @@ function detailedFeedback(r,s,c) {
     const criterion=criteria.find(k=>k.id===item.id);
     if (!criterion || seen.has(item.id)) throw Error('Unknown or repeated criterion ID.');
     seen.add(item.id);
-    const doctorTurn=reference(item.doctorTurn,'doctor',isV4);
+    // Never shift a GP citation to a neighbouring turn to award credit.
+    const doctorTurn=reference(item.doctorTurn,'doctor');
     const patientTurn=reference(item.patientTurn,'patient',isV4);
     let outcomeTurn=reference(item.outcomeTurn,'patient',isV4);
     if (outcomeTurn && (!doctorTurn || outcomeTurn<=doctorTurn)) {
@@ -1777,7 +1817,7 @@ function detailedFeedback(r,s,c) {
       else throw Error('The caller response must follow the cited GP turn.');
     }
     if (!['met','partial','absent','unclear'].includes(item.status)) throw Error('Invalid finding status.');
-    if (!doctorTurn && ['met','partial'].includes(item.status) && !isV4) throw Error('Credit needs a GP turn.');
+    if (!doctorTurn && ['met','partial'].includes(item.status)) throw Error('Credit needs a GP turn.');
     if (brief && item.status==='absent') throw Error('Use unclear for an unobserved task in this short consultation.');
     return {...criterion,status:item.status,doctorTurn,patientTurn,outcomeTurn,note:prose(item.note)};
   });
@@ -1785,6 +1825,7 @@ function detailedFeedback(r,s,c) {
     const count=findings.filter(k=>k.domain===d).length;
     if (count<1 || count>maxPerDomain) throw Error(`Expected 1 to ${maxPerDomain} findings per domain.`);
   }
+  if (isV4 && seen.size !== criteria.length) throw Error('V4 requires a finding for every criterion.');
   const safetyId=r.safetyId ?? null;
   if (safetyId!==null && !findings.some(k=>k.id===safetyId && k.doctorTurn && ['partial','absent'].includes(k.status))) {
     throw Error('Safety priority needs a selected partial or absent finding with a GP turn.');
@@ -1822,8 +1863,11 @@ function detailedFeedback(r,s,c) {
   if (!isV4) return out;
   const overallRaw = String(r.overallBand || '').trim().toLowerCase();
   const rank = {clear_fail:0,fail:1,borderline_fail:1,borderline_pass:2,pass:2,clear_pass:3};
-  const worst = ['d1','d2','d3'].map(k=>bands[k]).sort((a,b)=>rank[a]-rank[b])[0];
+  const domainBands = ['d1','d2','d3'].map(k=>bands[k]);
+  const worst = domainBands.slice().sort((a,b)=>rank[a]-rank[b])[0];
+  const allDomainFail = domainBands.every(b=>rank[b]<2);
   out.overallBand = VALID_BANDS.has(overallRaw) ? overallRaw : worst;
+  if (allDomainFail && rank[out.overallBand] >= 2) out.overallBand = worst;
   const gjRaw = String(r.globalJudgement || '').trim().toLowerCase();
   out.globalJudgement = VALID_GLOBAL_JUDGEMENTS.has(gjRaw)
     ? gjRaw
@@ -1832,8 +1876,18 @@ function detailedFeedback(r,s,c) {
       : out.overallBand === 'borderline_fail' || out.overallBand === 'fail' ? 'bare_fail' : 'fail');
   out.weightedIndicator = bands.d2 === 'fail' || bands.d2 === 'borderline_fail' || bands.d2 === 'clear_fail';
   out.safetyCap = typeof r.safetyCap === 'string' && r.safetyCap.trim() ? r.safetyCap.trim().slice(0,800) : null;
+  if (out.safetyCap || safetyId !== null) {
+    if (rank[out.overallBand] >= 2) out.overallBand = 'fail';
+    if (out.globalJudgement === 'pass' || out.globalJudgement === 'bare_pass') out.globalJudgement = 'bare_fail';
+  }
+  if (rank[out.overallBand] < 2 && (out.globalJudgement === 'pass' || out.globalJudgement === 'bare_pass')) {
+    out.globalJudgement = out.overallBand === 'clear_fail' ? 'fail' : 'bare_fail';
+  } else if (rank[out.overallBand] >= 2 && (out.globalJudgement === 'fail' || out.globalJudgement === 'bare_fail')) {
+    // A conflicting pass estimate must never erase an explicit failing judgement.
+    out.overallBand = out.globalJudgement === 'fail' ? 'fail' : 'borderline_fail';
+  }
   const totalTurns = s.turns.length;
-  const rawFirstMgmt = Number.isInteger(r.pacingAudit?.firstManagementTurn) && r.pacingAudit.firstManagementTurn >= 1 && r.pacingAudit.firstManagementTurn <= totalTurns
+  const rawFirstMgmt = Number.isInteger(r.pacingAudit?.firstManagementTurn) && r.pacingAudit.firstManagementTurn >= 1 && r.pacingAudit.firstManagementTurn <= totalTurns && s.turns[r.pacingAudit.firstManagementTurn - 1]?.role === 'doctor'
     ? r.pacingAudit.firstManagementTurn : null;
   let pctBefore = null;
   if (rawFirstMgmt && totalTurns > 0) {
@@ -1851,7 +1905,7 @@ function detailedFeedback(r,s,c) {
         pctBefore = Math.round(((rawFirstMgmt - 1) / totalTurns) * 100);
       }
     }
-  } else if (Number.isFinite(r.pacingAudit?.percentBeforeManagement)) {
+  } else if (r.pacingAudit?.firstManagementTurn == null && Number.isFinite(r.pacingAudit?.percentBeforeManagement)) {
     pctBefore = Math.max(0, Math.min(100, Math.round(r.pacingAudit.percentBeforeManagement)));
   }
   out.pacingAudit = {

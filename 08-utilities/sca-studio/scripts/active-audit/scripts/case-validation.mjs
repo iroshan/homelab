@@ -13,6 +13,126 @@ export function selfDescription(summary) {
   )[0];
 }
 
+const escapeRegExp = (value) => String(value || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const TIME_UNIT = String.raw`(?:second|minute|hour|day|week|month|year)s?`;
+const NUMBER_WORD = String.raw`(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|a|an|few|several|couple of)`;
+const DAY = String.raw`(?:mon|tues|wednes|thurs|fri|satur|sun)day`;
+const MONTH = String.raw`(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)`;
+const CHRONOLOGY_RE = new RegExp(
+  [
+    String.raw`\b${NUMBER_WORD}[\s-]+${TIME_UNIT}\b`,
+    String.raw`\b${DAY}\b`,
+    String.raw`\b${MONTH}\b`,
+    String.raw`\b(?:same|next|last|this|that)[\s-]+(?:day|night|morning|afternoon|evening|week|weekend|month|year)\b`,
+    String.raw`\b(?:today|tonight|tomorrow|yesterday|currently|recently|previously|initially|soon|later|earlier|since|until|before|after|within|ago|daily|nightly|weekly|monthly|annually|at present)\b`,
+  ].join('|'),
+  'gi',
+);
+const NEGATION_RE =
+  /\b(?:no longer|no|not|never|none|nothing|nobody|neither|nor|without|cannot|can't|won't|don't|doesn't|didn't|isn't|aren't|wasn't|weren't|hasn't|haven't|hadn't|shouldn't|wouldn't|couldn't|mustn't|needn't|denies|denied|negative|nil|refuses|refused|avoids|avoid|stop|stopped|withhold|withheld|unlikely|ruled out|free of)\b/gi;
+const NUMBER_WORDS = new Map([
+  ['one', '1'],
+  ['two', '2'],
+  ['three', '3'],
+  ['four', '4'],
+  ['five', '5'],
+  ['six', '6'],
+  ['seven', '7'],
+  ['eight', '8'],
+  ['nine', '9'],
+  ['ten', '10'],
+  ['eleven', '11'],
+  ['twelve', '12'],
+  ['a', '1'],
+  ['an', '1'],
+]);
+
+function chronologySignature(text) {
+  return (String(text || '').match(CHRONOLOGY_RE) || [])
+    .map((token) => {
+      let value = token
+        .toLowerCase()
+        .replace(/[–—]/g, '-')
+        .replace(/-/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      value = value.replace(
+        /\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|a|an)\b/g,
+        (word) => NUMBER_WORDS.get(word) || word,
+      );
+      return value;
+    })
+    .sort();
+}
+
+function negationSignature(text) {
+  return (String(text || '').match(NEGATION_RE) || [])
+    .map((token) =>
+      token
+        .toLowerCase()
+        .replace(/[’]/g, "'")
+        .replace(/^can't$/, 'cannot')
+        .replace(/^won't$/, 'will not')
+        .replace(/^don't$/, 'do not')
+        .replace(/^doesn't$/, 'does not')
+        .replace(/^didn't$/, 'did not')
+        .replace(/^isn't$/, 'is not')
+        .replace(/^aren't$/, 'are not')
+        .replace(/^wasn't$/, 'was not')
+        .replace(/^weren't$/, 'were not')
+        .replace(/^hasn't$/, 'has not')
+        .replace(/^haven't$/, 'have not')
+        .replace(/^hadn't$/, 'had not')
+        .replace(/^shouldn't$/, 'should not')
+        .replace(/^wouldn't$/, 'would not')
+        .replace(/^couldn't$/, 'could not')
+        .replace(/^mustn't$/, 'must not')
+        .replace(/^needn't$/, 'need not'),
+    )
+    .sort();
+}
+
+const UNIT_RE =
+  /(?:mmol\/mol|mmol\/l|mg\/dl|mg|mcg|µg|ug|ml|units?|milligrams?|micrograms?|millilitres?)\b|%/gi;
+
+function unitSignature(text) {
+  return (String(text || '').match(UNIT_RE) || []).map((token) => token.toLowerCase()).sort();
+}
+
+function sectionBody(markdown, number) {
+  const source = String(markdown || '');
+  const start = source.search(new RegExp(`^## ${number}\\.\\s+`, 'm'));
+  if (start < 0) return '';
+  const rest = source.slice(start);
+  const next = rest.slice(1).search(/^## [1-5]\.\s+/m);
+  return (next >= 0 ? rest.slice(0, next + 1) : rest).replace(/\s+/g, ' ').trim();
+}
+
+/** Flag only review signals, never an automatic pass. Number preservation
+ * cannot catch a changed timeline ("same day" -> "one week later") or a
+ * changed negation. Units and Section 4 guidance are compared separately. */
+export function reviewRiskFlags(original, candidate) {
+  const flags = [];
+  if (
+    JSON.stringify(chronologySignature(original)) !== JSON.stringify(chronologySignature(candidate))
+  ) {
+    flags.push('chronology_changed');
+  }
+  if (
+    JSON.stringify(negationSignature(original)) !== JSON.stringify(negationSignature(candidate))
+  ) {
+    flags.push('negation_changed');
+  }
+  if (JSON.stringify(unitSignature(original)) !== JSON.stringify(unitSignature(candidate))) {
+    flags.push('unit_changed');
+  }
+  if (sectionBody(original, 4) !== sectionBody(candidate, 4)) {
+    flags.push('learning_section_changed');
+  }
+  return flags;
+}
+
 export function validateCaseMd(file, md, origParsed = null, origRaw = '') {
   const errors = [];
   let parsed;
@@ -163,6 +283,89 @@ export function validateCaseMd(file, md, origParsed = null, origRaw = '') {
 const BANNED_OVERLAY_RE =
   /\b(?:short\s+turn|brief\s+turn|terse|clipped|1[-–]2\s+sentences|one\s+sentence|concise\s+answers|warm\s*up\s*if|agree\s+if)\b/i;
 
+/** Distinguish an explicit v3 object from an unversioned v3-shaped overlay and
+ * a legacy voice-only overlay. The live overlay directory is not proof of v3. */
+export function overlayKind(overlay) {
+  if (!overlay || typeof overlay !== 'object' || Array.isArray(overlay)) return 'none';
+  const v3Shape = Boolean(overlay.character || overlay.agenda);
+  if (overlay.version === 3 && v3Shape) return 'v3';
+  if (v3Shape) return 'unversioned-v3';
+  if (overlay.voiceTone || overlay.speechStyle) return 'legacy';
+  return 'unknown';
+}
+
+function overlayFields(overlay) {
+  const ch = overlay.character || {};
+  const ag = overlay.agenda || {};
+  const list = [
+    ['voiceTone', overlay.voiceTone],
+    ['baselineEmotion', ch.baselineEmotion],
+    ['communicationStyle', ch.communicationStyle],
+    ['healthLiteracy', ch.healthLiteracy],
+    ['personalValues', Array.isArray(ch.personalValues) ? ch.personalValues.join('; ') : ''],
+    ['reasonForCalling', ag.reasonForCalling],
+    ['personalExplanation', ag.personalExplanation],
+    ['desiredOutcome', ag.desiredOutcome],
+    ['competingPriority', ag.competingPriority],
+    [
+      'emotionalBehaviour',
+      overlay.emotionalBehaviour && typeof overlay.emotionalBehaviour === 'object'
+        ? Object.entries(overlay.emotionalBehaviour)
+            .map(([key, value]) => `${key}: ${value}`)
+            .join('; ')
+        : '',
+    ],
+    ['naturalCues', Array.isArray(overlay.naturalCues) ? overlay.naturalCues.join('; ') : ''],
+    [
+      'questionThemes',
+      Array.isArray(overlay.questionThemes) ? overlay.questionThemes.join('; ') : '',
+    ],
+    [
+      'disclosureQuestioning',
+      Array.isArray(overlay.disclosure?.onRelevantQuestioning)
+        ? overlay.disclosure.onRelevantQuestioning.join('; ')
+        : '',
+    ],
+    [
+      'disclosureDevelopment',
+      Array.isArray(overlay.disclosure?.onRelevantDevelopment)
+        ? overlay.disclosure.onRelevantDevelopment
+            .map((item) => `${item?.trigger || ''}: ${item?.concern || ''}`)
+            .join('; ')
+        : '',
+    ],
+    [
+      'decisions',
+      Array.isArray(overlay.decisions)
+        ? overlay.decisions
+            .map((item) =>
+              Object.values(item || {})
+                .flat()
+                .join(' '),
+            )
+            .join('; ')
+        : '',
+    ],
+  ];
+  return list
+    .map(([field, value]) => [field, String(value || '').trim()])
+    .filter(([, value]) => value);
+}
+
+function callerClause(overlay) {
+  const desc = overlayFields(overlay)
+    .map(([, value]) => value)
+    .join('. ');
+  const self = desc.match(/\byou are\b[^.\n]{0,160}/i);
+  const clause = self ? self[0] : desc;
+  return {
+    desc,
+    clause: clause.split(
+      /\b(?:about|regarding|concerning|whose|for|with|of|calling|speaking|on behalf of)\b/i,
+    )[0],
+  };
+}
+
 export function validateV3Overlay(overlay, parsed) {
   const errors = [];
   if (!overlay || typeof overlay !== 'object')
@@ -174,35 +377,111 @@ export function validateV3Overlay(overlay, parsed) {
     errors.push('Missing character.communicationStyle');
   if (!String(ag.reasonForCalling || '').trim()) errors.push('Missing agenda.reasonForCalling');
 
-  for (const [k, v] of [
-    ['voiceTone', overlay.voiceTone],
-    ['baselineEmotion', ch.baselineEmotion],
-    ['communicationStyle', ch.communicationStyle],
-  ]) {
-    if (BANNED_OVERLAY_RE.test(String(v || ''))) {
+  const fields = overlayFields(overlay);
+  for (const [k, v] of fields) {
+    if (BANNED_OVERLAY_RE.test(v)) {
       errors.push(`Overlay ${k} contains banned terse/legacy instruction`);
+    }
+    if (
+      /\byou are (?:the |a |an )?(?:GP|doctor|clinician|nurse|examiner)\b|\bas an ai\b/i.test(v)
+    ) {
+      errors.push(`Overlay ${k} describes a clinician or AI instead of the caller`);
     }
   }
 
-  // Caller identity/gender guard on self-calling patients
-  const sw = (parsed.brief || '').match(/\*\*Speaking with:\*\*\s*([^\n]+)/i)?.[1]?.trim() || '';
-  const isSelfPatient =
-    /\(patient\)/i.test(sw) &&
-    !/\b(?:calling\s+(?:regarding|about|for)|mother|father|husband|wife|son|daughter|carer|nurse|paramedic|pharmacist)\b/i.test(
-      sw,
+  // Caller identity guard for both self-calling patients and proxies. Use the
+  // parsed caller gender/relationship and explicit self-identification, not a
+  // guess from the caller's name. Relationship words after "of/about/for" are
+  // not the speaker's own gender.
+  const { desc, clause } = callerClause(overlay);
+  const femaleCue =
+    /\b(?:mother|mum|mummy|wife|sister|daughter|woman|female|lady|girl|mrs|ms|miss|grandmother|aunt)\b/i;
+  const maleCue =
+    /\b(?:father|dad|daddy|husband|brother|son|man|male|gentleman|boy|mr|grandfather|uncle)\b/i;
+  const female = femaleCue.test(clause);
+  const male = maleCue.test(clause);
+  if (parsed?.gender === 'f' && male && !female) {
+    errors.push(
+      `Overlay describes a male speaker for the female caller (${parsed.callerName || 'caller'})`,
     );
-  if (isSelfPatient) {
-    const desc =
-      `${overlay.voiceTone || ''} ${ch.baselineEmotion || ''} ${ch.communicationStyle || ''}`.split(
-        /\b(?:about|regarding|whose|for her|for his|with her|with his)\b/i,
-      )[0];
-    if (parsed.gender === 'f' && /\b(?:husband|father|dad|male|gentleman|boy|man)\b/i.test(desc)) {
-      errors.push(`Overlay describes male speaker for female patient (${parsed.callerName})`);
-    }
-    if (parsed.gender === 'm' && /\b(?:mother|mum|wife|female|woman|lady|girl)\b/i.test(desc)) {
-      errors.push(`Overlay describes female speaker for male patient (${parsed.callerName})`);
+  }
+  if (parsed?.gender === 'm' && female && !male) {
+    errors.push(
+      `Overlay describes a female speaker for the male caller (${parsed.callerName || 'caller'})`,
+    );
+  }
+  const patientName = String(parsed?.patientName || '').trim();
+  const callerName = String(parsed?.callerName || '').trim();
+  if (
+    parsed?.isProxy &&
+    patientName &&
+    callerName &&
+    patientName.toLowerCase() !== callerName.toLowerCase()
+  ) {
+    const patientFirst = patientName.split(/\s+/)[0];
+    const callerFirst = callerName.split(/\s+/)[0];
+    const selfFull = new RegExp(
+      `\\byou are (?:mrs?\\.? |ms |miss |dr )?${escapeRegExp(patientName)}\\b`,
+      'i',
+    );
+    const selfFirst =
+      patientFirst.toLowerCase() !== callerFirst.toLowerCase()
+        ? new RegExp(`\\byou are (?:mrs?\\.? |ms |miss |dr )?${escapeRegExp(patientFirst)}\\b`, 'i')
+        : null;
+    if (selfFull.test(desc) || selfFirst?.test(desc)) {
+      errors.push(`Overlay identifies the patient as the speaker for proxy caller (${callerName})`);
     }
   }
 
   return { ok: errors.length === 0, errors };
+}
+
+const META_LEAK_RE =
+  /\b(?:as an ai|language model|actor brief|role-?play|marking scheme|examiner|system prompt|stage direction|let me think|alright,?\s+let me)\b/i;
+const STAGE_DIRECTION_RE =
+  /\*[^*\n]+\*|(?:^|\s)[\[(][^\])\n]{0,40}\b(?:sigh|laugh|smil|paus|hesitat|whisper|cry|sob|chuckl|clear|angry|upset|frustrat|calm|soft|warm|nervous|anxiet|anxious|beat|silence|acting|stage)\w*[^\])\n]{0,40}[\])](?=\s|$|[.,!?])/i;
+const CLINICIAN_SPEECH_RE =
+  /\b(?:I(?:'m| am) (?:your |the )?(?:GP|doctor|clinician|nurse)|as your (?:GP|doctor)|let me (?:examine|take a history|check)|I(?:'ll| will) (?:prescribe|refer you|examine you)|from a clinical perspective)\b/i;
+const SPEAKER_LABEL_RE =
+  /^\s*(?:(?:The\s+)?(?:Patient|Caller|Doctor|GP|Nurse|Examiner|Actor|Roleplay|System)|Dr\.?\s+[A-Z][a-z]+|[A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})\s*:/im;
+
+/** Validate both smoke turns. A warning is never accepted as a pass by the
+ * worker; it forces manual review. */
+export function validateSmokeReplies(r1, r2, parsed) {
+  const issues = [];
+  const names = [parsed?.callerName, parsed?.patientName]
+    .map(
+      (name) =>
+        String(name || '')
+          .trim()
+          .split(/\s+/)[0],
+    )
+    .filter(Boolean);
+  const checkOne = (label, txt) => {
+    const t = String(txt || '').trim();
+    const words = t.split(/\s+/).filter(Boolean).length;
+    if (!t || words < 4) issues.push(`${label}: empty or too short (${words} words)`);
+    if (words > 220) issues.push(`${label}: overly long monologue (${words} words)`);
+    if (META_LEAK_RE.test(t)) issues.push(`${label}: AI preamble or meta-leakage`);
+    if (STAGE_DIRECTION_RE.test(t)) issues.push(`${label}: stage directions or speaker label`);
+    if (SPEAKER_LABEL_RE.test(t)) issues.push(`${label}: stage directions or speaker label`);
+    for (const name of names) {
+      if (new RegExp(`^\\s*${escapeRegExp(name)}\\s*:`, 'im').test(t)) {
+        issues.push(`${label}: stage directions or speaker label`);
+        break;
+      }
+    }
+    if (CLINICIAN_SPEECH_RE.test(t)) issues.push(`${label}: spoke as GP/clinician`);
+  };
+  checkOne('turn1', r1);
+  checkOne('turn2', r2);
+
+  if (
+    /\b(?:okay,?\s+i(?:'ll| will)\s+go\s+to\s+hospital|fine,?\s+i(?:'ll| will)\s+take\s+(?:the|those)\s+(?:tablets|medication|statins))\b/i.test(
+      String(r2 || ''),
+    )
+  ) {
+    issues.push('turn2: premature capitulation on empathy-only turn');
+  }
+  return { ok: issues.length === 0, issues };
 }

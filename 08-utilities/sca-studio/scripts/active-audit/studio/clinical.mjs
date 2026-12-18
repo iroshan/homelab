@@ -77,6 +77,20 @@ const changes={
   },'Thank you for telling me. Is your daughter safe now and when might she travel? I need to involve the safeguarding team today to help protect her.']
 };
 export function correction(file){return changes[index[file]?.[0]];}
+/** Whether this filename carries a reviewed clinical change, and whether the
+ * current source bytes still match the registered hash for that change. */
+export function protection(file,source){
+  const change=correction(file);
+  if(!change)return {protected:false,hashMatches:false};
+  const registered=index[file]?.[3];
+  const hashMatches=Boolean(registered)&&createHash('sha256').update(String(source||'')).digest('hex')===registered;
+  return {protected:true,hashMatches};
+}
+/** Every filename with a reviewed correction, including files outside the
+ * active-case queue (for example shared or custom material). */
+export function protectedFiles(){
+  return Object.keys(index).filter(file=>Boolean(correction(file)));
+}
 export function updateSource(source,file){
   const change=correction(file);
   if(!change || createHash('sha256').update(source).digest('hex')!==index[file][3])return source;

@@ -494,7 +494,7 @@
       flushing = true;
       try {
         while (unsavedTurns.length) {
-          const batch = unsavedTurns.slice();
+          const batch = unsavedTurns.slice(0, 50);
           const patch = await call('realtimeTurn', { id: station.id, turns: batch });
           unsavedTurns.splice(0, batch.length);
           hooks.onTurns?.(patch);
@@ -782,7 +782,7 @@
       flushing = true;
       try {
         while (unsavedTurns.length) {
-          const batch = unsavedTurns.slice();
+          const batch = unsavedTurns.slice(0, 50);
           const patch = await call('realtimeTurn', { id: station.id, turns: batch });
           unsavedTurns.splice(0, batch.length);
           hooks.onTurns?.(patch);

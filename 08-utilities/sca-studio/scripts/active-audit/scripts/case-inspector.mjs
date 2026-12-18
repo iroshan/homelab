@@ -5,8 +5,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { STUDY_PLAN_ENTRIES, matchStudyPlan } from '../studio/study-plan.mjs';
-import { correction, updateSource } from '../studio/clinical.mjs';
-import { validateCaseMd, validateV3Overlay } from './case-validation.mjs';
+import { protection, updateSource } from '../studio/clinical.mjs';
+import { overlayKind, validateCaseMd, validateV3Overlay } from './case-validation.mjs';
+import { deriveOutcome, findOverlayFile } from './audit-state.mjs';
 
 const hash = (text) => createHash('sha256').update(text).digest('hex');
 const read = (file) => fs.readFileSync(file, 'utf8');
@@ -64,7 +65,19 @@ function prose(s) {
 }
 // Prior worker outcomes are historical evidence, never a current pass.
 const historyFile = '/previous/state.json';
-const previous = fs.existsSync(historyFile) ? JSON.parse(read(historyFile)).items : {};
+let previous = {};
+let historyProblem = '';
+try {
+  if (fs.existsSync(historyFile)) {
+    const parsed = JSON.parse(read(historyFile));
+    if (!parsed?.items || typeof parsed.items !== 'object' || Array.isArray(parsed.items)) {
+      throw Error('Invalid previous state shape');
+    }
+    previous = parsed.items;
+  }
+} catch {
+  historyProblem = 'previous state unreadable';
+}
 const output = fs.mkdtempSync('/results/run-');
 function record(row) {
   records.push(row);
@@ -73,6 +86,11 @@ function record(row) {
 function classify(msg) {
   if (msg.startsWith('Protected field')) return msg;
   if (msg.startsWith('Domain ')) return msg;
+  if (msg === 'unversioned v3 overlay') return 'unversioned v3 overlay';
+  if (msg.includes('overlay') || msg.includes('persona')) {
+    if (msg.includes('missing')) return 'missing persona overlay';
+    return 'overlay needs review';
+  }
   if (msg.includes('How to React')) return 'missing reaction heading';
   if (msg.includes('missing standalone')) return 'missing ICE heading';
   if (msg.includes('missing ###')) return 'missing actor heading';
@@ -89,6 +107,11 @@ function classify(msg) {
 function inspect(dir, file) {
   const plan = matchStudyPlan(file);
   const id = hash(dir + '/' + file).slice(0, 16);
+  let duplicateRank = false;
+  if (plan) {
+    if (ranks.has(plan.rank)) duplicateRank = true;
+    else ranks.add(plan.rank);
+  }
   const raw = read(path.join(dir, file));
   const row = {
     id,
@@ -99,19 +122,37 @@ function inspect(dir, file) {
     issues: [],
   };
   const issues = row.issues;
-  const prior = previous[file];
-  if (prior && prior.status !== 'passed')
-    row.previousReview = {
-      smokeFailed: !prior.smokePass,
-      overlayRejected: prior.overlayVersion !== 3,
-    };
-  if (plan) {
-    if (ranks.has(plan.rank)) issues.push('duplicate study rank');
-    ranks.add(plan.rank);
+  if (duplicateRank) issues.push('duplicate study rank');
+  const protectionInfo = protection(file, raw);
+  const protectedCase = protectionInfo.protected;
+  const effective = protectedCase && protectionInfo.hashMatches ? updateSource(raw, file) : raw;
+  if (protectedCase && !protectionInfo.hashMatches) issues.push('clinical patch blocked');
+  if (!row.mock && previous[file]) {
+    const prior = previous[file];
+    const outcome = deriveOutcome(prior, {
+      isMock: false,
+      rank: row.rank,
+      protection: protectionInfo,
+    });
+    if (!['passed', 'skipped', 'pending'].includes(outcome.status)) {
+      const failureStage = prior.failure?.stage || '';
+      const failedDuringSmoke = /^smoke/.test(failureStage);
+      const failedDuringOverlay = failureStage === 'overlay';
+      const smokeFailed =
+        prior.smokePass === false &&
+        (prior.smoke !== undefined || failedDuringSmoke || !failureStage);
+      const overlayRejected =
+        (prior.overlayGenerated === false && (failedDuringOverlay || !failureStage)) ||
+        (prior.overlayGenerated === true && prior.overlayVersion !== 3);
+      row.previousReview = {
+        status: outcome.status,
+        ...(failureStage ? { failedAt: failureStage } : {}),
+        ...(smokeFailed ? { smokeFailed: true } : {}),
+        ...(overlayRejected ? { overlayRejected: true } : {}),
+        ...(outcome.failure?.code ? { failure: outcome.failure.code } : {}),
+      };
+    }
   }
-  const protectedCase = !!correction(file);
-  const effective = protectedCase ? updateSource(raw, file) : raw;
-  if (protectedCase && effective === raw) issues.push('clinical patch blocked');
   const checked = validateCaseMd(file, effective);
   issues.push(...checked.errors.map(classify));
   const parsed = checked.parsed;
@@ -125,18 +166,21 @@ function inspect(dir, file) {
   const declared = header.match(/\*\*Consultation:\*\*\s*(telephone|phone|video)/i)?.[1];
   if (declared && (/video/i.test(declared) ? 'video' : 'telephone') !== parsed.modality)
     issues.push('modality conflict');
-  const key = file.replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/\.md$/i, '.json');
-  const ov = path.join('/persona-overlays', key);
-  if (fs.existsSync(ov)) {
+  const ov = findOverlayFile('/persona-overlays', file);
+  if (ov) {
     try {
       const persona = JSON.parse(read(ov));
       if (persona.file && persona.file !== file) issues.push('overlay file mismatch');
-      if (persona.version === 3 && !validateV3Overlay(persona, parsed).ok)
+      const kind = overlayKind(persona);
+      if (kind === 'unversioned-v3') issues.push('unversioned v3 overlay');
+      if ((kind === 'v3' || kind === 'unversioned-v3') && !validateV3Overlay(persona, parsed).ok) {
         issues.push('invalid v3 overlay');
+      }
+      if (kind === 'unknown') issues.push('unknown overlay shape');
     } catch {
       issues.push('unreadable overlay');
     }
-  } else issues.push('check alternate overlay name');
+  } else issues.push('missing persona overlay');
   // Compare quarantined repairs to the actual runtime view including reviewed updates.
   const old = path.join('/quarantine/cases', file);
   if (dir === '/cases' && fs.existsSync(old) && hash(read(old)) !== row.sha) {
@@ -229,9 +273,15 @@ const report = {
   flagged: records.filter((r) => r.issues.length).length,
   previousReview: records.filter((r) => r.previousReview).length,
   quarantined: records.filter((r) => r.quarantine).length,
+  historyProblem: historyProblem || null,
   summary,
 };
 fs.writeFileSync(path.join(output, 'report.json'), JSON.stringify({ ...report, records }, null, 2));
 console.log(JSON.stringify(report));
-if (report.missing.length || summary['inspection failed'] || summary['clinical patch blocked'])
+if (
+  report.missing.length ||
+  report.historyProblem ||
+  summary['inspection failed'] ||
+  summary['clinical patch blocked']
+)
   process.exitCode = 1;

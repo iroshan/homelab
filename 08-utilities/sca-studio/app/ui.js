@@ -1093,6 +1093,9 @@ function isStrictReading(s){
 }
 function isReadingLocked(s){
   if(!s||s.stage!=='brief')return false;
+  // Timed mock reading begins on the server. Reloading after expiry must
+  // leave the brief visible without restarting the three-minute clock.
+  if(s.mockSlot&&s.readingUntil>0)return false;
   return isStrictReading(s)&&!prepDeadline&&!isReadingRevealed(s.id);
 }
 function topicAndPatient(item){
